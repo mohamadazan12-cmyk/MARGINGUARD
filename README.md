@@ -8,9 +8,9 @@ AI-Powered Profit Protection & Business Decision Intelligence for Indonesian Cul
 
 ## Status Saat Ini
 
-- **PHASE 1 (Core P0 + Stabilization + Live AI Integration + Final Optimization & QA)**: **SELESAI & TERVERIFIKASI** (`0 npm vulnerabilities`, `lint`/`typecheck`/`build` hijau tanpa chunk warning, **49 unit & integration tests** — 15 backend + 34 frontend dengan **93,27% domain branch coverage**, **12/12 Playwright E2E** desktop + mobile, Lighthouse Desktop **100/100/100/100** & Mobile **96/100/100/100**, serta **live AI verified**).
-- **AI Business Analyst (`F09` / `T34`)**: Terintegrasi live secara server-side melalui `AiProviderAdapter` + `OpenAiCompatibleAdapter` (`AI_PROVIDER_MODE=openai-compatible`, `AI_MODEL=deepseek-v4.1-flash-1017`), dilengkapi pure context builder (`aiContextBuilder.ts`), validasi fakta bisnis (`aiFactValidator.ts`), consent privasi lokal, serta rule-based fallback transparan saat provider tidak tersedia atau terkena rate limit.
-- **PHASE 2 (Desain Visual UI/UX Final)**: Siap diintegrasikan menggunakan panduan [docs/UX_HANDOFF.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_HANDOFF.md).
+- **PHASE 1 FINAL REFINEMENT (Business Logic + UMKM UX + Gemini AI + Full QA)**: **SELESAI & TERVERIFIKASI** (`0 npm vulnerabilities`, `lint`/`typecheck`/`build` hijau, **55 unit & integration tests** — 18 backend + 37 frontend dengan seluruh modul finansial/HPP/Risk/Simulator ≥ 90% branch coverage, **16/16 Playwright E2E** desktop + mobile termasuk Skenario Kompetisi Mi Ayam Putra & Kedai Kopi Nusantara, secret scan 0 hits, serta **Live Food Price API & Live Gemini AI terverifikasi**).
+- **MarginGuard AI (`F09` / `T34`)**: Terintegrasi live secara server-side melalui `AiProviderAdapter` + `GeminiAdapter` (`AI_PROVIDER_MODE=gemini`, single `GEMINI_API_KEY` — tanpa rotasi multi-key), dilengkapi context engine minimum (`aiContextBuilder.ts`), validasi faktual & semantik (`aiFactValidator.ts` termasuk perbaikan nominal `Rp1.000`/`Rp27.500` Decision Simulator), pre-router chatbot lokal 0 kuota, cache terisolasi per profil + request deduplication + limiter RPM/RPD terkonfigurasi (`aiCache.ts`), riwayat percakapan opsional, branding bersih **`MarginGuard AI`** (tanpa menampilkan nama model di UI pengguna), serta `Analisis Otomatis Sederhana` fallback yang jujur.
+- **PHASE 2 (Desain Visual UI/UX Final)**: **`READY FOR PHASE 2`** — lihat [docs/PHASE_2_READINESS.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_READINESS.md) dan [docs/UX_HANDOFF.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_HANDOFF.md).
 
 ## Prasyarat & Instalasi
 
@@ -42,6 +42,10 @@ npm audit             # Audit keamanan dependency (0 vulnerabilities)
 ## Dokumentasi Proyek
 
 - [Master PRD](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PRD.md)
+- [Phase 1 Final Refinement Report](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_1_FINAL_REFINEMENT.md)
+- [AI Architecture & Operations Guide](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/AI_ARCHITECTURE.md)
+- [Phase 1 Final Test Report](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_1_FINAL_TEST_REPORT.md)
+- [Phase 2 Readiness Assessment](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_READINESS.md)
 - [Architecture](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/ARCHITECTURE.md)
 - [Business Rules (BR01–BR25)](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/BUSINESS_RULES.md)
 - [API Contract](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/API_CONTRACT.md)

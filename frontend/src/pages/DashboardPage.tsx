@@ -58,6 +58,7 @@ export function DashboardPage() {
     activeObservations,
     aiSession,
     aiExternalConsent,
+    activeDataFingerprint,
     cancelAiAnalysis,
     runAiAnalysis,
     simulateDemoShock,
@@ -175,6 +176,7 @@ export function DashboardPage() {
     const context = buildBusinessAiContext({
       kind: 'health_analysis',
       business: activeBusiness,
+      dataFingerprint: activeDataFingerprint,
       period: { label: range.label, startDate: range.startDate, endDate: range.endDate },
       summary,
       productCalcs,
@@ -308,8 +310,18 @@ export function DashboardPage() {
                 <Button size="sm" onClick={() => navigate('/app/risiko')}>
                   Lihat Rincian Risiko
                 </Button>
-                <Button size="sm" variant="secondary" onClick={() => navigate('/app/simulasi')}>
-                  Simulasikan Tindakan
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const firstProdId = priorityAlert.productImpacts[0]?.productId;
+                    const qs = new URLSearchParams();
+                    if (firstProdId) qs.set('productId', firstProdId);
+                    qs.set('alertId', priorityAlert.id);
+                    navigate(`/app/simulasi?${qs.toString()}`);
+                  }}
+                >
+                  Simulasikan Solusi
                 </Button>
               </>
             ) : (

@@ -126,8 +126,8 @@ export function MarketPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Harga Pangan (Market Intelligence)"
-        subtitle="Harga pasar (referensi) dari PIHPS Bank Indonesia (Pasar Tradisional) — bukan harga beli grosir/pemasok Anda."
+        title="Harga Pangan (Acuan Pasar)"
+        subtitle="Harga acuan pasar tradisional (PIHPS Bank Indonesia) — digunakan sebagai patokan pemantauan, bukan harga beli pemasok Anda."
         actions={
           <>
             {activeBusiness.mode === 'demo' && (
@@ -175,7 +175,10 @@ export function MarketPage() {
               </strong>
             </p>
             <p className="text-slate-500">
-              Cakupan katalog PIHPS: 21 varian dari 10 kelompok komoditas strategis. Bahan di luar katalog (mis. mi basah, kemasan, daun teh) dikelola manual.
+              Cakupan katalog acuan pasar: 21 komoditas pangan strategis. Bahan di luar katalog (mis. sawi, mi basah, kemasan) tetap dicatat manual.
+              {marketSync.lastSyncedAt && (
+                <> • Pembaruan terakhir: <strong>{new Date(marketSync.lastSyncedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB</strong></>
+              )}
             </p>
           </div>
           <Button size="sm" variant="ghost" onClick={() => navigate('/app/pengaturan')}>
@@ -183,6 +186,25 @@ export function MarketPage() {
           </Button>
         </div>
       </Card>
+
+      {marketSync.failedCommodities.length > 0 && (
+        <InlineAlert
+          tone="warning"
+          title={
+            marketSync.partialFailure
+              ? 'Sebagian komoditas gagal diperbarui'
+              : 'Gagal memperbarui data harga pasar'
+          }
+        >
+          <ul className="list-disc pl-4">
+            {marketSync.failedCommodities.map((f) => (
+              <li key={f.commodityId}>
+                <strong>{f.label}</strong>: {f.reason}
+              </li>
+            ))}
+          </ul>
+        </InlineAlert>
+      )}
 
       {historyMeta?.fallbackSuggestion && (
         <InlineAlert

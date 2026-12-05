@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Archive, History, Plus, RefreshCw, Search, ShoppingCart } from 'lucide-react';
+import { History, Plus, RefreshCw, Search, ShoppingCart, Trash2 } from 'lucide-react';
 import { useApp } from '../app/AppProvider';
 import { searchCommodityCatalog } from '../domain/catalogSearch';
 import { getIngredientPriceHistory, getJakartaToday, getLatestPriceEntry, isManualPriceStale } from '../domain/pricing';
-import { areUnitsCompatible, getBaseUnitFor, normalizeExternalUnit } from '../domain/units';
+import { areUnitsCompatible, computeUnitPricePerBase, getBaseUnitFor, normalizeExternalUnit } from '../domain/units';
 import type { Commodity, Ingredient, MappingType, PaymentMethod, Unit } from '../domain/types';
 import { formatDateId, formatNumberId, formatRp } from '../lib/format';
 import {
@@ -24,6 +24,8 @@ export function IngredientsPage() {
     activeBusiness,
     activeIngredients,
     activePriceEntries,
+    activeProducts,
+    activeRecipeItems,
     addIngredient,
     updateIngredientMapping,
     archiveOrDeleteIngredient,
@@ -33,7 +35,8 @@ export function IngredientsPage() {
 
   const today = getJakartaToday();
   const [searchFilter, setSearchFilter] = useState('');
-  const [showArchived, setShowArchived] = useState(false);
+  const [deleteIngTarget, setDeleteIngTarget] = useState<Ingredient | null>(null);
+  const [showAdvancedAdd, setShowAdvancedAdd] = useState(false);
 
   // Add ingredient form state
   const [addOpen, setAddOpen] = useState(false);
@@ -89,7 +92,8 @@ export function IngredientsPage() {
   if (!activeBusiness) return null;
 
   const filteredIngredients = activeIngredients.filter((ing) => {
-    if (!showArchived && ing.archivedAt) return false;
+    // Section 14: Never show confusing archive UX in UI; soft-deleted records stay preserved internally for history
+    if (ing.archivedAt) return false;
     if (!searchFilter.trim()) return true;
     const q = searchFilter.toLowerCase();
     return (
@@ -97,6 +101,43 @@ export function IngredientsPage() {
       (ing.commodityLabel?.toLowerCase().includes(q) ?? false)
     );
   });
+
+  const liveAddUnitPrice = (() => {
+    const qty = Number(qtyStr);
+    const total = totalRpStr.trim() === '' ? NaN : Number(totalRpStr);
+    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(total) || total < 0) return null;
+    if (total === 0 && !isExplicitFree) return null;
+    const res = computeUnitPricePerBase({
+      totalPriceRp: total,
+      quantity: qty,
+      purchaseUnit: unit,
+      isExplicitFree,
+    });
+    return res.ok ? res : null;
+  })();
+
+  const liveActUnitPrice = (() => {
+    if (!actionModal) return null;
+    const qty = Number(actQty);
+    const total = actTotalRp.trim() === '' ? NaN : Number(actTotalRp);
+    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(total) || total < 0) return null;
+    if (total === 0 && !actExplicitFree) return null;
+    const res = computeUnitPricePerBase({
+      totalPriceRp: total,
+      quantity: qty,
+      purchaseUnit: actUnit,
+      expectedBaseUnit: actionModal.ingredient.baseUnit,
+      isExplicitFree: actExplicitFree,
+    });
+    return res.ok ? res : null;
+  })();
+
+  const activeProductsUsingIngredient = (ingredientId: string) => {
+    const prodIds = new Set(
+      activeRecipeItems.filter((ri) => ri.ingredientId === ingredientId).map((ri) => ri.productId)
+    );
+    return activeProducts.filter((p) => !p.archivedAt && prodIds.has(p.id));
+  };
 
   const selectedUnitCompatibleWithCommodity = (() => {
     if (!selectedCommodity) return true;
@@ -145,7 +186,7 @@ export function IngredientsPage() {
       return;
     }
     if (mappingType !== 'manual' && (!selectedCommodity || !mappingConfirmed)) {
-      setAddError('Centang konfirmasi pemetaan komoditas sebelum menyimpan (F02.2).');
+      setAddError('Centang konfirmasi pemantauan harga otomatis sebelum menyimpan.');
       return;
     }
 
@@ -238,11 +279,12 @@ export function IngredientsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Bahan Baku & Pembelian"
-        subtitle="Hybrid Ingredient Intelligence — kelola bahan terhubung pasar maupun manual, pisahkan penawaran harga dari kas pembelian aktual."
+        subtitle="Catat bahan baku dan harga beli usaha Anda. Pilih pantau otomatis untuk bahan yang tersedia di data harga pangan, atau catat manual untuk bahan lainnya."
         actions={
           <Button
             onClick={() => {
               resetAddForm();
+              setShowAdvancedAdd(false);
               setAddOpen(true);
             }}
             data-testid="btn-add-ingredient"
@@ -260,19 +302,11 @@ export function IngredientsPage() {
             type="search"
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
-            placeholder="Cari bahan atau komoditas..."
+            placeholder="Cari bahan baku..."
             aria-label="Cari daftar bahan"
             className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm"
           />
         </div>
-        <label className="flex items-center gap-2 text-xs text-slate-600">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(e) => setShowArchived(e.target.checked)}
-          />
-          Tampilkan bahan diarsipkan
-        </label>
       </div>
 
       {filteredIngredients.length === 0 ? (
@@ -312,23 +346,22 @@ export function IngredientsPage() {
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       {ing.mappingType === 'direct' && (
                         <StatusBadge tone="success">
-                          Terhubung Langsung: {ing.commodityLabel} ({ing.commodityId})
+                          Pantau Otomatis: {ing.commodityLabel}
                         </StatusBadge>
                       )}
                       {ing.mappingType === 'proxy' && (
                         <StatusBadge tone="warning">
-                          Proxy Tren: {ing.commodityLabel} (butuh konfirmasi)
+                          Indikasi Tren Pasar: {ing.commodityLabel}
                         </StatusBadge>
                       )}
                       {ing.mappingType === 'manual' && (
-                        <StatusBadge tone="neutral">Manual (Di luar katalog pasar)</StatusBadge>
+                        <StatusBadge tone="neutral">Catat Harga Sendiri</StatusBadge>
                       )}
                       {staleInfo.isStale && (
                         <StatusBadge tone="warning">
                           Perlu diperbarui ({staleInfo.ageDays ?? '>14'} hari)
                         </StatusBadge>
                       )}
-                      {ing.archivedAt && <StatusBadge tone="neutral">Diarsipkan</StatusBadge>}
                     </div>
                   </div>
                   <div className="text-right tabular-nums">
@@ -365,7 +398,7 @@ export function IngredientsPage() {
                       data-testid={`btn-quote-${ing.id}`}
                     >
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Update Penawaran
+                      Catat Harga Saja
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setHistoryIng(ing)}>
                       <History className="h-3.5 w-3.5" aria-hidden="true" />
@@ -384,15 +417,17 @@ export function IngredientsPage() {
                         setEditMapConfirmed(Boolean(ing.confirmedAt));
                       }}
                     >
-                      Mapping
+                      Pantau Harga
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
-                      aria-label={`Arsipkan atau hapus ${ing.name}`}
-                      onClick={() => archiveOrDeleteIngredient(ing.id)}
+                      aria-label={`Hapus bahan ${ing.name}`}
+                      data-testid={`btn-delete-ing-${ing.id}`}
+                      onClick={() => setDeleteIngTarget(ing)}
                     >
-                      <Archive className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                      <Trash2 className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
+                      Hapus
                     </Button>
                   </div>
                 )}
@@ -421,14 +456,14 @@ export function IngredientsPage() {
               required
             />
 
-            {/* Local Fuse.js autocomplete suggestions (F02.1 — zero API per keystroke) */}
-            {catalogSuggestions.length > 0 && (
+            {/* Local strict autocomplete suggestions (Section 3 — never matches unrelated items like sawi -> minyak sawit) */}
+            {catalogSuggestions.length > 0 ? (
               <div
                 data-testid="catalog-suggestions"
                 className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2"
               >
-                <p className="mb-1.5 text-[11px] font-medium text-slate-500">
-                  Kandidat katalog pasar PIHPS (opsional, pilih jika cocok):
+                <p className="mb-1.5 text-[11px] font-medium text-slate-600">
+                  Komoditas acuan harga pasar yang tersedia (opsional, pilih jika cocok):
                 </p>
                 <div className="space-y-1">
                   {catalogSuggestions.map((hit) => {
@@ -441,7 +476,7 @@ export function IngredientsPage() {
                           setSelectedCommodity(hit.commodity);
                           const extUnit = normalizeExternalUnit(hit.commodity.referenceUnit);
                           const compat = extUnit ? areUnitsCompatible(getBaseUnitFor(unit), extUnit) : false;
-                          setMappingType(compat ? 'direct' : 'proxy');
+                          setMappingType(compat ? 'direct' : 'manual');
                           setMappingConfirmed(false);
                         }}
                         className={`flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs ${
@@ -453,15 +488,26 @@ export function IngredientsPage() {
                         <span>
                           {hit.commodity.label}{' '}
                           <span className="text-slate-500">
-                            ({hit.commodity.category} • {hit.commodity.referenceUnit} • ID: {hit.commodity.externalId})
+                            ({hit.commodity.category} • per {hit.commodity.referenceUnit})
                           </span>
                         </span>
-                        <span className="text-[10px] uppercase text-slate-500">{hit.matchType}</span>
+                        <span className="text-[10px] font-medium text-emerald-700">
+                          {isSelected ? 'Dipilih' : 'Pilih'}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
+            ) : (
+              ingName.trim().length >= 2 && (
+                <p
+                  data-testid="catalog-not-found-notice"
+                  className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600"
+                >
+                  Harga <strong>{ingName.trim()}</strong> belum tersedia dalam data harga pangan. Anda tetap dapat mencatat harga beli secara manual.
+                </p>
+              )
             )}
           </div>
 
@@ -528,18 +574,24 @@ export function IngredientsPage() {
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-600">
-            <input
-              type="checkbox"
-              checked={isExplicitFree}
-              onChange={(e) => setIsExplicitFree(e.target.checked)}
-            />
-            Bahan benar-benar gratis (izinkan harga Rp0 secara eksplisit)
-          </label>
+          {liveAddUnitPrice && (
+            <div
+              data-testid="add-unit-price-preview"
+              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 tabular-nums"
+            >
+              Harga per satuan terhitung otomatis:{' '}
+              <strong>
+                {formatRp(liveAddUnitPrice.unitPricePerBaseRp)}/{liveAddUnitPrice.baseUnit}
+              </strong>
+            </div>
+          )}
 
-          {/* Explicit Mapping Mode & Confirmation (F02.2) */}
+          {/* Simplified Price Monitoring Choice (Section 4 & 11) */}
           <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
-            <p className="font-semibold text-slate-800">Mode Pemetaan Referensi Pasar</p>
+            <p className="font-semibold text-slate-800">Cara Memantau Harga</p>
+            <p className="text-[11px] text-slate-500">
+              Harga pasar digunakan sebagai acuan pemantauan. Harga beli usaha Anda tidak berubah secara otomatis.
+            </p>
             <div className="flex flex-wrap gap-3">
               <label className="flex items-center gap-1.5">
                 <input
@@ -552,7 +604,7 @@ export function IngredientsPage() {
                     setMappingConfirmed(false);
                   }}
                 />
-                Manual (tidak dipetakan)
+                Catat Harga Sendiri
               </label>
               <label className="flex items-center gap-1.5">
                 <input
@@ -562,23 +614,13 @@ export function IngredientsPage() {
                   checked={mappingType === 'direct'}
                   onChange={() => setMappingType('direct')}
                 />
-                Direct Match (jenis & satuan sepadan)
-              </label>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="radio"
-                  name="addMapType"
-                  disabled={!selectedCommodity}
-                  checked={mappingType === 'proxy'}
-                  onChange={() => setMappingType('proxy')}
-                />
-                Proxy (indikasi tren saja)
+                Pantau Harga Otomatis
               </label>
             </div>
 
             {selectedCommodity && !selectedUnitCompatibleWithCommodity && (
               <p className="text-amber-800">
-                Catatan BR02: satuan bahan ({getBaseUnitFor(unit)}) berbeda dimensi dengan katalog ({selectedCommodity.referenceUnit}). Direct match dinonaktifkan agar tidak terjadi konversi massa-volume otomatis; gunakan Proxy atau Manual.
+                Satuan bahan Anda ({getBaseUnitFor(unit)}) berbeda jenis dengan acuan pasar ({selectedCommodity.referenceUnit}). Gunakan <strong>Catat Harga Sendiri</strong> agar perhitungan HPP tetap akurat.
               </p>
             )}
 
@@ -590,10 +632,43 @@ export function IngredientsPage() {
                   onChange={(e) => setMappingConfirmed(e.target.checked)}
                 />
                 <span>
-                  Saya mengonfirmasi pemetaan ke <strong>{selectedCommodity.label}</strong> ({selectedCommodity.externalId}, satuan {selectedCommodity.referenceUnit}) sebagai{' '}
-                  <strong>{mappingType === 'direct' ? 'Direct Match' : 'Proxy Tren Saja'}</strong>.
+                  Saya mengonfirmasi pemantauan otomatis bahan ini menggunakan acuan pasar{' '}
+                  <strong>{selectedCommodity.label}</strong> (per {selectedCommodity.referenceUnit}).
                 </span>
               </label>
+            )}
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedAdd((v) => !v)}
+              className="cursor-pointer text-xs font-medium text-slate-600 underline hover:text-slate-900"
+            >
+              {showAdvancedAdd ? 'Sembunyikan Opsi Tambahan' : 'Opsi Tambahan (bahan gratis / indikasi tren)'}
+            </button>
+            {showAdvancedAdd && (
+              <div className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                <label className="flex items-center gap-2 text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={isExplicitFree}
+                    onChange={(e) => setIsExplicitFree(e.target.checked)}
+                  />
+                  Bahan benar-benar gratis (izinkan harga Rp0 secara eksplisit)
+                </label>
+                {selectedCommodity && !selectedUnitCompatibleWithCommodity && (
+                  <label className="flex items-center gap-2 text-slate-700">
+                    <input
+                      type="radio"
+                      name="addMapType"
+                      checked={mappingType === 'proxy'}
+                      onChange={() => setMappingType('proxy')}
+                    />
+                    Pantau indikasi tren pasar saja (tidak menghitung angka perkiraan HPP)
+                  </label>
+                )}
+              </div>
             )}
           </div>
 
@@ -625,9 +700,9 @@ export function IngredientsPage() {
             </div>
           </div>
 
-          {/* F02.5: Explicit separation of reference opening vs actual cash purchase */}
+          {/* F02.5 & Section 11: Clear separation of price-only vs cash purchase */}
           <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-            <p className="font-semibold text-slate-800">Pencatatan Arus Kas</p>
+            <p className="font-semibold text-slate-800">Jenis Pencatatan</p>
             <label className="flex items-start gap-2">
               <input
                 type="radio"
@@ -636,7 +711,7 @@ export function IngredientsPage() {
                 onChange={() => setRecordAsCashPurchase(false)}
               />
               <span>
-                <strong>Referensi harga awal saja</strong> — tidak mengurangi arus kas periode (cocok untuk input awal resep).
+                <strong>Catat harga saja</strong> — hanya menyimpan harga acuan HPP, tidak mencatat uang keluar.
               </span>
             </label>
             <label className="flex items-start gap-2">
@@ -647,7 +722,7 @@ export function IngredientsPage() {
                 onChange={() => setRecordAsCashPurchase(true)}
               />
               <span>
-                <strong>Catat sebagai pembelian aktual</strong> — mencatat 1 transaksi kas keluar hari ini.
+                <strong>Catat pembelian dan pengeluaran uang</strong> — mencatat 1 transaksi pengeluaran kas hari ini.
               </span>
             </label>
             {recordAsCashPurchase && (
@@ -745,6 +820,15 @@ export function IngredientsPage() {
                 />
               </div>
             </div>
+
+            {liveActUnitPrice && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 tabular-nums">
+                Harga per satuan terhitung otomatis:{' '}
+                <strong>
+                  {formatRp(liveActUnitPrice.unitPricePerBaseRp)}/{liveActUnitPrice.baseUnit}
+                </strong>
+              </div>
+            )}
 
             <label className="flex items-center gap-2 text-xs text-slate-600">
               <input
@@ -860,10 +944,10 @@ export function IngredientsPage() {
         )}
       </Modal>
 
-      {/* Edit Mapping Modal */}
+      {/* Edit Price Monitoring Modal (Section 4 — plain UMKM copy) */}
       <Modal
         open={Boolean(editMapIng)}
-        title={`Edit Pemetaan Pasar — ${editMapIng?.name ?? ''}`}
+        title={`Cara Memantau Harga — ${editMapIng?.name ?? ''}`}
         onClose={() => setEditMapIng(null)}
       >
         {editMapIng && (() => {
@@ -876,10 +960,13 @@ export function IngredientsPage() {
 
           return (
           <div className="space-y-4 text-xs">
+            <p className="text-slate-600">
+              Harga pasar digunakan sebagai acuan pemantauan. Harga beli usaha Anda tidak berubah secara otomatis.
+            </p>
             {editMapError && <InlineAlert tone="danger">{editMapError}</InlineAlert>}
             <div>
               <label htmlFor="edit-map-search" className="block font-semibold text-slate-700">
-                Cari Komoditas PIHPS
+                Cari Komoditas Harga Pangan
               </label>
               <input
                 id="edit-map-search"
@@ -888,7 +975,7 @@ export function IngredientsPage() {
                 onChange={(e) => setEditMapSearch(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-              {editMapSuggestions.length > 0 && (
+              {editMapSuggestions.length > 0 ? (
                 <div className="mt-2 space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2">
                   {editMapSuggestions.map((hit) => (
                     <button
@@ -899,7 +986,7 @@ export function IngredientsPage() {
                         setEditMapCommodity(hit.commodity);
                         const ext = normalizeExternalUnit(hit.commodity.referenceUnit);
                         const ok = ext ? areUnitsCompatible(editMapIng.baseUnit, ext) : false;
-                        setEditMapType(ok ? 'direct' : 'proxy');
+                        setEditMapType(ok ? 'direct' : 'manual');
                         setEditMapConfirmed(false);
                       }}
                       className={`block w-full cursor-pointer rounded px-2 py-1.5 text-left ${
@@ -908,10 +995,16 @@ export function IngredientsPage() {
                           : 'bg-white hover:bg-slate-100'
                       }`}
                     >
-                      {hit.commodity.label} ({hit.commodity.referenceUnit} • {hit.commodity.externalId})
+                      {hit.commodity.label} (per {hit.commodity.referenceUnit})
                     </button>
                   ))}
                 </div>
+              ) : (
+                editMapSearch.trim().length >= 2 && (
+                  <p className="mt-2 text-slate-600">
+                    Harga <strong>{editMapSearch.trim()}</strong> belum tersedia dalam data harga pangan. Anda tetap dapat mencatat harga beli secara manual.
+                  </p>
+                )
               )}
             </div>
 
@@ -926,7 +1019,7 @@ export function IngredientsPage() {
                     setEditMapCommodity(null);
                   }}
                 />
-                Manual
+                Catat Harga Sendiri
               </label>
               <label className="flex items-center gap-1.5">
                 <input
@@ -938,25 +1031,26 @@ export function IngredientsPage() {
                     setEditMapType('direct');
                   }}
                 />
-                Direct Match
+                Pantau Harga Otomatis
               </label>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="radio"
-                  disabled={!editMapCommodity}
-                  checked={editMapType === 'proxy'}
-                  onChange={() => {
-                    setEditMapError(null);
-                    setEditMapType('proxy');
-                  }}
-                />
-                Proxy Tren
-              </label>
+              {editMapCommodity && !editUnitCompatible && (
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    checked={editMapType === 'proxy'}
+                    onChange={() => {
+                      setEditMapError(null);
+                      setEditMapType('proxy');
+                    }}
+                  />
+                  Indikasi Tren Saja
+                </label>
+              )}
             </div>
 
             {editMapCommodity && !editUnitCompatible && (
               <p className="text-amber-800">
-                Catatan BR02: satuan dasar bahan ({editMapIng.baseUnit}) berbeda dimensi dengan katalog ({editMapCommodity.referenceUnit}). Direct Match dinonaktifkan; gunakan Proxy Tren atau Manual.
+                Satuan bahan Anda ({editMapIng.baseUnit}) berbeda jenis dengan acuan pasar ({editMapCommodity.referenceUnit}). Pemantauan otomatis dinonaktifkan agar perhitungan HPP tetap akurat.
               </p>
             )}
 
@@ -968,7 +1062,7 @@ export function IngredientsPage() {
                   onChange={(e) => setEditMapConfirmed(e.target.checked)}
                 />
                 <span>
-                  Konfirmasi pemetaan ke {editMapCommodity.label} ({editMapCommodity.externalId}).
+                  Saya mengonfirmasi pemantauan harga menggunakan acuan pasar <strong>{editMapCommodity.label}</strong>.
                 </span>
               </label>
             )}
@@ -981,7 +1075,7 @@ export function IngredientsPage() {
                 onClick={() => {
                   setEditMapError(null);
                   if (editMapType !== 'manual' && (!editMapCommodity || !editMapConfirmed)) {
-                    setEditMapError('Centang konfirmasi pemetaan komoditas sebelum menyimpan (F02.2).');
+                    setEditMapError('Centang konfirmasi pemantauan harga sebelum menyimpan.');
                     return;
                   }
                   const ok = updateIngredientMapping({
@@ -995,10 +1089,59 @@ export function IngredientsPage() {
                   if (ok) setEditMapIng(null);
                 }}
               >
-                Simpan Mapping
+                Simpan Pengaturan
               </Button>
             </div>
           </div>
+          );
+        })()}
+      </Modal>
+
+      {/* Section 13: Delete Ingredient Confirmation Modal (with active recipe dependency check) */}
+      <Modal
+        open={Boolean(deleteIngTarget)}
+        title={`Hapus bahan ${deleteIngTarget?.name ?? ''}?`}
+        onClose={() => setDeleteIngTarget(null)}
+      >
+        {deleteIngTarget && (() => {
+          const usedByProducts = activeProductsUsingIngredient(deleteIngTarget.id);
+          return (
+            <div className="space-y-4">
+              <p className="text-sm text-slate-700">
+                Tindakan ini akan menghapus <strong>{deleteIngTarget.name}</strong> dari daftar bahan aktif. Riwayat transaksi pembelian dan penjualan lama tetap dipertahankan.
+              </p>
+              {usedByProducts.length > 0 && (
+                <InlineAlert
+                  tone="warning"
+                  title={`Bahan ini masih digunakan di ${usedByProducts.length} resep produk aktif`}
+                >
+                  <p>Produk yang memakai bahan ini:</p>
+                  <ul className="mt-1 list-disc pl-4 font-medium">
+                    {usedByProducts.map((p) => (
+                      <li key={p.id}>{p.name}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-1.5">
+                    Untuk menjaga resep dan HPP tidak rusak, perbarui resep produk di halaman <strong>Produk &amp; Resep</strong> terlebih dahulu jika Anda ingin mengganti bahan ini. Jika tetap dihapus dari daftar aktif, data internal bahan tetap dijaga aman untuk resep yang sudah ada.
+                  </p>
+                </InlineAlert>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setDeleteIngTarget(null)}>
+                  Batal
+                </Button>
+                <Button
+                  variant="danger"
+                  data-testid="confirm-delete-ingredient-btn"
+                  onClick={() => {
+                    archiveOrDeleteIngredient(deleteIngTarget.id);
+                    setDeleteIngTarget(null);
+                  }}
+                >
+                  Ya, Hapus
+                </Button>
+              </div>
+            </div>
           );
         })()}
       </Modal>

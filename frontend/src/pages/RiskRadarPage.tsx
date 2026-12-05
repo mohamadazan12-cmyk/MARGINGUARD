@@ -47,6 +47,7 @@ export function RiskRadarPage() {
     recordPriceQuote,
     aiSession,
     aiExternalConsent,
+    activeDataFingerprint,
     cancelAiAnalysis,
     runAiAnalysis,
   } = useApp();
@@ -166,7 +167,7 @@ export function RiskRadarPage() {
     }
 
     if (ok) {
-      updateAlertStatus(confirmAlert.id, 'resolved');
+      updateAlertStatus(confirmAlert.id, 'resolved', 'supplier_updated');
       setConfirmAlert(null);
     }
   };
@@ -184,6 +185,8 @@ export function RiskRadarPage() {
     const context = buildBusinessAiContext({
       kind: 'risk_explanation',
       business: activeBusiness,
+      dataFingerprint: activeDataFingerprint,
+      entityId: alert.id,
       period: {
         label:
           alert.type === 'market_reference'
@@ -245,26 +248,53 @@ export function RiskRadarPage() {
         }
       />
 
-      {/* Coverage Evidence Strip (F05.9) */}
+      {/* Coverage Evidence Strip (F05.9 & Section 4/7.1) */}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone="success">Terpantau Langsung: {coverageStats.direct}</StatusBadge>
-            <StatusBadge tone="warning">Proxy Tren: {coverageStats.proxy}</StatusBadge>
-            <StatusBadge tone="neutral">Manual: {coverageStats.manual}</StatusBadge>
+            <StatusBadge tone="success">Dipantau Otomatis: {coverageStats.direct}</StatusBadge>
+            {coverageStats.proxy > 0 && (
+              <StatusBadge tone="warning">Indikasi Tren: {coverageStats.proxy}</StatusBadge>
+            )}
+            <StatusBadge tone="neutral">Catat Sendiri: {coverageStats.manual}</StatusBadge>
             {coverageStats.staleManual > 0 && (
               <StatusBadge tone="danger">
-                Manual Perlu Diperbarui: {coverageStats.staleManual}
+                Harga Manual Perlu Diperbarui: {coverageStats.staleManual}
               </StatusBadge>
             )}
           </div>
           <p className="text-slate-600">
-            Rata-rata cakupan biaya bahan terpantau:{' '}
-            <strong className="text-slate-900">{formatPct(coverageStats.avgCoveragePct)}</strong> • Ambang sinyal:{' '}
+            Cakupan biaya bahan dipantau:{' '}
+            <strong className="text-slate-900">{formatPct(coverageStats.avgCoveragePct)}</strong> • Ambang peringatan:{' '}
             <strong>≥ {activeBusiness.priceAlertThresholdPct}%</strong>
           </p>
         </div>
+        <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+          Harga pasar digunakan sebagai acuan pemantauan saat aplikasi terbuka (bukan pemantauan latar 24 jam). Harga beli usaha Anda tidak berubah otomatis.
+          {marketSync.lastSyncedAt && (
+            <> • Terakhir diperiksa: <strong>{new Date(marketSync.lastSyncedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB</strong></>
+          )}
+        </p>
       </Card>
+
+      {marketSync.failedCommodities.length > 0 && (
+        <InlineAlert
+          tone="warning"
+          title={
+            marketSync.partialFailure
+              ? 'Sebagian data harga pasar gagal diperbarui'
+              : 'Data harga pasar gagal diperbarui'
+          }
+        >
+          <ul className="list-disc pl-4">
+            {marketSync.failedCommodities.map((f) => (
+              <li key={f.commodityId}>
+                <strong>{f.label}</strong>: {f.reason}
+              </li>
+            ))}
+          </ul>
+        </InlineAlert>
+      )}
 
       {/* Filter tabs */}
       <div className="flex gap-2">
@@ -358,7 +388,15 @@ export function RiskRadarPage() {
                         <StatusBadge tone="demo">Simulasi Demo</StatusBadge>
                       )}
                       {alert.status === 'unread' && <StatusBadge tone="danger">Baru</StatusBadge>}
-                      {alert.status === 'resolved' && <StatusBadge tone="success">Selesai</StatusBadge>}
+                      {alert.status === 'resolved' && (
+                        <StatusBadge tone="success">
+                          {alert.resolutionAction === 'supplier_unchanged'
+                            ? 'Selesai — Harga Pemasok Belum Berubah'
+                            : alert.resolutionAction === 'supplier_updated'
+                              ? 'Selesai — Harga Beli Diperbarui'
+                              : 'Selesai'}
+                        </StatusBadge>
+                      )}
                     </div>
                     <p className="text-xs text-slate-600">
                       {alert.sourceSnapshot.source} ({alert.sourceSnapshot.regionLabel}) •{' '}
@@ -370,6 +408,14 @@ export function RiskRadarPage() {
                       <strong>
                         {formatRp(alert.sourceSnapshot.currentPriceRp)}/{alert.sourceSnapshot.unit}
                       </strong>
+                      {alert.sourceSnapshot.sevenDayChangePct != null && (
+                        <>
+                          {' '}• Kumulatif 7 hari:{' '}
+                          <strong>
+                            {formatPct(alert.sourceSnapshot.sevenDayChangePct, { showSign: true })}
+                          </strong>
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -474,30 +520,52 @@ export function RiskRadarPage() {
                   ))}
                 </div>
 
-                {/* Alert Actions (F05.7) */}
+                {/* Alert Actions (F05.7 & Section 7.5 — 4 clear resolution options) */}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {isMarket && (
-                    <Button
-                      size="sm"
-                      onClick={() => openConfirmModal(alert)}
-                      data-testid={`btn-confirm-supplier-${alert.id}`}
-                    >
-                      <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
-                      Konfirmasi Harga Pemasok
-                    </Button>
+                  {isMarket && alert.status !== 'resolved' && (
+                    <>
+                      <Button
+                        size="sm"
+                        onClick={() => openConfirmModal(alert)}
+                        data-testid={`btn-confirm-supplier-${alert.id}`}
+                      >
+                        <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
+                        Harga Beli Sudah Berubah
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        data-testid={`btn-risk-unchanged-${alert.id}`}
+                        onClick={() => updateAlertStatus(alert.id, 'resolved', 'supplier_unchanged')}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Harga Beli Belum Berubah
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        data-testid={`btn-risk-unknown-${alert.id}`}
+                        onClick={() => updateAlertStatus(alert.id, 'read', 'unknown_yet')}
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        Belum Tahu Harga Terbaru
+                      </Button>
+                    </>
                   )}
                   <Button
                     size="sm"
                     variant="secondary"
+                    data-testid={`btn-risk-simulate-${alert.id}`}
                     onClick={() => {
                       const firstProdId = alert.productImpacts[0]?.productId;
-                      navigate(
-                        firstProdId ? `/app/simulasi?productId=${firstProdId}` : '/app/simulasi'
-                      );
+                      const qs = new URLSearchParams();
+                      if (firstProdId) qs.set('productId', firstProdId);
+                      qs.set('alertId', alert.id);
+                      navigate(`/app/simulasi?${qs.toString()}`);
                     }}
                   >
                     <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
-                    Bandingkan Skenario
+                    Simulasikan Solusi
                   </Button>
                   <Button
                     size="sm"
@@ -508,24 +576,14 @@ export function RiskRadarPage() {
                     <Bot className="h-3.5 w-3.5" aria-hidden="true" />
                     Jelaskan Risiko Ini
                   </Button>
-                  {alert.status === 'unread' && (
+                  {!isMarket && alert.status !== 'resolved' && (
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => updateAlertStatus(alert.id, 'read')}
-                    >
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      Tandai Dibaca
-                    </Button>
-                  )}
-                  {alert.status !== 'resolved' && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => updateAlertStatus(alert.id, 'resolved')}
+                      onClick={() => updateAlertStatus(alert.id, 'resolved', 'manual_resolved')}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Selesai
+                      Tandai Selesai
                     </Button>
                   )}
                 </div>

@@ -8,10 +8,10 @@
 | Severity | Ditemukan | Diperbaiki | Sisa Aktif |
 |---|---:|---:|---:|
 | **Critical** | 1 | 1 | 0 |
-| **High** | 5 | 5 | 0 |
-| **Medium** | 11 | 11 | 0 |
-| **Low** | 5 | 5 | 0 |
-| **Total** | **22** | **22** | **0** |
+| **High** | 9 | 9 | 0 |
+| **Medium** | 15 | 15 | 0 |
+| **Low** | 6 | 6 | 0 |
+| **Total** | **31** | **31** | **0** |
 
 ---
 
@@ -161,3 +161,61 @@
 - **Severity**: Low (Code Hygiene & UX Resilience)
 - **Root Cause**: `react-hook-form` dan `@hookform/resolvers` terdaftar di `frontend/package.json` dengan 0 referensi; timer toast di `AppProvider` tidak dibersihkan saat unmount; `AiAnalysisResultView` di `RiskRadarPage` belum meneruskan prop `onRetry`.
 - **Perbaikan**: Menghapus kedua dependency tidak terpakai, menambahkan cleanup `AbortController` & `toastTimersRef` pada unmount di [AppProvider.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/AppProvider.tsx), dan menambahkan `onRetry` + `onCancel` pada [RiskRadarPage.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/RiskRadarPage.tsx).
+
+---
+
+### Bug Ditemukan & Diperbaiki Selama Phase 1 Final Refinement
+
+#### BUG-23 — Pencarian `"sawi"` Mencocokkan `"Minyak Sawit"`/`"Daging Sapi"` & `"mi telur"` Mencocokkan `"Telur Ayam"`
+- **Severity**: High (Business Logic / Data Accuracy)
+- **Root Cause**: [catalogSearch.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/catalogSearch.ts) sebelumnya memakai substring `.includes(q)` + sinonim `"minyak sawit"` + Fuse.js longgar (`threshold: 0.45`), dan tanpa guard kata benda utama (*head-noun*) untuk bahan olahan/non-API (`sawi`, `mi telur`).
+- **Perbaikan**: Pencocokan batas kata ketat, `NON_API_INGREDIENT_TOKENS` dengan *head-noun guard*, `VERIFIED_TYPO_ALIASES`, Fuse.js `threshold: 0.24` + Levenshtein-1 awalan identik, serta pemberitahuan jujur di [IngredientsPage.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/IngredientsPage.tsx).
+- **Verifikasi Regresi**: `units-and-hpp.test.ts` & `e2e/marginguard.spec.ts` (Competition Scenario 1).
+
+#### BUG-24 — Validator AI Menolak Nominal `Rp1.000` yang Valid pada Decision Simulator
+- **Severity**: High (AI Reliability / Grounding Contract)
+- **Root Cause**: Skenario `Opsi A: Naik Harga (+Rp1.000)` hanya menyimpan `+Rp1.000` di teks label dan tidak mengirim field terstruktur `baselineSellingPriceRp`/`sellingPriceDeltaRp`, sehingga [aiFactValidator.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/services/aiFactValidator.ts) menolaknya sebagai `UNSUPPORTED_NUMERIC_CLAIM` dan memaksa fallback.
+- **Perbaikan**: Menambahkan field skenario eksplisit di [aiContextBuilder.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/aiContextBuilder.ts) & [backend/src/schemas/ai.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/schemas/ai.ts), menghapus loop selisih acak antar metrik, serta menambahkan validasi semantik (`METRIC_LABEL_MISMATCH`, `CONTEXT_MISMATCH`, `PROJECTION_AS_ACTUAL`).
+- **Verifikasi Regresi**: `backend/src/tests/ai.test.ts` & Live Gemini Smoke Test (`mode: ai_live`, menyebut `Rp1.000`, `Rp13.000`, `Rp27.500`, `Rp307.500`, `51 porsi`, lulus percobaan 1).
+
+#### BUG-25 — Kegagalan Parsial Sinkronisasi Harga Pasar Ditelan & Tetap Menampilkan Toast Berhasil
+- **Severity**: High (Data Honesty / Risk Radar)
+- **Root Cause**: Loop sinkronisasi di [AppProvider.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/AppProvider.tsx) menelan error per komoditas di `catch {}` dan tetap menayangkan pesan berhasil.
+- **Perbaikan**: Mencatat `succeededCount`, `failedCommodities[]`, dan `partialFailure` pada `MarketSyncStatus`, menampilkan toast peringatan & banner kegagalan parsial jujur di [RiskRadarPage.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/RiskRadarPage.tsx) dan [MarketPage.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/MarketPage.tsx).
+
+#### BUG-26 — Tren Kumulatif 7 Hari Terpotong Filter Kesegaran 3 Hari di `riskRadar.ts`
+- **Severity**: Medium (Risk Radar Analytics)
+- **Root Cause**: Filter kesegaran 3 hari pada `evaluateMarketRiskAlerts` membuang observasi valid berusia 4–7 hari sebelum perhitungan `sevenDayChangePct`.
+- **Perbaikan**: Memisahkan `sevenDayHistoryMap` (valid hingga 10 hari) untuk menghitung `sevenDayChangePct` asli (`>= 2` hari) tanpa melonggarkan gate kesegaran 3 hari pada observasi terbaru.
+- **Verifikasi Regresi**: `domain-edge-cases.test.ts` (`+22,22%` 7d vs `null` bila hanya 2 hari berurutan).
+
+#### BUG-27 — Hapus Percakapan Satuan Menyisakan Balasan Asisten (`pairId` vs `entry.id`)
+- **Severity**: Medium (Privacy / Chat History UX)
+- **Root Cause**: `AiAnalystPage.tsx` mengirim `userEntry.id` sedangkan `deleteAiChatPair` hanya memfilter `entry.pairId !== id && entry.id !== id`, sehingga `assistantEntry` tertinggal.
+- **Perbaikan**: Resolusi `resolvedPairId` dari entry cocok di [AppProvider.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/AppProvider.tsx) dan penggunaan `current.pairId ?? current.id` di [AiAnalystPage.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/AiAnalystPage.tsx).
+- **Verifikasi Regresi**: `e2e/marginguard.spec.ts` (Competition Scenario 1 desktop & mobile).
+
+#### BUG-28 — Nama Model AI Mentah Tampil di UI Pengguna & Prioritas `GEMINI_API_KEY` pada `createAiProviderFromEnv`
+- **Severity**: Medium (Branding / Config Integrity)
+- **Root Cause**: `AiExplainDrawer.tsx`, `AiAnalystPage.tsx`, dan `SettingsPage.tsx` menampilkan nama model mentah (`gemini-3.5-flash-lite`/`deepseek-...`); `app.ts` memprioritaskan `AI_API_KEY` sebelum `GEMINI_API_KEY` pada mode `gemini`.
+- **Perbaikan**: Menyeragamkan branding ke `"Analisis MarginGuard AI"` / `"Analisis Otomatis Sederhana"` tanpa nama model/provider di UI pengguna, serta memprioritaskan `env.GEMINI_API_KEY || env.AI_API_KEY` di [backend/src/app.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/app.ts).
+
+#### BUG-29 — Pemanggilan Hook `useMemo` Setelah Early Return di `AiAnalystPage.tsx`
+- **Severity**: Medium (React Rules of Hooks)
+- **Root Cause**: `conversationPairs` dideklarasikan setelah `if (!activeBusiness) return null;`.
+- **Perbaikan**: Dipindahkan ke atas early return; `npm run lint` lulus 0 error 0 warning.
+
+---
+
+### Bug Ditemukan & Diperbaiki Selama Final Real-Browser UAT (Pra-Feature Freeze)
+
+#### BUG-30 — `activeDataFingerprint` Melebihi Batas `max(128)` Skema Backend Menyebabkan HTTP 400 pada Live AI
+- **Severity**: High (Live AI Integration Blocker — lolos mock test karena mock memakai `'fp-1'`)
+- **Root Cause**: `AppProvider.tsx` menggabungkan 5 timestamp ISO penuh + 12 field angka (`~161` karakter) ke `activeDataFingerprint`, melebihi batas `max(128)` pada `backend/src/schemas/ai.ts`.
+- **Perbaikan**: Mengubah `activeDataFingerprint` menjadi hash deterministik 64-bit ringkas (`fp-<16hex>-<sales>-<alerts>`, ≤ 36 karakter) di [AppProvider.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/AppProvider.tsx), menaikkan batas backend ke `max(256)` di [backend/src/schemas/ai.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/schemas/ai.ts), serta menambahkan pemotongan aman pada `assumptions`/`dataWarnings` di [aiContextBuilder.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/aiContextBuilder.ts).
+- **Verifikasi Regresi**: Regression tests ditambahkan di [backend/src/tests/ai.test.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/tests/ai.test.ts) & [frontend/src/tests/repository-and-isolation.test.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/tests/repository-and-isolation.test.tsx); 4/4 integrasi live Gemini AI + 6 pertanyaan chatbot live lulus 100% di browser nyata (`51/51` UAT PASS).
+
+#### BUG-31 — Input Modal Koreksi Penjualan Belum Memasangkan `id` dan `htmlFor`
+- **Severity**: Low (Accessibility)
+- **Root Cause**: Empat field (`Qty`, `Harga Jual`, `HPP Snapshot`, `Alasan Koreksi`) pada modal koreksi penjualan di [FinancialsPage.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/FinancialsPage.tsx) tidak memiliki pasangan `id`/`htmlFor`.
+- **Perbaikan**: Menambahkan `id` (`corr-qty`, `corr-sell`, `corr-hpp`, `corr-reason`) dan `htmlFor` yang sesuai.

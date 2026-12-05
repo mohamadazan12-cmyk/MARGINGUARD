@@ -11,6 +11,7 @@ import type {
 import type { FinancialSummary } from './finance';
 import type { ProductHppCalculation } from './hpp';
 import { getLatestPriceEntry } from './pricing';
+import type { AiAnalyzeResponseDto } from '../services/apiClient';
 
 export interface AiMetricContextItem {
   id: string;
@@ -21,6 +22,10 @@ export interface AiMetricContextItem {
 }
 
 export interface AiBusinessContextPayload {
+  businessId?: string;
+  businessName?: string;
+  dataFingerprint?: string;
+  entityId?: string;
   period: {
     label: string;
     startDate?: string;
@@ -72,12 +77,19 @@ export interface AiBusinessContextPayload {
   scenarios: Array<{
     label: string;
     sellingPriceRp: number;
+    baselineSellingPriceRp?: number;
+    sellingPriceDeltaRp?: number;
     hppRp: number;
+    baselineHppRp?: number;
+    hppDeltaRp?: number;
     dailyVolume: number;
     operatingProfitRp: number;
+    baselineOperatingProfitRp?: number;
     deltaVsBaselineRp: number;
+    dailyOperatingExpenseRp?: number;
     grossMarginPct: number | null;
     minVolumeToMatchBaseline: number | null;
+    breakEvenVolume?: number | null;
   }>;
   assumptions: string[];
   dataWarnings: string[];
@@ -87,6 +99,8 @@ export interface BuildContextParams {
   kind: 'risk_explanation' | 'health_analysis' | 'scenario_comparison' | 'general_qa';
   question?: string;
   business: Business;
+  dataFingerprint?: string;
+  entityId?: string;
   period: { label: string; startDate?: string; endDate?: string };
   summary?: FinancialSummary;
   productCalcs: ProductHppCalculation[];
@@ -103,16 +117,19 @@ export interface BuildContextParams {
 }
 
 /**
- * Pure deterministic Business Context Builder (Sections 7, 16, 20).
+ * Pure deterministic Business Context Builder (Sections 17 & 19).
  * - Strictly isolates active businessId (zero cross-profile leakage).
  * - Minimizes payload (no PII, no supplier names, no raw transactions, no localStorage dump).
- * - Explicitly distinguishes actual, projected, reference, simulation, and missing (null) data.
+ * - Provides explicit structured scenario deltas (sellingPriceDeltaRp, hppDeltaRp, deltaVsBaselineRp)
+ *   so backend factual validation accurately verifies Rp1.000 / Rp27.500 claims.
  */
 export function buildBusinessAiContext(params: BuildContextParams): AiBusinessContextPayload {
   const {
     kind,
     question,
     business,
+    dataFingerprint,
+    entityId,
     period,
     summary,
     productCalcs,
@@ -176,8 +193,22 @@ export function buildBusinessAiContext(params: BuildContextParams): AiBusinessCo
 
   // Prune irrelevant arrays by analysis kind & question to trim AI prompt tokens without losing grounding
   const mentionsIngredient =
-    /bahan|harga|ayam|minyak|cabai|telur|gula|teh|stok|pemasok|pasar|komoditas|hpp/.test(qLower);
+    /bahan|harga|ayam|minyak|cabai|telur|gula|teh|sawi|bawang|beras|kopi|susu|stok|pemasok|pasar|komoditas|hpp/.test(
+      qLower
+    );
   const mentionsScenario = /skenario|simulasi|naikkan harga|turunkan harga|strategi/.test(qLower);
+
+  // Check if user asks specifically about named ingredient(s) in general_qa
+  const directlyAskedIngredients =
+    kind === 'general_qa' && qLower
+      ? allIngredientSummaries.filter((i) =>
+          qLower.includes(i.name.toLowerCase()) ||
+          i.name
+            .toLowerCase()
+            .split(/\s+/)
+            .some((w) => w.length >= 4 && qLower.includes(w))
+        )
+      : [];
 
   const ingredientSummaries = (() => {
     if (kind === 'scenario_comparison' && !mentionsIngredient) return [];
@@ -186,6 +217,9 @@ export function buildBusinessAiContext(params: BuildContextParams): AiBusinessCo
     }
     if (kind === 'health_analysis' && targetAlerts.length === 0 && !mentionsIngredient) {
       return [];
+    }
+    if (kind === 'general_qa' && directlyAskedIngredients.length > 0 && !/semua|daftar/.test(qLower)) {
+      return directlyAskedIngredients;
     }
     return allIngredientSummaries;
   })();
@@ -235,28 +269,36 @@ export function buildBusinessAiContext(params: BuildContextParams): AiBusinessCo
 
   const includeSavedScenarios =
     kind === 'scenario_comparison' || kind === 'general_qa' || mentionsScenario;
+
+  const mapScenarioWithBaseline = (
+    baseline: ScenarioBaselineSnapshot,
+    results: ScenarioResultSnapshot[]
+  ) =>
+    results.slice(0, 4).map((r) => ({
+      label: r.label,
+      sellingPriceRp: r.sellingPriceRp,
+      baselineSellingPriceRp: baseline.sellingPriceRp,
+      sellingPriceDeltaRp: Math.round(r.sellingPriceRp - baseline.sellingPriceRp),
+      hppRp: r.hppPerPortionRp,
+      baselineHppRp: baseline.hppPerPortionRp,
+      hppDeltaRp: Math.round(r.hppPerPortionRp - baseline.hppPerPortionRp),
+      dailyVolume: r.dailyVolume,
+      operatingProfitRp: r.operatingProfitRp,
+      baselineOperatingProfitRp: baseline.operatingProfitRp,
+      deltaVsBaselineRp: r.operatingProfitDeltaRp,
+      dailyOperatingExpenseRp: baseline.dailyOperatingExpenseRp,
+      grossMarginPct: r.grossMarginPct,
+      minVolumeToMatchBaseline: r.minVolumeToMatchBaseline,
+      breakEvenVolume: r.breakEvenVolume,
+    }));
+
   const scenarioSummaries = scenarioContext
-    ? scenarioContext.results.slice(0, 4).map((r) => ({
-        label: r.label,
-        sellingPriceRp: r.sellingPriceRp,
-        hppRp: r.hppPerPortionRp,
-        dailyVolume: r.dailyVolume,
-        operatingProfitRp: r.operatingProfitRp,
-        deltaVsBaselineRp: r.operatingProfitDeltaRp,
-        grossMarginPct: r.grossMarginPct,
-        minVolumeToMatchBaseline: r.minVolumeToMatchBaseline,
-      }))
+    ? mapScenarioWithBaseline(scenarioContext.baseline, scenarioContext.results)
     : includeSavedScenarios && scopedSavedScenarios[0]
-      ? scopedSavedScenarios[0].results.slice(0, 4).map((r) => ({
-          label: r.label,
-          sellingPriceRp: r.sellingPriceRp,
-          hppRp: r.hppPerPortionRp,
-          dailyVolume: r.dailyVolume,
-          operatingProfitRp: r.operatingProfitRp,
-          deltaVsBaselineRp: r.operatingProfitDeltaRp,
-          grossMarginPct: r.grossMarginPct,
-          minVolumeToMatchBaseline: r.minVolumeToMatchBaseline,
-        }))
+      ? mapScenarioWithBaseline(
+          scopedSavedScenarios[0].baselineSnapshot,
+          scopedSavedScenarios[0].results
+        )
       : [];
 
   const metrics: AiMetricContextItem[] = [];
@@ -358,23 +400,37 @@ export function buildBusinessAiContext(params: BuildContextParams): AiBusinessCo
     const best = [...scenarioContext.results].sort((a, b) => a.rank - b.rank)[0]!;
     pushMetric({
       id: 'baseline_selling_price',
-      label: 'Harga jual baseline',
+      label: 'Harga jual kondisi awal',
       value: base.sellingPriceRp,
       unit: 'IDR/portion',
       basis: 'simulation',
     });
     pushMetric({
       id: 'baseline_hpp',
-      label: 'HPP baseline',
+      label: 'HPP kondisi awal',
       value: base.hppPerPortionRp,
       unit: 'IDR/portion',
       basis: 'actual',
     });
     pushMetric({
+      id: 'baseline_operating_expense',
+      label: 'Biaya operasional harian kondisi awal',
+      value: base.dailyOperatingExpenseRp,
+      unit: 'IDR/day',
+      basis: 'simulation',
+    });
+    pushMetric({
       id: 'baseline_operating_profit',
-      label: 'Laba operasional baseline',
+      label: 'Laba operasional kondisi awal',
       value: base.operatingProfitRp,
       unit: 'IDR/day',
+      basis: 'simulation',
+    });
+    pushMetric({
+      id: 'best_scenario_selling_price_delta',
+      label: `Selisih harga jual (${best.label})`,
+      value: Math.round(best.sellingPriceRp - base.sellingPriceRp),
+      unit: 'IDR/portion',
       basis: 'simulation',
     });
     pushMetric({
@@ -386,21 +442,21 @@ export function buildBusinessAiContext(params: BuildContextParams): AiBusinessCo
     });
     pushMetric({
       id: 'best_scenario_delta_profit',
-      label: `Selisih laba vs baseline (${best.label})`,
+      label: `Selisih laba vs kondisi awal (${best.label})`,
       value: best.operatingProfitDeltaRp,
       unit: 'IDR/day',
       basis: 'simulation',
     });
     pushMetric({
       id: 'best_scenario_margin_pct',
-      label: `Margin kotor (${best.label})`,
+      label: `Perkiraan margin (${best.label})`,
       value: best.grossMarginPct,
       unit: '%',
       basis: 'simulation',
     });
     pushMetric({
       id: 'min_volume_match_baseline',
-      label: `Volume minimal menyamai baseline (${best.label})`,
+      label: `Minimal penjualan agar laba tetap sama (${best.label})`,
       value: best.minVolumeToMatchBaseline,
       unit: 'porsi',
       basis: 'simulation',
@@ -476,7 +532,6 @@ export function buildBusinessAiContext(params: BuildContextParams): AiBusinessCo
     });
   }
 
-  // Add top complete product HPP metric if space remains
   const primaryProd = productCalcs.find((c) => c.status === 'complete');
   if (primaryProd) {
     pushMetric({
@@ -501,7 +556,7 @@ export function buildBusinessAiContext(params: BuildContextParams): AiBusinessCo
   ];
   if (scenarioContext) {
     assumptions.push(
-      `Simulasi memakai baseline terkunci: harga Rp${scenarioContext.baseline.sellingPriceRp.toLocaleString('id-ID')}, HPP Rp${scenarioContext.baseline.hppPerPortionRp.toLocaleString('id-ID')}, volume ${scenarioContext.baseline.dailyVolume} porsi/hari, biaya ops Rp${scenarioContext.baseline.dailyOperatingExpenseRp.toLocaleString('id-ID')}/hari.`,
+      `Simulasi memakai kondisi awal terkunci: harga Rp${scenarioContext.baseline.sellingPriceRp.toLocaleString('id-ID')}, HPP Rp${scenarioContext.baseline.hppPerPortionRp.toLocaleString('id-ID')}, volume ${scenarioContext.baseline.dailyVolume} porsi/hari, biaya ops Rp${scenarioContext.baseline.dailyOperatingExpenseRp.toLocaleString('id-ID')}/hari.`,
       'Angka volume skenario adalah asumsi pengguna, bukan prediksi permintaan pasar.'
     );
   }
@@ -525,10 +580,14 @@ export function buildBusinessAiContext(params: BuildContextParams): AiBusinessCo
     );
   }
   if (allIngredientSummaries.some((i) => i.marketStatus === 'stale')) {
-    dataWarnings.push('Sebagian data referensi pasar berstatus stale.');
+    dataWarnings.push('Sebagian data referensi pasar berstatus belum terbaru.');
   }
 
   return {
+    businessId: business.id,
+    businessName: business.name,
+    dataFingerprint,
+    entityId: entityId ?? focusedAlert?.id ?? scenarioContext?.baseline.productId,
     period,
     mode: business.mode,
     businessType: business.type,
@@ -547,94 +606,539 @@ export function buildBusinessAiContext(params: BuildContextParams): AiBusinessCo
     ingredients: ingredientSummaries,
     risks: riskSummaries,
     scenarios: scenarioSummaries,
-    assumptions: Array.from(new Set(assumptions)).slice(0, 10),
-    dataWarnings: Array.from(new Set(dataWarnings)).slice(0, 10),
+    assumptions: Array.from(new Set(assumptions))
+      .map((s) => (s.length > 195 ? `${s.slice(0, 192)}...` : s))
+      .slice(0, 10),
+    dataWarnings: Array.from(new Set(dataWarnings))
+      .map((s) => (s.length > 195 ? `${s.slice(0, 192)}...` : s))
+      .slice(0, 10),
+  };
+}
+
+export interface SuggestedQuestionItem {
+  label: string;
+  kind: 'risk_explanation' | 'health_analysis' | 'scenario_comparison' | 'general_qa';
+  category: 'kesehatan' | 'harga_bahan' | 'hpp_produk' | 'strategi';
+}
+
+export interface SuggestedQuestionCategory {
+  id: 'kesehatan' | 'harga_bahan' | 'hpp_produk' | 'strategi';
+  title: string;
+  questions: SuggestedQuestionItem[];
+}
+
+/**
+ * Deterministic 4-category suggested questions tailored strictly to active profile data (Section 21).
+ * Never recommends chicken risk questions if the active profile has no chicken ingredient or risk!
+ * Uses ZERO external AI requests.
+ */
+export function buildCategorizedSuggestedQuestions(params: {
+  business: Business;
+  summary: FinancialSummary;
+  productCalcs: ProductHppCalculation[];
+  ingredients?: Ingredient[];
+  alerts: Alert[];
+  scenarios: Scenario[];
+}): {
+  featured: SuggestedQuestionItem[];
+  categories: SuggestedQuestionCategory[];
+} {
+  const { business, summary, productCalcs, ingredients = [], alerts, scenarios } = params;
+  const activeAlerts = alerts.filter(
+    (a) => a.businessId === business.id && a.status !== 'resolved'
+  );
+  const activeIngredients = ingredients.filter((i) => i.businessId === business.id && !i.archivedAt);
+  const firstAlert = activeAlerts[0];
+  const hasAyam =
+    activeAlerts.some((a) => /ayam/i.test(a.ingredientName)) ||
+    activeIngredients.some((i) => /ayam/i.test(i.name));
+  const hasScenarios = scenarios.some((s) => s.businessId === business.id);
+
+  // Category A: Kesehatan Usaha
+  const kesehatan: SuggestedQuestionItem[] = [
+    {
+      label: 'Bagaimana kondisi usaha saya saat ini?',
+      kind: 'health_analysis',
+      category: 'kesehatan',
+    },
+    ...(summary.estimatedOperatingProfitRp > 0 && summary.netCashflowRp < 0
+      ? [
+          {
+            label: 'Mengapa uang kas berkurang meskipun usaha untung?',
+            kind: 'health_analysis' as const,
+            category: 'kesehatan' as const,
+          },
+        ]
+      : [
+          {
+            label: 'Mengapa omzet naik tetapi keuntungan turun?',
+            kind: 'health_analysis' as const,
+            category: 'kesehatan' as const,
+          },
+        ]),
+    {
+      label: 'Pengeluaran apa yang perlu saya perhatikan?',
+      kind: 'health_analysis',
+      category: 'kesehatan',
+    },
+    {
+      label: 'Mengapa uang kas berkurang meskipun usaha untung?',
+      kind: 'health_analysis',
+      category: 'kesehatan',
+    },
+  ];
+
+  // Category B: Harga Bahan Baku (strictly adapted to active profile ingredients/alerts)
+  const bahanAlertQuestion = firstAlert
+    ? `Bagaimana perubahan harga ${firstAlert.ingredientName} memengaruhi usaha?`
+    : hasAyam
+      ? 'Bagaimana perubahan harga ayam memengaruhi usaha?'
+      : activeIngredients[0]
+        ? `Bagaimana perubahan harga ${activeIngredients[0].name} memengaruhi usaha?`
+        : 'Bahan baku apa yang perlu saya pantau harganya?';
+
+  const hargaBahan: SuggestedQuestionItem[] = [
+    {
+      label: 'Bahan apa yang mengalami kenaikan harga?',
+      kind: activeAlerts.length > 0 ? 'risk_explanation' : 'general_qa',
+      category: 'harga_bahan',
+    },
+    {
+      label: bahanAlertQuestion,
+      kind: firstAlert ? 'risk_explanation' : 'general_qa',
+      category: 'harga_bahan',
+    },
+    {
+      label: 'Apa risiko harga bahan minggu ini?',
+      kind: activeAlerts.length > 0 ? 'risk_explanation' : 'general_qa',
+      category: 'harga_bahan',
+    },
+    {
+      label: 'Apakah harga beli saya berbeda dari harga pasar?',
+      kind: 'general_qa',
+      category: 'harga_bahan',
+    },
+  ];
+
+  // Category C: HPP dan Produk
+  const hppProduk: SuggestedQuestionItem[] = [
+    {
+      label: 'Produk mana yang paling menguntungkan?',
+      kind: 'general_qa',
+      category: 'hpp_produk',
+    },
+    {
+      label: 'Produk mana yang marginnya paling kecil?',
+      kind: 'general_qa',
+      category: 'hpp_produk',
+    },
+    {
+      label: 'Berapa harga jual untuk mencapai target margin?',
+      kind: 'general_qa',
+      category: 'hpp_produk',
+    },
+    {
+      label: 'Bahan apa yang paling besar kontribusinya terhadap HPP?',
+      kind: 'general_qa',
+      category: 'hpp_produk',
+    },
+  ];
+
+  // Category D: Strategi dan Keputusan
+  const strategi: SuggestedQuestionItem[] = [
+    {
+      label: 'Apakah saya perlu menaikkan harga jual?',
+      kind: hasScenarios ? 'scenario_comparison' : 'general_qa',
+      category: 'strategi',
+    },
+    {
+      label: 'Apa yang dapat dilakukan untuk mempertahankan margin?',
+      kind: 'general_qa',
+      category: 'strategi',
+    },
+    {
+      label: 'Skenario mana yang lebih menguntungkan?',
+      kind: hasScenarios ? 'scenario_comparison' : 'general_qa',
+      category: 'strategi',
+    },
+    {
+      label: 'Berapa minimal penjualan agar keuntungan tidak turun?',
+      kind: hasScenarios ? 'scenario_comparison' : 'general_qa',
+      category: 'strategi',
+    },
+  ];
+
+  const dedupe = (list: SuggestedQuestionItem[]) => {
+    const seen = new Set<string>();
+    return list.filter((item) => {
+      if (seen.has(item.label)) return false;
+      seen.add(item.label);
+      return true;
+    });
+  };
+
+  const categories: SuggestedQuestionCategory[] = [
+    { id: 'kesehatan', title: 'Kesehatan Usaha', questions: dedupe(kesehatan) },
+    { id: 'harga_bahan', title: 'Harga Bahan Baku', questions: dedupe(hargaBahan) },
+    { id: 'hpp_produk', title: 'HPP dan Produk', questions: dedupe(hppProduk) },
+    { id: 'strategi', title: 'Strategi dan Keputusan', questions: dedupe(strategi) },
+  ];
+
+  // Select 4-6 highest-relevance featured questions first
+  const featured: SuggestedQuestionItem[] = [];
+  if (!summary.hasData && productCalcs.length === 0) {
+    featured.push(
+      {
+        label: 'Bagaimana cara mulai menghitung HPP di MarginGuard?',
+        kind: 'general_qa',
+        category: 'hpp_produk',
+      },
+      {
+        label: 'Data apa saja yang perlu saya catat pertama kali?',
+        kind: 'general_qa',
+        category: 'kesehatan',
+      },
+      {
+        label: 'Bagaimana kondisi usaha saya saat ini?',
+        kind: 'health_analysis',
+        category: 'kesehatan',
+      },
+      {
+        label: 'Apakah harga beli saya berbeda dari harga pasar?',
+        kind: 'general_qa',
+        category: 'harga_bahan',
+      }
+    );
+  } else {
+    featured.push({
+      label: 'Bagaimana kondisi usaha saya saat ini?',
+      kind: 'health_analysis',
+      category: 'kesehatan',
+    });
+    if (firstAlert) {
+      featured.push({
+        label: bahanAlertQuestion,
+        kind: 'risk_explanation',
+        category: 'harga_bahan',
+      });
+    } else {
+      featured.push({
+        label: 'Bahan apa yang mengalami kenaikan harga?',
+        kind: 'general_qa',
+        category: 'harga_bahan',
+      });
+    }
+    if (summary.estimatedOperatingProfitRp > 0 && summary.netCashflowRp < 0) {
+      featured.push({
+        label: 'Mengapa uang kas berkurang meskipun usaha untung?',
+        kind: 'health_analysis',
+        category: 'kesehatan',
+      });
+    }
+    featured.push({
+      label: 'Produk mana yang paling menguntungkan?',
+      kind: 'general_qa',
+      category: 'hpp_produk',
+    });
+    if (hasScenarios) {
+      featured.push({
+        label: 'Skenario mana yang lebih menguntungkan?',
+        kind: 'scenario_comparison',
+        category: 'strategi',
+      });
+    } else {
+      featured.push({
+        label: 'Apa yang dapat dilakukan untuk mempertahankan margin?',
+        kind: 'general_qa',
+        category: 'strategi',
+      });
+    }
+  }
+
+  return {
+    featured: dedupe(featured).slice(0, 5),
+    categories,
   };
 }
 
 /**
- * Deterministic rule-based Suggested Questions tailored to active business state (Section 13).
- * Uses ZERO external AI requests.
+ * Backward-compatible top-N deterministic suggested questions helper.
  */
 export function buildDeterministicSuggestedQuestions(params: {
   business: Business;
   summary: FinancialSummary;
   productCalcs: ProductHppCalculation[];
+  ingredients?: Ingredient[];
   alerts: Alert[];
   scenarios: Scenario[];
 }): Array<{ label: string; kind: 'risk_explanation' | 'health_analysis' | 'scenario_comparison' | 'general_qa' }> {
-  const { business, summary, productCalcs, alerts, scenarios } = params;
-  const suggestions: Array<{
-    label: string;
-    kind: 'risk_explanation' | 'health_analysis' | 'scenario_comparison' | 'general_qa';
-  }> = [];
+  const { featured } = buildCategorizedSuggestedQuestions(params);
+  return featured.map(({ label, kind }) => ({ label, kind }));
+}
 
-  const activeAlerts = alerts.filter(
-    (a) => a.businessId === business.id && a.status !== 'resolved'
+const BUSINESS_DOMAIN_KEYWORDS =
+  /\b(harga|hpp|margin|laba|untung|rugi|kas|arus kas|omzet|pendapatan|bahan|produk|menu|resep|jual|beli|pembelian|penjualan|stok|persediaan|biaya|operasional|risiko|radar|skenario|simulasi|usaha|warung|kedai|umkm|pemasok|supplier|pasar|komoditas|porsi|batch|modal|keuangan|pengeluaran|target|naik|turun|efisiensi|strategi|data|catat|mulai|marginguard)\b/i;
+
+const CLEARLY_OUT_OF_SCOPE_PATTERNS =
+  /\b(presiden|politik|pemilu|sepak\s*bola|liga|skor\s+bola|cuaca|ramalan\s+bintang|zodiak|puisi|cerpen|lagu|film|anime|game|coding|python|javascript|koding|matematika|fisika|kimia|sejarah|ibukota|ibu\s+kota|siapa\s+penemu|berita\s+hari\s+ini|artis|selebriti|bitcoin|saham|kripto|crypto)\b/i;
+
+const AMBIGUOUS_SHORT_INPUTS = new Set([
+  '?',
+  '??',
+  'halo',
+  'hai',
+  'hi',
+  'hello',
+  'tes',
+  'test',
+  'cek',
+  'tolong',
+  'bantu',
+  'gimana',
+  'bagaimana',
+  'apa',
+  'kenapa',
+  'oke',
+  'ok',
+]);
+
+const KNOWN_NON_API_INGREDIENTS = [
+  'sawi',
+  'sawi hijau',
+  'caisim',
+  'pakcoy',
+  'kangkung',
+  'bayam',
+  'kecap',
+  'garam',
+  'saos',
+  'saus',
+  'mi',
+  'mie',
+  'mi telur',
+  'mie telur',
+  'bihun',
+  'kwetiau',
+  'teh',
+  'daun teh',
+  'kopi',
+  'susu',
+  'es batu',
+  'cup',
+  'kemasan',
+  'plastik',
+  'sedotan',
+  'gas',
+  'lpg',
+  'bumbu',
+  'kaldu',
+];
+
+function formatIdrLocal(val: number): string {
+  const abs = Math.abs(Math.round(val));
+  const formatted = abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return val < 0 ? `-Rp${formatted}` : `Rp${formatted}`;
+}
+
+/**
+ * Local deterministic pre-router for MarginGuard AI Chatbot (Section 20).
+ * Handles clear out-of-scope questions, ultra-short ambiguous inputs, and manual/non-API
+ * ingredient price lookups WITHOUT consuming any Gemini quota.
+ * Returns null if the question should proceed to the backend Gemini AI endpoint.
+ */
+export function evaluateLocalChatShortcut(params: {
+  question: string;
+  business: Business;
+  ingredients: Ingredient[];
+  priceEntries: IngredientPriceEntry[];
+}): AiAnalyzeResponseDto | null {
+  const trimmed = params.question.trim();
+  const lower = trimmed.toLowerCase();
+  const nowIso = new Date().toISOString();
+
+  const activeIngredients = params.ingredients.filter(
+    (i) => i.businessId === params.business.id && !i.archivedAt
   );
-  const firstAlert = activeAlerts[0];
 
-  if (!summary.hasData && productCalcs.length === 0) {
-    return [
-      { label: 'Bagaimana cara mulai menghitung HPP di MarginGuard?', kind: 'general_qa' },
-      { label: 'Data apa saja yang perlu saya catat pertama kali?', kind: 'general_qa' },
-    ];
+  // 1. Ambiguous / greeting / ultra-short input -> ask brief clarification locally
+  const cleanTokens = lower.replace(/[?!.,]/g, '').trim();
+  if (AMBIGUOUS_SHORT_INPUTS.has(cleanTokens) || cleanTokens.length <= 2) {
+    return {
+      mode: 'rule_fallback',
+      provider: 'local_clarification',
+      summary:
+        'Pertanyaan Anda masih terlalu singkat. Anda ingin mengecek kondisi keuangan usaha, harga bahan baku tertentu, HPP produk, atau perbandingan strategi harga jual?',
+      priority: 'low',
+      findings: [],
+      actions: [
+        {
+          type: 'open_risk',
+          label: 'Lihat Profit Risk Radar',
+          reason: 'Pantau bahan baku yang mengalami perubahan harga.',
+          priority: 'medium',
+        },
+      ],
+      assumptions: ['Respons klarifikasi singkat diproses lokal tanpa memakai kuota AI.'],
+      limitations: ['Silakan tulis topik usaha yang ingin dianalisis agar jawaban lebih tepat.'],
+      suggestedQuestions: [
+        'Bagaimana kondisi usaha saya saat ini?',
+        'Bahan apa yang mengalami kenaikan harga?',
+        'Produk mana yang paling menguntungkan?',
+      ],
+      generatedAt: nowIso,
+    };
   }
 
-  if (!summary.hasData) {
-    suggestions.push({
-      label: 'Apa rekomendasi untuk usaha yang belum mempunyai data penjualan?',
-      kind: 'general_qa',
+  // 2. Direct price lookup for manual / non-API ingredients (e.g., "Harga sawi berapa?")
+  const isPriceQuery =
+    /(?:berapa\s+harga|harga\s+.+berapa|cek\s+harga|harga\s+\w+\s+sekarang|harga\s+\w+\??$)/i.test(
+      trimmed
+    );
+  if (isPriceQuery) {
+    // Check if the user asked about a recorded manual ingredient in their active profile
+    const matchedManual = activeIngredients.find((ing) => {
+      if (ing.mappingType !== 'manual') return false;
+      const ingLower = ing.name.toLowerCase();
+      if (lower.includes(ingLower)) return true;
+      const words = ingLower.split(/\s+/).filter((w) => w.length >= 3);
+      return words.some((w) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lower));
     });
+
+    if (matchedManual) {
+      const latest = getLatestPriceEntry(params.priceEntries, matchedManual.id, params.business.id);
+      if (latest) {
+        return {
+          mode: 'rule_fallback',
+          provider: 'local_manual_price',
+          summary: `Harga beli terakhir ${matchedManual.name} yang Anda catat adalah ${formatIdrLocal(latest.unitPricePerBaseRp)}/${matchedManual.baseUnit} (dicatat tanggal ${latest.actualDate}). Data harga pasar untuk ${matchedManual.name} tidak terdapat dalam API harga pangan yang digunakan, sehingga bahan ini dipantau secara manual.`,
+          priority: 'low',
+          findings: [
+            {
+              title: `Catatan Harga Beli Manual: ${matchedManual.name}`,
+              severity: 'info',
+              metricIds: ['manual_ingredient_price'],
+              reason: `Tercatat ${formatIdrLocal(latest.unitPricePerBaseRp)}/${matchedManual.baseUnit} pada ${latest.actualDate}. Tidak memakai harga komoditas pasar lain.`,
+            },
+          ],
+          actions: [
+            {
+              type: 'open_ingredients',
+              label: 'Perbarui Harga Beli di Bahan Baku',
+              reason: `Catat harga terbaru jika harga ${matchedManual.name} dari pemasok Anda berubah.`,
+              priority: 'medium',
+            },
+          ],
+          assumptions: [
+            `Menggunakan catatan harga beli aktual terakhir pada profil ${params.business.name}.`,
+          ],
+          limitations: [
+            `Data harga pasar ${matchedManual.name} tidak tersedia dalam API harga pangan yang digunakan.`,
+            'MarginGuard tidak mencari harga di internet secara bebas dan tidak mengarang harga pasar.',
+          ],
+          suggestedQuestions: [
+            'Bahan apa yang paling besar kontribusinya terhadap HPP?',
+            'Bagaimana kondisi usaha saya saat ini?',
+          ],
+          generatedAt: nowIso,
+        };
+      }
+
+      return {
+        mode: 'rule_fallback',
+        provider: 'local_manual_price',
+        summary: `Bahan ${matchedManual.name} tercatat di daftar bahan manual Anda, tetapi belum memiliki catatan harga beli. Selain itu, data harga pasar ${matchedManual.name} tidak terdapat dalam API harga pangan yang digunakan.`,
+        priority: 'medium',
+        findings: [],
+        actions: [
+          {
+            type: 'open_ingredients',
+            label: `Catat Harga ${matchedManual.name}`,
+            reason: 'Masukkan harga beli aktual agar HPP produk dapat dihitung lengkap.',
+            priority: 'high',
+          },
+        ],
+        assumptions: ['Dijawab langsung dari data profil aktif tanpa memakai kuota AI.'],
+        limitations: [
+          `Harga pasar ${matchedManual.name} tidak tersedia dalam API harga pangan yang digunakan.`,
+        ],
+        suggestedQuestions: ['Bagaimana cara mulai menghitung HPP di MarginGuard?'],
+        generatedAt: nowIso,
+      };
+    }
+
+    // Check if user asked about a known non-API ingredient that isn't even in their profile yet
+    const matchedNonApiWord = KNOWN_NON_API_INGREDIENTS.find((kw) =>
+      new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lower)
+    );
+    const matchesMappedIngredient = activeIngredients.some(
+      (ing) => ing.mappingType !== 'manual' && lower.includes(ing.name.toLowerCase())
+    );
+    if (matchedNonApiWord && !matchesMappedIngredient) {
+      return {
+        mode: 'rule_fallback',
+        provider: 'local_manual_price',
+        summary: `Data harga pasar untuk "${matchedNonApiWord}" tidak terdapat dalam API harga pangan yang digunakan, dan bahan tersebut belum tercatat di daftar bahan usaha Anda. Anda tetap dapat menambahkan dan mencatat harga belinya secara manual.`,
+        priority: 'low',
+        findings: [],
+        actions: [
+          {
+            type: 'open_ingredients',
+            label: 'Tambah Bahan Manual',
+            reason: `Catat ${matchedNonApiWord} beserta harga beli aktualnya untuk dimasukkan ke resep.`,
+            priority: 'medium',
+          },
+        ],
+        assumptions: ['Dijawab langsung berdasarkan cakupan katalog API harga pangan aktif.'],
+        limitations: [
+          `Harga "${matchedNonApiWord}" tidak tersedia pada API harga pangan yang digunakan dan tidak digantikan oleh komoditas lain.`,
+        ],
+        suggestedQuestions: [
+          'Bahan apa yang mengalami kenaikan harga?',
+          'Apakah harga beli saya berbeda dari harga pasar?',
+        ],
+        generatedAt: nowIso,
+      };
+    }
   }
 
-  if (firstAlert) {
-    suggestions.push({
-      label: `Apa dampak kenaikan harga ${firstAlert.ingredientName} terhadap keuntungan saya?`,
-      kind: 'risk_explanation',
-    });
-  }
-
-  if (summary.estimatedOperatingProfitRp > 0 && summary.netCashflowRp < 0) {
-    suggestions.push({
-      label: 'Kenapa usaha saya untung tetapi arus kas negatif?',
-      kind: 'health_analysis',
-    });
-  }
-
-  const lowMarginProd = productCalcs.find(
-    (c) =>
-      c.status === 'complete' &&
-      c.grossMarginPct !== null &&
-      business.targetMarginPct != null &&
-      c.grossMarginPct < business.targetMarginPct
+  // 3. Clearly out-of-scope general knowledge / non-business question
+  const mentionsOwnIngredient = activeIngredients.some((i) =>
+    lower.includes(i.name.toLowerCase())
   );
-  if (lowMarginProd) {
-    suggestions.push({
-      label: `Bagaimana cara melindungi margin ${lowMarginProd.productName}?`,
-      kind: 'general_qa',
-    });
+  const mentionsDomain = BUSINESS_DOMAIN_KEYWORDS.test(lower) || mentionsOwnIngredient;
+  if (!mentionsDomain && (CLEARLY_OUT_OF_SCOPE_PATTERNS.test(lower) || cleanTokens.split(/\s+/).length >= 3)) {
+    // Only intercept if clearly out-of-scope OR contains no culinary/business cues at all
+    if (CLEARLY_OUT_OF_SCOPE_PATTERNS.test(lower)) {
+      return {
+        mode: 'rule_fallback',
+        provider: 'local_scope_guard',
+        summary:
+          'Saya dapat membantu menganalisis harga bahan, biaya produksi, keuntungan, dan keputusan usaha Anda.',
+        priority: 'low',
+        findings: [],
+        actions: [
+          {
+            type: 'open_finances',
+            label: 'Lihat Ringkasan Keuangan',
+            reason: 'Tinjau omzet, biaya, estimasi laba, dan arus kas usaha Anda.',
+            priority: 'low',
+          },
+        ],
+        assumptions: [
+          'MarginGuard AI difokuskan khusus untuk analisis usaha UMKM kuliner berdasarkan data profil aktif.',
+        ],
+        limitations: [
+          'Pertanyaan pengetahuan umum di luar bisnis UMKM kuliner tidak diproses ke layanan AI eksternal.',
+        ],
+        suggestedQuestions: [
+          'Bagaimana kondisi usaha saya saat ini?',
+          'Bahan apa yang mengalami kenaikan harga?',
+          'Produk mana yang paling menguntungkan?',
+        ],
+        generatedAt: nowIso,
+      };
+    }
   }
 
-  if (scenarios.some((s) => s.businessId === business.id)) {
-    suggestions.push({
-      label: 'Strategi skenario mana yang memberikan hasil simulasi terbaik?',
-      kind: 'scenario_comparison',
-    });
-  }
-
-  suggestions.push(
-    { label: 'Bagaimana kondisi usaha saya saat ini?', kind: 'health_analysis' },
-    { label: 'Produk mana yang paling menguntungkan dan mana yang perlu dipantau?', kind: 'general_qa' }
-  );
-
-  // Deduplicate and return top 4
-  const seen = new Set<string>();
-  return suggestions
-    .filter((s) => {
-      if (seen.has(s.label)) return false;
-      seen.add(s.label);
-      return true;
-    })
-    .slice(0, 4);
+  return null;
 }

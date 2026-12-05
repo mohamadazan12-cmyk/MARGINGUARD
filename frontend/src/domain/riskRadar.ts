@@ -128,6 +128,7 @@ export function evaluateMarketRiskAlerts(params: {
 
   // Group observations strictly by identical series tuple
   const seriesMap = new Map<string, Observation[]>();
+  const sevenDayHistoryMap = new Map<string, Observation[]>();
   let skippedStaleOrInvalidCount = 0;
 
   for (const obs of observations) {
@@ -136,6 +137,13 @@ export function evaluateMarketRiskAlerts(params: {
       continue;
     }
 
+    // Region alignment: only match the business's selected referenceRegion (if configured)
+    if (business.referenceRegion && obs.regionKey !== business.referenceRegion.key) {
+      continue;
+    }
+
+    const key = `${obs.provider}|${obs.marketType}|${obs.commodityId}|${obs.regionKey}|${obs.unit}`;
+
     // BR22: Never generate live/local alerts from stale or demo_simulation observations
     if (mode === 'local') {
       if (obs.provenance === 'stale' || obs.provenance === 'demo_simulation') {
@@ -143,7 +151,17 @@ export function evaluateMarketRiskAlerts(params: {
         continue;
       }
       const ageDays = calendarDaysDiff(obs.observedDate, todayJakarta);
-      if (!Number.isFinite(ageDays) || ageDays < 0 || ageDays > FRESHNESS_MAX_CALENDAR_DAYS) {
+      if (!Number.isFinite(ageDays) || ageDays < 0) {
+        skippedStaleOrInvalidCount += 1;
+        continue;
+      }
+      // Valid recent 7-day history (up to 10d back) is retained purely to calculate real 7-day cumulative trend
+      if (ageDays <= 10) {
+        const histList = sevenDayHistoryMap.get(key) ?? [];
+        histList.push(obs);
+        sevenDayHistoryMap.set(key, histList);
+      }
+      if (ageDays > FRESHNESS_MAX_CALENDAR_DAYS) {
         skippedStaleOrInvalidCount += 1;
         continue;
       }
@@ -152,14 +170,11 @@ export function evaluateMarketRiskAlerts(params: {
       if (obs.provenance !== 'demo_simulation') {
         continue;
       }
+      const histList = sevenDayHistoryMap.get(key) ?? [];
+      histList.push(obs);
+      sevenDayHistoryMap.set(key, histList);
     }
 
-    // Region alignment: only match the business's selected referenceRegion (if configured)
-    if (business.referenceRegion && obs.regionKey !== business.referenceRegion.key) {
-      continue;
-    }
-
-    const key = `${obs.provider}|${obs.marketType}|${obs.commodityId}|${obs.regionKey}|${obs.unit}`;
     const list = seriesMap.get(key) ?? [];
     list.push(obs);
     seriesMap.set(key, list);
@@ -177,7 +192,7 @@ export function evaluateMarketRiskAlerts(params: {
   const priceDropInsights: MarketInsightItem[] = [];
   const nowIso = new Date().toISOString();
 
-  for (const seriesObs of seriesMap.values()) {
+  for (const [seriesKey, seriesObs] of seriesMap.entries()) {
     // Deduplicate by date and pick latest two distinct valid observation dates
     const byDate = new Map<string, Observation[]>();
     for (const o of seriesObs) {
@@ -202,6 +217,35 @@ export function evaluateMarketRiskAlerts(params: {
 
     const changePct = computeRelativePriceChangePct(previous.priceRp, current.priceRp);
     if (changePct === null) continue;
+
+    // Section 7.2: Compute 7-day cumulative price change ONLY when real valid multi-day history exists
+    // in [current-7d .. current] with at least 2 calendar days span (never fabricates history).
+    const histByDate = new Map<string, Observation[]>();
+    for (const o of sevenDayHistoryMap.get(seriesKey) ?? seriesObs) {
+      const arr = histByDate.get(o.observedDate) ?? [];
+      arr.push(o);
+      histByDate.set(o.observedDate, arr);
+    }
+    const unambiguousHistory: Observation[] = [];
+    for (const obsList of histByDate.values()) {
+      const uniquePrices = new Set(obsList.map((x) => x.priceRp));
+      if (uniquePrices.size !== 1) continue;
+      unambiguousHistory.push(obsList[0]!);
+    }
+    unambiguousHistory.sort((a, b) => a.observedDate.localeCompare(b.observedDate));
+
+    const sevenDayWindow = unambiguousHistory.filter((o) => {
+      const d = calendarDaysDiff(o.observedDate, current.observedDate);
+      return Number.isFinite(d) && d >= 0 && d <= 7;
+    });
+    const sevenDayBaseline =
+      sevenDayWindow.length >= 2 &&
+      calendarDaysDiff(sevenDayWindow[0]!.observedDate, current.observedDate) >= 2
+        ? sevenDayWindow[0]!
+        : null;
+    const sevenDayChangePct = sevenDayBaseline
+      ? computeRelativePriceChangePct(sevenDayBaseline.priceRp, current.priceRp)
+      : null;
 
     // F05.1: Decreases may be displayed as insight, never as risk alarm
     if (changePct <= -business.priceAlertThresholdPct) {
@@ -434,6 +478,7 @@ export function evaluateMarketRiskAlerts(params: {
           previousPriceRp: previous.priceRp,
           currentPriceRp: current.priceRp,
           changePct,
+          sevenDayChangePct,
           provenance: current.provenance,
           unit: current.unit,
         },
@@ -447,6 +492,21 @@ export function evaluateMarketRiskAlerts(params: {
       newAlerts.push(alert);
     }
   }
+
+  // Section 7.2: Prioritize alerts by largest potential profit loss impact (not just % price change)
+  const alertImpactScore = (alert: Alert): number => {
+    let worst = 0;
+    for (const imp of alert.productImpacts) {
+      const candidate = imp.dailyProfitDeltaRp ?? imp.deltaProfitPerPortionRp ?? 0;
+      if (candidate < worst) worst = candidate;
+    }
+    return worst;
+  };
+  newAlerts.sort((a, b) => {
+    const scoreDiff = alertImpactScore(a) - alertImpactScore(b);
+    if (scoreDiff !== 0) return scoreDiff;
+    return b.sourceSnapshot.changePct - a.sourceSnapshot.changePct;
+  });
 
   return {
     newAlerts,

@@ -379,7 +379,7 @@ export function SettingsPage() {
 
           <div className="rounded-lg border border-slate-200 p-3.5">
             <p className="font-bold text-slate-900">
-              AI Business Analyst ({aiHealth?.providerLabel ?? 'Provider AI'})
+              MarginGuard AI (Asisten Bisnis)
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <StatusBadge
@@ -392,26 +392,22 @@ export function SettingsPage() {
                 }
               >
                 {aiHealth?.status === 'available'
-                  ? 'Koneksi AI Terakhir Berhasil Diverifikasi'
+                  ? 'MarginGuard AI Aktif'
                   : aiHealth?.status === 'configured_unverified'
-                    ? 'Konfigurasi AI Tersedia (Belum Diverifikasi)'
+                    ? 'MarginGuard AI Siap Digunakan'
                     : aiHealth?.status === 'disabled'
-                      ? 'Dinonaktifkan (Fallback Aturan)'
+                      ? 'Belum Diaktifkan (Analisis Otomatis Sederhana)'
                       : aiHealth?.status === 'missing_config'
-                        ? 'Konfigurasi Belum Lengkap'
-                        : 'Fallback Berbasis Aturan Aktif'}
+                        ? 'Konfigurasi Server Belum Lengkap'
+                        : 'Analisis Otomatis Sederhana Aktif'}
               </StatusBadge>
-              {aiHealth?.model && (
-                <StatusBadge tone="neutral">Model: {aiHealth.model}</StatusBadge>
-              )}
             </div>
             <p className="mt-2 text-slate-600">
-              {aiHealth?.message ?? 'Status layanan AI belum tersedia.'}
+              {aiHealth?.message ?? 'Status layanan MarginGuard AI belum tersedia.'}
             </p>
             {aiHealth?.lastVerifiedAt && (
               <p className="mt-1 text-[11px] text-slate-500">
-                Verifikasi live terakhir: {new Date(aiHealth.lastVerifiedAt).toLocaleString('id-ID')}
-                {aiHealth.lastLatencyMs ? ` (${aiHealth.lastLatencyMs} ms)` : ''}
+                Verifikasi terakhir: {new Date(aiHealth.lastVerifiedAt).toLocaleString('id-ID')}
               </p>
             )}
             <label className="mt-2.5 flex items-start gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-700">
@@ -421,7 +417,7 @@ export function SettingsPage() {
                 onChange={(e) => setAiExternalConsent(e.target.checked)}
               />
               <span>
-                Izinkan pengiriman ringkasan metrik profil lokal ke penyedia AI eksternal (profil non-AI tetap bekerja penuh tanpa izin ini).
+                Izinkan pengiriman ringkasan angka usaha profil lokal ke layanan AI eksternal (fitur non-AI tetap bekerja penuh tanpa izin ini).
               </span>
             </label>
           </div>

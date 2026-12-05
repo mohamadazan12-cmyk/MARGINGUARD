@@ -42,9 +42,12 @@ const SCENARIO_COLORS = ['#047857', '#2563eb', '#d97706'];
 
 function buildDefaultCandidates(
   baseline: ScenarioBaselineSnapshot,
-  primaryIngredientId?: string
+  primaryIngredientId?: string,
+  riskStressPct = 20,
+  riskIngredientName?: string
 ): ScenarioCandidateInput[] {
   const drop5Vol = Math.max(0, baseline.dailyVolume - 5);
+  const clampedStress = Math.max(-30, Math.min(50, Math.round(riskStressPct)));
   return [
     {
       id: 'cand-1',
@@ -57,11 +60,13 @@ function buildDefaultCandidates(
     },
     {
       id: 'cand-2',
-      label: 'Opsi B: Pertahankan Harga (Stres Bahan +20%)',
+      label: riskIngredientName
+        ? `Opsi B: Pertahankan Harga (${riskIngredientName} ${clampedStress > 0 ? '+' : ''}${clampedStress}%)`
+        : `Opsi B: Pertahankan Harga (Stres Bahan +${clampedStress}%)`,
       sellingPriceRp: baseline.sellingPriceRp,
       dailyVolume: baseline.dailyVolume,
       dailyOperatingExpenseRp: baseline.dailyOperatingExpenseRp,
-      ingredientPriceAdjustmentsPct: primaryIngredientId ? { [primaryIngredientId]: 20 } : {},
+      ingredientPriceAdjustmentsPct: primaryIngredientId ? { [primaryIngredientId]: clampedStress } : {},
       manualHppOverrideRp: null,
     },
   ];
@@ -82,6 +87,7 @@ export function SimulatorPage() {
     deleteScenario,
     aiSession,
     aiExternalConsent,
+    activeDataFingerprint,
     cancelAiAnalysis,
     runAiAnalysis,
   } = useApp();
@@ -94,10 +100,18 @@ export function SimulatorPage() {
   );
 
   const queryProdId = searchParams.get('productId');
+  const queryAlertId = searchParams.get('alertId');
+  const linkedAlert = useMemo(
+    () => (queryAlertId ? activeAlerts.find((a) => a.id === queryAlertId) ?? null : null),
+    [queryAlertId, activeAlerts]
+  );
   const [selectedProdId, setSelectedProdId] = useState<string>(
     queryProdId && usableProducts.some((p) => p.id === queryProdId)
       ? queryProdId
-      : usableProducts[0]?.id ?? ''
+      : linkedAlert?.productImpacts[0]?.productId &&
+          usableProducts.some((p) => p.id === linkedAlert.productImpacts[0]?.productId)
+        ? linkedAlert.productImpacts[0].productId
+        : usableProducts[0]?.id ?? ''
   );
 
   const selectedProduct =
@@ -120,6 +134,7 @@ export function SimulatorPage() {
   const [baseline, setBaseline] = useState<ScenarioBaselineSnapshot | null>(null);
   const [baselineErr, setBaselineErr] = useState<string | null>(null);
   const [confirmRelockOpen, setConfirmRelockOpen] = useState(false);
+  const [deleteScenarioTarget, setDeleteScenarioTarget] = useState<Scenario | null>(null);
   const [candidates, setCandidates] = useState<ScenarioCandidateInput[]>([]);
   const [showTable, setShowTable] = useState(false);
 
@@ -217,9 +232,24 @@ export function SimulatorPage() {
 
     setBaseline(res.baseline);
     const primaryIng =
-      productIngredients.find((i) => i.mappingType === 'direct') ?? productIngredients[0];
-    setCandidates(buildDefaultCandidates(res.baseline, primaryIng?.id));
-    setScenarioTitle(`Simulasi ${selectedProduct.name}`);
+      (linkedAlert
+        ? productIngredients.find((i) => i.id === linkedAlert.ingredientId)
+        : undefined) ??
+      productIngredients.find((i) => i.mappingType === 'direct') ??
+      productIngredients[0];
+    setCandidates(
+      buildDefaultCandidates(
+        res.baseline,
+        primaryIng?.id,
+        linkedAlert ? linkedAlert.sourceSnapshot.changePct : 20,
+        linkedAlert?.ingredientName
+      )
+    );
+    setScenarioTitle(
+      linkedAlert
+        ? `Simulasi Solusi ${selectedProduct.name} (${linkedAlert.ingredientName})`
+        : `Simulasi ${selectedProduct.name}`
+    );
     setConfirmRelockOpen(false);
   };
 
@@ -270,6 +300,8 @@ export function SimulatorPage() {
     const context = buildBusinessAiContext({
       kind: 'scenario_comparison',
       business: activeBusiness,
+      dataFingerprint: activeDataFingerprint,
+      entityId: baseline.productId,
       period: { label: `Simulasi ${baseline.horizonDays} hari (harian)` },
       productCalcs,
       ingredients: activeIngredients,
@@ -297,9 +329,18 @@ export function SimulatorPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Decision Simulator & Trade-off Analyzer"
-        subtitle="Skenario, bukan transaksi — uji perubahan harga jual, biaya bahan, dan volume terhadap baseline terkunci tanpa mengubah data nyata."
+        title="Decision Simulator (Simulasi Keputusan)"
+        subtitle="Skenario, bukan transaksi — uji perubahan harga jual, biaya bahan, dan jumlah penjualan terhadap kondisi awal (baseline) tanpa mengubah data nyata."
       />
+
+      {linkedAlert && (
+        <InlineAlert
+          tone="warning"
+          title={`Membawa Konteks Risiko dari Profit Risk Radar: ${linkedAlert.ingredientName} (${linkedAlert.sourceSnapshot.changePct > 0 ? '+' : ''}${linkedAlert.sourceSnapshot.changePct.toFixed(1).replace('.', ',')}%)`}
+        >
+          Produk, bahan terdampak, dan persentase perubahan harga telah disiapkan otomatis. Klik <strong>Kunci Kondisi Awal</strong> untuk langsung membandingkan skenario solusi tanpa mengetik ulang.
+        </InlineAlert>
+      )}
 
       {usableProducts.length === 0 ? (
         <EmptyState
@@ -312,8 +353,8 @@ export function SimulatorPage() {
           {/* Step 1: Select Product & Lock Baseline (F08.1, F08.2) */}
           <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-slate-900">1. Tetapkan & Kunci Baseline</h2>
-              {baseline && <StatusBadge tone="success">Baseline Terkunci ({baseline.productName})</StatusBadge>}
+              <h2 className="text-base font-bold text-slate-900">1. Tetapkan & Kunci Kondisi Awal (Baseline)</h2>
+              {baseline && <StatusBadge tone="success">Kondisi Awal Terkunci ({baseline.productName})</StatusBadge>}
             </div>
 
             {baselineErr && <InlineAlert tone="danger">{baselineErr}</InlineAlert>}
@@ -679,11 +720,11 @@ export function SimulatorPage() {
                               <p className="font-bold text-slate-900">{formatRp(res.hppPerPortionRp)}</p>
                             </div>
                             <div className="rounded bg-slate-50 p-2">
-                              <span className="text-slate-500">Margin Kotor</span>
+                              <span className="text-slate-500">Perkiraan Margin Keuntungan</span>
                               <p className="font-bold text-slate-900">{formatPct(res.grossMarginPct)}</p>
                             </div>
                             <div className="rounded bg-slate-50 p-2">
-                              <span className="text-slate-500">Laba Ops / Hari</span>
+                              <span className="text-slate-500">Perkiraan Laba Ops / Hari</span>
                               <p
                                 className={`font-bold ${
                                   res.operatingProfitRp < 0 ? 'text-red-700' : 'text-emerald-700'
@@ -693,7 +734,7 @@ export function SimulatorPage() {
                               </p>
                             </div>
                             <div className="rounded bg-slate-50 p-2">
-                              <span className="text-slate-500">Selisih vs Baseline</span>
+                              <span className="text-slate-500">Selisih vs Kondisi Awal</span>
                               <p
                                 className={`font-bold ${
                                   res.operatingProfitDeltaRp >= 0
@@ -707,11 +748,11 @@ export function SimulatorPage() {
                           </div>
 
                           <div className="rounded-lg border border-blue-100 bg-blue-50/70 p-2.5 text-blue-950">
-                            <p className="font-semibold">Trade-off Analyzer</p>
+                            <p className="font-semibold">Minimal Penjualan agar Keuntungan Tetap Sama</p>
                             {res.minVolumeToMatchBaseline !== null ? (
                               <>
                                 <p className="mt-1">
-                                  Min. volume menyamai laba baseline:{' '}
+                                  Minimal terjual menyamai kondisi awal:{' '}
                                   <strong>{res.minVolumeToMatchBaseline} porsi/hari</strong>
                                   {res.volumeBufferVsBaseline !== null && res.volumeBufferVsBaseline > 0 && (
                                     <span>
@@ -894,9 +935,11 @@ export function SimulatorPage() {
                         size="sm"
                         variant="ghost"
                         aria-label={`Hapus skenario ${sc.title}`}
-                        onClick={() => deleteScenario(sc.id)}
+                        data-testid={`btn-delete-scenario-${sc.id}`}
+                        onClick={() => setDeleteScenarioTarget(sc)}
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-slate-500" />
+                        <Trash2 className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
+                        Hapus
                       </Button>
                     </div>
                   </div>
@@ -910,22 +953,52 @@ export function SimulatorPage() {
       {/* F08.2: Confirmation modal when replacing an already-locked baseline */}
       <Modal
         open={confirmRelockOpen}
-        title="Konfirmasi Ubah Baseline Terkunci"
+        title="Konfirmasi Ubah Kondisi Awal Terkunci"
         onClose={() => setConfirmRelockOpen(false)}
       >
         <div className="space-y-4">
           <p className="text-sm text-slate-700">
-            Mengunci ulang baseline akan mengganti snapshot baseline aktif dan mereset draft kandidat skenario saat ini (skenario yang sudah disimpan tidak terhapus). Lanjutkan?
+            Mengunci ulang kondisi awal (baseline) akan mengganti patokan saat ini dan mereset rancangan skenario yang sedang diedit (skenario yang sudah disimpan tidak terhapus). Lanjutkan?
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirmRelockOpen(false)}>
               Batal
             </Button>
             <Button onClick={commitLockBaseline} data-testid="confirm-relock-baseline-btn">
-              Ya, Kunci Ulang Baseline
+              Ya, Kunci Ulang
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Section 13: Delete Saved Scenario Confirmation Modal */}
+      <Modal
+        open={Boolean(deleteScenarioTarget)}
+        title="Konfirmasi Hapus Skenario"
+        onClose={() => setDeleteScenarioTarget(null)}
+      >
+        {deleteScenarioTarget && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700">
+              Hapus skenario tersimpan <strong>{deleteScenarioTarget.title}</strong>? Data produk, resep, dan transaksi aktual Anda tidak akan berubah.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDeleteScenarioTarget(null)}>
+                Batal
+              </Button>
+              <Button
+                variant="danger"
+                data-testid="confirm-delete-scenario-btn"
+                onClick={() => {
+                  deleteScenario(deleteScenarioTarget.id);
+                  setDeleteScenarioTarget(null);
+                }}
+              >
+                Ya, Hapus
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

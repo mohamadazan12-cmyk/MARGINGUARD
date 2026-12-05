@@ -62,12 +62,19 @@ export const AiRiskSummarySchema = z.object({
 export const AiScenarioSummarySchema = z.object({
   label: z.string().trim().min(1).max(100),
   sellingPriceRp: z.number().finite().nonnegative(),
+  baselineSellingPriceRp: z.number().finite().nonnegative().optional(),
+  sellingPriceDeltaRp: z.number().finite().optional(),
   hppRp: z.number().finite().nonnegative(),
+  baselineHppRp: z.number().finite().nonnegative().optional(),
+  hppDeltaRp: z.number().finite().optional(),
   dailyVolume: z.number().int().nonnegative(),
   operatingProfitRp: z.number().finite(),
+  baselineOperatingProfitRp: z.number().finite().optional(),
   deltaVsBaselineRp: z.number().finite(),
+  dailyOperatingExpenseRp: z.number().finite().nonnegative().optional(),
   grossMarginPct: z.number().finite().nullable(),
   minVolumeToMatchBaseline: z.number().int().nonnegative().nullable(),
+  breakEvenVolume: z.number().int().nonnegative().nullable().optional(),
 });
 
 export const AiAnalyzeRequestSchema = z.object({
@@ -75,6 +82,10 @@ export const AiAnalyzeRequestSchema = z.object({
   question: z.string().trim().max(800).optional(),
   conversationHistory: z.array(AiConversationTurnSchema).max(6).optional().default([]),
   context: z.object({
+    businessId: z.string().trim().max(80).optional(),
+    businessName: z.string().trim().max(100).optional(),
+    dataFingerprint: z.string().trim().max(256).optional(),
+    entityId: z.string().trim().max(80).optional(),
     period: z.object({
       label: z.string().trim().min(1).max(80),
       startDate: z.string().max(20).optional(),
@@ -156,6 +167,8 @@ export const AiAnalyzeResponseSchema = AiModelRawOutputSchema.extend({
   fallbackReason: z.string().optional(),
   retryAfterSec: z.number().int().positive().optional(),
   latencyMs: z.number().int().nonnegative().optional(),
+  cacheHit: z.boolean().optional(),
+  upstreamAttempts: z.number().int().nonnegative().optional(),
   usage: AiUsageSchema.optional(),
   generatedAt: z.string(),
 });

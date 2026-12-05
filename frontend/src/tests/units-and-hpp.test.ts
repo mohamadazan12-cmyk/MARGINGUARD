@@ -19,6 +19,17 @@ describe('Unit Conversion, Catalog Autocomplete & Smart HPP Engine (BR01–BR06,
     expect(typo.some((r) => r.commodity.externalId === 'com_7')).toBe(true);
   });
 
+  it('Section 3 regression: "sawi", "sawi hijau", "kecap", "mi telur" MUST NOT falsely match Minyak Goreng/Minyak Sawit or Daging Sapi', () => {
+    for (const nonApiQuery of ['sawi', 'sawi hijau', 'caisim', 'pakcoy', 'mi telur', 'kecap', 'garam', 'kemasan']) {
+      expect(searchCommodityCatalog(nonApiQuery), `Query "${nonApiQuery}" must return empty`).toEqual([]);
+    }
+    // Valid API commodities continue to match accurately
+    expect(searchCommodityCatalog('minyak goreng').some((r) => r.commodity.externalId === 'com_18')).toBe(true);
+    expect(searchCommodityCatalog('ayam').some((r) => r.commodity.externalId === 'com_7')).toBe(true);
+    expect(searchCommodityCatalog('telr').some((r) => r.commodity.externalId === 'com_10')).toBe(true);
+    expect(searchCommodityCatalog('gula pasir').some((r) => r.commodity.externalId === 'com_21')).toBe(true);
+  });
+
   it('T06: BR01–BR03 normalizes 5 kg Rp200.000 and 5.000 g Rp200.000 identically to Rp40.000/kg', () => {
     const byKg = computeUnitPricePerBase({
       totalPriceRp: 200000,

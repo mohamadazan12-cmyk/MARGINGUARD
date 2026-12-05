@@ -70,3 +70,11 @@ Seluruh angka finansial pada MarginGuard 2.0 dihitung secara deterministik oleh 
 - Snapshot HPP Rp2.000/gelas (50 g gula Rp800 + 5 g teh Rp300 + 100 g es Rp300 + 1 pcs cup Rp500 + Rp100 tambahan) × 40 = **Estimasi HPP Penjualan Rp80.000**.
 - Laba Kotor = **Rp120.000** (margin **60,00%**); Biaya Operasional = **Rp30.000** → **Laba Operasional (Estimasi) = +Rp90.000**.
 - Pembelian stok bahan dibayar tunai = **Rp250.000** → **Kas Bersih Periode** = $\text{Rp}200.000 - \text{Rp}250.000 - \text{Rp}30.000 = \mathbf{-\text{Rp}80.000}$.
+
+---
+
+## 4. Addendum Phase 1 Final Refinement (Tanpa Mengubah Aturan Asli BR01–BR25)
+
+1. **Pencarian Katalog Bahan Baku ([catalogSearch.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/catalogSearch.ts))**: Pencarian hanya menggunakan pencocokan batas kata (*word-boundary*), sinonim terverifikasi, typo terverifikasi (`aym` → `ayam`), serta guard *head-noun* bahan non-API (sehingga `sawi`, `sawi hijau`, `mi telur`, `kecap`, `kemasan` tidak pernah memunculkan komoditas tidak relevan seperti `Minyak Goreng`/`Minyak Sawit`, `Daging Sapi`, atau `Telur Ayam`).
+2. **Prioritas & Tren 7 Hari Profit Risk Radar ([riskRadar.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/riskRadar.ts))**: Alert baru diurutkan berdasarkan **potensi penurunan laba terbesar** (bukan sekadar `%` perubahan harga). Perubahan kumulatif 7 hari (`sevenDayChangePct`) hanya dihitung dari data historis valid yang benar-benar tersedia (`>= 2` hari dalam jendela 7 hari, tanpa mengarang histori). Konfirmasi *"Harga beli saya belum berubah"* (`resolutionAction: 'supplier_unchanged'`) menyelesaikan notifikasi sebagai histori tanpa mengubah HPP aktual.
+3. **Kontrak Validasi Faktual AI ([aiFactValidator.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/services/aiFactValidator.ts))**: Validator menolak klaim nominal tanpa dasar maupun selisih acak antar metrik, memverifikasi selisih terstruktur skenario (`sellingPriceDeltaRp`, `hppDeltaRp`, `deltaVsBaselineRp`), menolak pasangan label metrik-nilai yang salah (`METRIC_LABEL_MISMATCH`), menolak kebocoran profil/periode (`CONTEXT_MISMATCH`), dan menolak proyeksi pasar yang diklaim sebagai kerugian/HPP aktual (`PROJECTION_AS_ACTUAL`).

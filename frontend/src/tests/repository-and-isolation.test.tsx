@@ -420,4 +420,47 @@ describe('Repository Persistence, Profile Isolation & Mutation Invariants (T01â€
     expect(todayObs?.priceRp).toBe(48000);
     expect(shock2.newAlerts).toHaveLength(0);
   });
+
+  it('UAT Regression (BUG-30): AppProvider activeDataFingerprint stays compact (<=64 chars) and changes on data mutation', () => {
+    const mem = createMemoryStorage();
+    const repo = new LocalStorageAppRepository(mem);
+
+    function FingerprintHarness() {
+      const app = useApp();
+      return (
+        <div>
+          <button type="button" onClick={() => app.selectDemoProfile('putra')}>
+            sel-putra
+          </button>
+          <button
+            type="button"
+            onClick={() => app.simulateDemoShock('com_7', 20)}
+          >
+            trigger-shock
+          </button>
+          <div data-testid="fp-val">{app.activeDataFingerprint}</div>
+        </div>
+      );
+    }
+
+    render(
+      <AppProvider repository={repo}>
+        <FingerprintHarness />
+      </AppProvider>
+    );
+
+    act(() => {
+      screen.getByText('sel-putra').click();
+    });
+    const fpBefore = screen.getByTestId('fp-val').textContent ?? '';
+    expect(fpBefore.startsWith('fp-')).toBe(true);
+    expect(fpBefore.length).toBeLessThanOrEqual(64);
+
+    act(() => {
+      screen.getByText('trigger-shock').click();
+    });
+    const fpAfter = screen.getByTestId('fp-val').textContent ?? '';
+    expect(fpAfter.length).toBeLessThanOrEqual(64);
+    expect(fpAfter).not.toBe(fpBefore);
+  });
 });

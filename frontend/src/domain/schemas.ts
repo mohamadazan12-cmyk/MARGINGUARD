@@ -195,6 +195,7 @@ export const AlertSourceSnapshotSchema = z.object({
   previousPriceRp: z.number().finite().positive(),
   currentPriceRp: z.number().finite().positive(),
   changePct: z.number().finite(),
+  sevenDayChangePct: z.number().finite().nullable().optional(),
   provenance: z.enum(['live', 'cached', 'stale', 'demo_simulation', 'actual_purchase']),
   unit: z.string().min(1),
 });
@@ -239,6 +240,10 @@ export const AlertSchema = z.object({
   sourceSnapshot: AlertSourceSnapshotSchema,
   productImpacts: z.array(ProductImpactSnapshotSchema),
   status: z.enum(['unread', 'read', 'resolved']),
+  resolutionAction: z
+    .enum(['supplier_unchanged', 'supplier_updated', 'unknown_yet', 'manual_resolved'])
+    .nullable()
+    .optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

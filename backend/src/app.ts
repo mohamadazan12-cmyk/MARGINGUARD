@@ -13,6 +13,11 @@ import { createHealthRouter } from './routes/health.js';
 import { createMarketRouter } from './routes/market.js';
 import { createAiRouter } from './routes/ai.js';
 import {
+  AiQuotaLimiter,
+  AiRequestDeduplicator,
+  AiResponseCache,
+} from './services/aiCache.js';
+import {
   createConcurrencyLimiter,
   createRateLimiter,
   errorHandler,
@@ -25,12 +30,18 @@ export interface CreateAppOptions {
   env?: AppEnv;
   foodPriceAdapter?: FoodPriceAdapter;
   aiAdapter?: AiProviderAdapter;
+  aiCache?: AiResponseCache;
+  aiDeduplicator?: AiRequestDeduplicator;
+  aiQuotaLimiter?: AiQuotaLimiter;
   aiRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
   aiMaxConcurrency?: number;
   marketRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
 }
 
-export function createAiProviderFromEnv(env: AppEnv): AiProviderAdapter {
+export function createAiProviderFromEnv(
+  env: AppEnv,
+  quotaLimiter?: AiQuotaLimiter
+): AiProviderAdapter {
   if (env.AI_CONFIG_ERROR || env.AI_PROVIDER_MODE === 'openai-compatible') {
     return new OpenAiCompatibleAdapter({
       baseUrl: env.AI_BASE_URL,
@@ -44,20 +55,23 @@ export function createAiProviderFromEnv(env: AppEnv): AiProviderAdapter {
 
   if (env.AI_PROVIDER_MODE === 'gemini') {
     return new GeminiAdapter({
-      apiKey: env.AI_API_KEY || env.GEMINI_API_KEY,
+      // Single Gemini key from backend/.env only — no multi-key rotation
+      apiKey: env.GEMINI_API_KEY || env.AI_API_KEY,
       model: env.GEMINI_MODEL || env.AI_MODEL,
       enabled: env.AI_ENABLED,
       providerMode: 'gemini',
       timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
+      quotaLimiter,
     });
   }
 
   return new GeminiAdapter({
     apiKey: '',
-    model: env.AI_MODEL,
+    model: env.GEMINI_MODEL || env.AI_MODEL,
     enabled: false,
     providerMode: 'placeholder',
     timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
+    quotaLimiter,
   });
 }
 
@@ -87,7 +101,16 @@ export function createApp(options: CreateAppOptions = {}) {
       timeoutMs: env.MARKET_REQUEST_TIMEOUT_MS,
     });
 
-  const aiAdapter = options.aiAdapter ?? createAiProviderFromEnv(env);
+  const aiQuotaLimiter =
+    options.aiQuotaLimiter ??
+    new AiQuotaLimiter({
+      maxRpm: env.AI_RATE_LIMIT_RPM,
+      maxRpd: env.AI_RATE_LIMIT_RPD,
+    });
+
+  const aiCache = options.aiCache ?? new AiResponseCache();
+  const aiDeduplicator = options.aiDeduplicator ?? new AiRequestDeduplicator();
+  const aiAdapter = options.aiAdapter ?? createAiProviderFromEnv(env, aiQuotaLimiter);
 
   const marketLimiter = createRateLimiter(
     options.marketRateLimit ?? {
@@ -116,7 +139,11 @@ export function createApp(options: CreateAppOptions = {}) {
     aiLimiter,
     aiConcurrencyLimiter,
     express.json({ limit: '32kb' }),
-    createAiRouter(aiAdapter)
+    createAiRouter(aiAdapter, {
+      cache: aiCache,
+      deduplicator: aiDeduplicator,
+      quotaLimiter: aiQuotaLimiter,
+    })
   );
 
   app.use('/api', (_req, res) => {
@@ -158,5 +185,15 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.use(errorHandler);
 
-  return { app, foodPriceAdapter, aiAdapter, marketLimiter, aiLimiter, aiConcurrencyLimiter };
+  return {
+    app,
+    foodPriceAdapter,
+    aiAdapter,
+    aiCache,
+    aiDeduplicator,
+    aiQuotaLimiter,
+    marketLimiter,
+    aiLimiter,
+    aiConcurrencyLimiter,
+  };
 }

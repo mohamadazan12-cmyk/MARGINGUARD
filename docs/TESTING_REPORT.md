@@ -11,10 +11,11 @@
 |---|---|---|
 | `npm run lint` | **PASS** | Backend ESLint: 0 errors, 0 warnings. Frontend ESLint: 0 errors, 0 warnings. |
 | `npm run typecheck` | **PASS** | `tsc --noEmit` strict + `noUncheckedIndexedAccess` lulus di `backend` dan `frontend`. |
-| `npm run test --workspace backend` | **PASS** | 2 test files, **15/15 tests passed** (`ai.test.ts`: 9, `market.test.ts`: 6). |
-| `npm run test --workspace frontend -- --coverage` | **PASS** | 5 test files, **34/34 tests passed** (`units-and-hpp`: 10, `finance-risk-simulator`: 6, `domain-edge-cases`: 6, `ai-context`: 4, `repository-and-isolation`: 8). |
-| `npm run build` | **PASS** | `backend/dist/` & `frontend/dist/` sukses (main chunk `120.81 kB` / `31.25 kB` gzip, 0 chunk warning, `DIST_SECRET_HITS=0`). |
-| `npm run test:e2e` | **PASS** | **12/12 Playwright tests passed** (6 desktop-chromium 1440px + 6 mobile-chromium 390px, 9 rute × 5 viewport, 0 uncaught errors). |
+| `npm run test --workspace backend` | **PASS** | 2 test files, **18/18 tests passed** (`ai.test.ts`: 12 termasuk validasi `Rp1.000`/`Rp27.500`, `BUG-30` fingerprint, Gemini error matrix, cache, dedup, RPM/RPD limiter; `market.test.ts`: 6). |
+| `npm run test --workspace frontend -- --coverage` | **PASS** | 5 test files, **38/38 tests passed** (`units-and-hpp`: 11, `finance-risk-simulator`: 6, `domain-edge-cases`: 7, `ai-context`: 5, `repository-and-isolation`: 9 termasuk regresi `BUG-30` `activeDataFingerprint`). |
+| `npm run build` | **PASS** | `backend/dist/` & `frontend/dist/` sukses (main chunk `130,78 kB` / `34,63 kB` gzip, `SECRET_SCAN_CLEAN: 0 hits`). |
+| `npm run test:e2e` | **PASS** | **16/16 Playwright tests passed** (8 desktop-chromium 1440px + 8 mobile-chromium 390px, 0 uncaught errors). |
+| Final Real-Browser UAT (`localhost:3110`) | **PASS** | **51/51 UAT checks PASS** (Sections A–K, 4 live Gemini integrations + 8 chatbot Qs, live PIHPS API, 4 viewports 1440/1280/768/390 px, 18 screenshots, 0 console/page/HTTP errors) — detail di [docs/FINAL_UAT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/FINAL_UAT_REPORT.md) & [docs/FEATURE_FREEZE.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/FEATURE_FREEZE.md). |
 | `npm audit` | **PASS** | **`found 0 vulnerabilities`** (0 critical, 0 high, 0 moderate, 0 low). |
 
 ---
@@ -100,7 +101,7 @@ Status: **PASS** (terverifikasi otomatis/aktual) | **PARTIAL** (sebagian terveri
 | T31 | F08 scenario | Rp13k×55 HPP Rp6.7k opex Rp50k → Rp296.5k (+Rp28.5k, 48,46%) | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
 | T32 | F08 target volume | 51 porsi menyamai baseline; harga ≤ HPP muncul peringatan BR18 | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
 | T33 | F08 no mutations | Simpan/reset skenario hanya memutasi `scenarios[]` | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` |
-| T34 | F09 API healthy (live AI) | Generasi live terverifikasi untuk seluruh entry point | **PASS** | 6/6 live AI smoke tests (`mode=ai_live`, `deepseek-v4.1-flash-1017` via OpenAI-compatible gateway) + live browser UI verification lulus tanpa critical failure (`docs/AI_INTEGRATION_REPORT.md`). |
+| T34 | F09 API healthy (live AI) | Generasi live terverifikasi untuk seluruh entry point | **PASS** | 4/4 integrasi utama **terverifikasi live pada Gemini** (Dashboard Health, Profit Risk Radar, Decision Simulator `+Rp1.000`/`Rp27.500`, Chatbot QA) + verifikasi cache hit (`cacheHit=true`, 0 upstream call) + observasi pemulihan transient 503; detail di [docs/PHASE_1_FINAL_TEST_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_1_FINAL_TEST_REPORT.md). |
 | T35 | F09 fallback | Disabled / key kosong / 401/403/404/429/5xx / timeout / invalid JSON → rule fallback berlabel | **PASS** | `backend/src/tests/ai.test.ts`, `e2e/marginguard.spec.ts`, dan observasi 429 live Smoke 2 attempt 1 |
 | T36 | F09 prompt/safety | Input untrusted tidak mengubah sistem; metricId/Rupiah/polaritas ilegal ditolak | **PASS** | `backend/src/tests/ai.test.ts` (`aiFactValidator.ts`) |
 | T37 | F09 async switch | Respons AI lambat dari profil A diabaikan setelah pindah ke profil B | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` (mid-flight switch test) |

@@ -42,7 +42,9 @@ const AiEnvSchema = z.object({
   AI_API_KEY: z.string().trim().default(''),
   AI_MODEL: z.string().trim().min(1).default('deepseek-v4.1-flash-1017'),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(2000).max(60000).default(30000),
-  // Legacy fallback fields (kept only if AI_PROVIDER_MODE=gemini)
+  AI_RATE_LIMIT_RPM: z.coerce.number().int().min(1).max(1000).default(10),
+  AI_RATE_LIMIT_RPD: z.coerce.number().int().min(1).max(100000).default(400),
+  // Gemini configuration (single key only — no multi-key rotation)
   GEMINI_API_KEY: z.string().trim().default(''),
   GEMINI_MODEL: z.string().trim().default('gemini-3.5-flash-lite'),
 });
@@ -58,6 +60,8 @@ export interface AppEnv {
   AI_API_KEY: string;
   AI_MODEL: string;
   AI_REQUEST_TIMEOUT_MS: number;
+  AI_RATE_LIMIT_RPM: number;
+  AI_RATE_LIMIT_RPD: number;
   GEMINI_API_KEY: string;
   GEMINI_MODEL: string;
   AI_CONFIG_ERROR: string | null;
@@ -87,6 +91,8 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
     AI_API_KEY: get('AI_API_KEY'),
     AI_MODEL: get('AI_MODEL'),
     AI_REQUEST_TIMEOUT_MS: get('AI_REQUEST_TIMEOUT_MS'),
+    AI_RATE_LIMIT_RPM: get('AI_RATE_LIMIT_RPM'),
+    AI_RATE_LIMIT_RPD: get('AI_RATE_LIMIT_RPD'),
     GEMINI_API_KEY: get('GEMINI_API_KEY'),
     GEMINI_MODEL: get('GEMINI_MODEL'),
   });
@@ -111,6 +117,8 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
     AI_API_KEY: '',
     AI_MODEL: 'deepseek-v4.1-flash-1017',
     AI_REQUEST_TIMEOUT_MS: 30000,
+    AI_RATE_LIMIT_RPM: 10,
+    AI_RATE_LIMIT_RPD: 400,
     GEMINI_API_KEY: '',
     GEMINI_MODEL: 'gemini-3.5-flash-lite',
     AI_CONFIG_ERROR: `Konfigurasi AI tidak valid (${issueMsg}).`,

@@ -1,0 +1,275 @@
+import crypto from 'node:crypto';
+import type { AiAnalysisKind, AiAnalyzeRequest, AiAnalyzeResponse } from '../schemas/ai.js';
+
+export const AI_CACHE_TTL_BY_KIND_MS: Record<AiAnalysisKind, number> = {
+  risk_explanation: 5 * 60_000,
+  health_analysis: 5 * 60_000,
+  scenario_comparison: 10 * 60_000,
+  general_qa: 3 * 60_000,
+};
+
+export interface AiCacheKeyMetadata {
+  promptVersion: string;
+  providerMode: string;
+  model: string;
+}
+
+/**
+ * Deterministic SHA-256 cache key scoped strictly per business profile, mode, analysis kind,
+ * normalized question, period, entity, data fingerprint, engine metrics/risks/scenarios,
+ * bounded history, prompt version, and active AI model configuration.
+ * Never allows cross-profile cache hits.
+ */
+export function computeAiCacheKey(req: AiAnalyzeRequest, meta: AiCacheKeyMetadata): string {
+  const normalizedQuestion = (req.question ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const keyObj = {
+    businessId: req.context.businessId ?? '__no_business_id__',
+    mode: req.context.mode,
+    kind: req.kind,
+    question: normalizedQuestion,
+    period: req.context.period,
+    entityId: req.context.entityId ?? '',
+    dataFingerprint: req.context.dataFingerprint ?? '',
+    // Include calculated context slices so any data mutation invalidates cache even if fingerprint is omitted
+    metrics: req.context.metrics,
+    risks: req.context.risks ?? [],
+    scenarios: req.context.scenarios ?? [],
+    ingredients: req.context.ingredients ?? [],
+    products: req.context.products ?? [],
+    history: req.conversationHistory.slice(-4),
+    promptVersion: meta.promptVersion,
+    providerMode: meta.providerMode,
+    model: meta.model,
+  };
+
+  return crypto.createHash('sha256').update(JSON.stringify(keyObj)).digest('hex');
+}
+
+interface CacheEntry {
+  businessId: string;
+  response: AiAnalyzeResponse;
+  expiresAt: number;
+}
+
+/**
+ * Bounded in-memory TTL cache for validated live AI responses.
+ * - NEVER stores `rule_fallback` or error responses.
+ * - Scoped by businessId so profile deletion/privacy clearing can purge entries cleanly.
+ * - Single-instance in-memory cache (does not synchronize across horizontal replicas).
+ */
+export class AiResponseCache {
+  private readonly store = new Map<string, CacheEntry>();
+  private readonly maxEntries: number;
+  private readonly nowFn: () => number;
+
+  constructor(options?: { maxEntries?: number; nowFn?: () => number }) {
+    this.maxEntries = options?.maxEntries ?? 200;
+    this.nowFn = options?.nowFn ?? (() => Date.now());
+  }
+
+  get(key: string): AiAnalyzeResponse | null {
+    const entry = this.store.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt <= this.nowFn()) {
+      this.store.delete(key);
+      return null;
+    }
+    return {
+      ...entry.response,
+      cacheHit: true,
+      upstreamAttempts: 0,
+    };
+  }
+
+  set(key: string, businessId: string, response: AiAnalyzeResponse, ttlMs: number): void {
+    // Strictly never cache fallback or non-live responses (Section 23B)
+    if (response.mode !== 'ai_live') return;
+    if (ttlMs <= 0) return;
+
+    if (this.store.size >= this.maxEntries && !this.store.has(key)) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.store.delete(oldestKey);
+      }
+    }
+
+    this.store.set(key, {
+      businessId,
+      response: {
+        ...response,
+        cacheHit: false,
+      },
+      expiresAt: this.nowFn() + ttlMs,
+    });
+  }
+
+  clearForBusiness(businessId: string): number {
+    let removed = 0;
+    for (const [k, v] of this.store.entries()) {
+      if (v.businessId === businessId) {
+        this.store.delete(k);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  clear(): void {
+    this.store.clear();
+  }
+
+  size(): number {
+    return this.store.size;
+  }
+}
+
+/**
+ * Coalesces identical concurrent in-flight AI requests so double-clicks or rapid duplicate
+ * calls only trigger a single upstream provider request (Section 23C).
+ */
+export class AiRequestDeduplicator {
+  private readonly inFlight = new Map<string, Promise<AiAnalyzeResponse>>();
+
+  async run(
+    key: string,
+    executor: () => Promise<AiAnalyzeResponse>
+  ): Promise<{ response: AiAnalyzeResponse; coalesced: boolean }> {
+    const existing = this.inFlight.get(key);
+    if (existing) {
+      const response = await existing;
+      return { response, coalesced: true };
+    }
+
+    const promise = executor().finally(() => {
+      this.inFlight.delete(key);
+    });
+    this.inFlight.set(key, promise);
+
+    const response = await promise;
+    return { response, coalesced: false };
+  }
+
+  activeCount(): number {
+    return this.inFlight.size;
+  }
+}
+
+export interface QuotaCheckResult {
+  allowed: boolean;
+  scope?: 'rpm' | 'rpd';
+  retryAfterSec?: number;
+  reason?: string;
+}
+
+export interface QuotaSnapshot {
+  rpmUsed: number;
+  rpmLimit: number;
+  rpdUsed: number;
+  rpdLimit: number;
+  dayKey: string;
+  deploymentNote: string;
+}
+
+function getPacificDateKey(nowMs: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(nowMs));
+  } catch {
+    return new Date(nowMs).toISOString().slice(0, 10);
+  }
+}
+
+/**
+ * Configurable single-instance backend quota limiter for upstream AI provider calls (Section 23D).
+ * - Counts actual upstream HTTP attempts (including bounded repair retries).
+ * - Uses Pacific Time calendar day key aligned with Google AI Studio RPD reset schedule.
+ * - LIMITATION: In-memory only — enforces limits per single Node.js backend process,
+ *   not globally across multi-instance / clustered deployments.
+ */
+export class AiQuotaLimiter {
+  private readonly maxRpm: number;
+  private readonly maxRpd: number;
+  private readonly nowFn: () => number;
+  private minuteTimestamps: number[] = [];
+  private currentDayKey: string;
+  private dayCount = 0;
+
+  constructor(options?: { maxRpm?: number; maxRpd?: number; nowFn?: () => number }) {
+    this.maxRpm = Math.max(1, options?.maxRpm ?? 10);
+    this.maxRpd = Math.max(1, options?.maxRpd ?? 400);
+    this.nowFn = options?.nowFn ?? (() => Date.now());
+    this.currentDayKey = getPacificDateKey(this.nowFn());
+  }
+
+  private rollWindows(nowMs: number): void {
+    const cutoff = nowMs - 60_000;
+    if (this.minuteTimestamps.length > 0) {
+      this.minuteTimestamps = this.minuteTimestamps.filter((ts) => ts > cutoff);
+    }
+    const todayKey = getPacificDateKey(nowMs);
+    if (todayKey !== this.currentDayKey) {
+      this.currentDayKey = todayKey;
+      this.dayCount = 0;
+    }
+  }
+
+  check(): QuotaCheckResult {
+    const nowMs = this.nowFn();
+    this.rollWindows(nowMs);
+
+    if (this.dayCount >= this.maxRpd) {
+      return {
+        allowed: false,
+        scope: 'rpd',
+        retryAfterSec: 3600,
+        reason:
+          'Layanan AI telah mencapai batas penggunaan harian yang dikonfigurasi. Berikut analisis otomatis berdasarkan data usaha Anda.',
+      };
+    }
+
+    if (this.minuteTimestamps.length >= this.maxRpm) {
+      const oldest = this.minuteTimestamps[0] ?? nowMs;
+      const retryAfterSec = Math.max(1, Math.ceil((oldest + 60_000 - nowMs) / 1000));
+      return {
+        allowed: false,
+        scope: 'rpm',
+        retryAfterSec,
+        reason:
+          'Layanan AI sedang mencapai batas penggunaan sementara per menit. Berikut analisis otomatis berdasarkan data usaha Anda.',
+      };
+    }
+
+    return { allowed: true };
+  }
+
+  recordUpstreamAttempt(): void {
+    const nowMs = this.nowFn();
+    this.rollWindows(nowMs);
+    this.minuteTimestamps.push(nowMs);
+    this.dayCount += 1;
+  }
+
+  getSnapshot(): QuotaSnapshot {
+    const nowMs = this.nowFn();
+    this.rollWindows(nowMs);
+    return {
+      rpmUsed: this.minuteTimestamps.length,
+      rpmLimit: this.maxRpm,
+      rpdUsed: this.dayCount,
+      rpdLimit: this.maxRpd,
+      dayKey: this.currentDayKey,
+      deploymentNote:
+        'Single-instance in-memory limiter (tidak menyinkronkan batas global lintas beberapa server).',
+    };
+  }
+
+  reset(): void {
+    this.minuteTimestamps = [];
+    this.currentDayKey = getPacificDateKey(this.nowFn());
+    this.dayCount = 0;
+  }
+}

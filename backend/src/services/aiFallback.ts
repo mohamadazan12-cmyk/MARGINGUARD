@@ -53,14 +53,14 @@ export function buildRuleFallbackAnalysis(
       const diff = hppProjected - hppOld;
       priority = diff > 0 ? 'high' : 'low';
       summary = isProjected
-        ? `Proyeksi berbasis aturan: jika harga beli mengikuti sinyal pasar, HPP per porsi berpotensi naik dari ${formatIdr(hppOld)} menjadi ${formatIdr(hppProjected)} (+${formatIdr(diff)}/porsi). HPP aktual belum berubah sampai Anda mengonfirmasi harga pemasok.`
-        : `Analisis berbasis aturan: HPP aktual per porsi berubah dari ${formatIdr(hppOld)} menjadi ${formatIdr(hppProjected)} (${diff >= 0 ? '+' : ''}${formatIdr(diff)}/porsi).`;
+        ? `Analisis otomatis sederhana: jika harga beli mengikuti kenaikan pasar, perkiraan HPP per porsi dapat berubah dari ${formatIdr(hppOld)} menjadi ${formatIdr(hppProjected)} (+${formatIdr(diff)}/porsi). HPP aktual belum berubah sebelum Anda mengonfirmasi harga pemasok.`
+        : `Analisis otomatis sederhana: HPP aktual per porsi berubah dari ${formatIdr(hppOld)} menjadi ${formatIdr(hppProjected)} (${diff >= 0 ? '+' : ''}${formatIdr(diff)}/porsi).`;
     } else if (context.metrics.length > 0) {
       const first = context.metrics[0]!;
-      summary = `Analisis berbasis aturan pada risiko margin (${context.period.label}): ${first.label} tercatat ${formatMetricValue(first.value, first.unit)}.`;
+      summary = `Analisis otomatis sederhana pada risiko margin (${context.period.label}): ${first.label} tercatat ${formatMetricValue(first.value, first.unit)}.`;
     } else {
       summary =
-        'Analisis berbasis aturan: data risiko belum lengkap untuk menghitung dampak biaya ke margin produk.';
+        'Analisis otomatis sederhana: data risiko belum lengkap untuk menghitung dampak biaya ke margin produk.';
     }
 
     const costIds = ['hpp_old', 'hpp_projected', 'hpp_actual', 'delta_profit_portion'].filter((id) =>
@@ -115,7 +115,7 @@ export function buildRuleFallbackAnalysis(
 
     if (opProfit !== null && netCash !== null && opProfit > 0 && netCash < 0) {
       priority = 'high';
-      summary = `Analisis berbasis aturan: estimasi laba operasional positif (${formatIdr(opProfit)}), tetapi arus kas bersih periode negatif (${formatIdr(netCash)}). Laba berbeda dari arus kas karena pembelian persediaan keluar tunai sekaligus.`;
+      summary = `Analisis otomatis sederhana: estimasi laba operasional positif (${formatIdr(opProfit)}), tetapi arus kas bersih periode negatif (${formatIdr(netCash)}). Laba berbeda dari arus kas karena pembelian persediaan keluar tunai sekaligus.`;
       const ids = ['operating_profit', 'net_cashflow'];
       if (byId.has('purchases_cash_out')) ids.push('purchases_cash_out');
       findings.push({
@@ -127,10 +127,10 @@ export function buildRuleFallbackAnalysis(
       });
     } else if (opProfit !== null && revenue !== null && revenue > 0) {
       priority = opProfit < 0 ? 'high' : 'medium';
-      summary = `Analisis berbasis aturan (${context.period.label}): omzet ${formatIdr(revenue)} dengan estimasi laba operasional ${formatIdr(opProfit)}${netCash !== null ? ` dan arus kas bersih ${formatIdr(netCash)}` : ''}.`;
+      summary = `Analisis otomatis sederhana (${context.period.label}): omzet ${formatIdr(revenue)} dengan estimasi laba operasional ${formatIdr(opProfit)}${netCash !== null ? ` dan arus kas bersih ${formatIdr(netCash)}` : ''}.`;
     } else {
       priority = 'low';
-      summary = `Analisis berbasis aturan (${context.period.label}): belum cukup catatan penjualan untuk menilai kesehatan laba dan arus kas periode ini.`;
+      summary = `Analisis otomatis sederhana (${context.period.label}): belum cukup catatan penjualan untuk menilai kesehatan laba dan arus kas periode ini.`;
     }
 
     if (marginPct !== null && byId.has('weighted_gross_margin_pct')) {
@@ -179,10 +179,10 @@ export function buildRuleFallbackAnalysis(
 
     if (baseProfit !== null && bestProfit !== null) {
       priority = delta !== null && delta < 0 ? 'high' : 'medium';
-      summary = `Analisis berbasis aturan: dibanding baseline (${formatIdr(baseProfit)}), skenario pembanding menghasilkan estimasi laba operasional ${formatIdr(bestProfit)}${delta !== null ? ` (selisih ${delta >= 0 ? '+' : ''}${formatIdr(delta)})` : ''} berdasarkan asumsi yang Anda masukkan.`;
+      summary = `Analisis otomatis sederhana: dibanding kondisi awal (${formatIdr(baseProfit)}), skenario pembanding menghasilkan estimasi laba operasional ${formatIdr(bestProfit)}${delta !== null ? ` (selisih ${delta >= 0 ? '+' : ''}${formatIdr(delta)})` : ''} berdasarkan asumsi yang Anda masukkan.`;
     } else {
       summary =
-        'Analisis berbasis aturan: bandingkan skenario berdasarkan baseline terkunci dan asumsi volume/biaya yang setara.';
+        'Analisis otomatis sederhana: bandingkan skenario berdasarkan kondisi awal terkunci dan asumsi volume/biaya yang setara.';
     }
 
     const profitIds = [
@@ -192,20 +192,20 @@ export function buildRuleFallbackAnalysis(
     ].filter((id) => byId.has(id));
     if (profitIds.length > 0) {
       findings.push({
-        title: 'Perbandingan Laba Terhadap Baseline',
+        title: 'Perbandingan Laba Terhadap Kondisi Awal',
         severity: delta !== null && delta >= 0 ? 'positive' : 'warning',
         metricIds: profitIds,
         reason:
-          'Selisih laba operasional dihitung dari baseline terkunci tanpa mengubah data transaksi maupun kas aktual.',
+          'Selisih laba operasional dihitung dari kondisi awal terkunci tanpa mengubah data transaksi maupun kas aktual.',
       });
     }
 
     if (minVol !== null && byId.has('min_volume_match_baseline')) {
       findings.push({
-        title: 'Trade-off Volume Minimum',
+        title: 'Minimal Penjualan agar Keuntungan Tetap Sama',
         severity: 'info',
         metricIds: ['min_volume_match_baseline'],
-        reason: `Diperlukan minimal ${Math.ceil(minVol)} porsi untuk menyamai laba operasional baseline dengan asumsi harga dan biaya tetap tersebut.`,
+        reason: `Diperlukan minimal ${Math.ceil(minVol)} porsi untuk menyamai laba operasional kondisi awal dengan asumsi harga dan biaya tetap tersebut.`,
       });
     }
 
@@ -224,7 +224,7 @@ export function buildRuleFallbackAnalysis(
     if (context.metrics.length === 0 || !hasSales) {
       priority = 'low';
       summary =
-        'Analisis berbasis aturan: data penjualan periode ini belum tersedia. Mulai dengan mencatat harga beli bahan, menyusun resep untuk menghitung HPP, lalu merekap penjualan harian.';
+        'Analisis otomatis sederhana: belum cukup data penjualan periode ini untuk menilai kondisi usaha Anda. Mulai dengan mencatat harga beli bahan, menyusun resep untuk menghitung HPP, lalu merekap penjualan harian.';
       if (context.metrics.length > 0) {
         findings.push({
           title: 'Status Data Saat Ini',
@@ -256,7 +256,7 @@ export function buildRuleFallbackAnalysis(
         .slice(0, 3)
         .map((m) => `${m.label}: ${formatMetricValue(m.value, m.unit)}`)
         .join('; ');
-      summary = `Analisis berbasis aturan (${context.period.label}) — ringkasan metrik profil aktif: ${preview}.`;
+      summary = `Analisis otomatis sederhana (${context.period.label}) — ringkasan metrik profil aktif: ${preview}.`;
       findings.push({
         title: 'Ringkasan Metrik Profil Aktif',
         severity: 'info',
@@ -300,7 +300,7 @@ export function buildRuleFallbackAnalysis(
       : ['Perhitungan memakai data dan asumsi yang aktif pada profil saat ini.'];
 
   const limitations = [
-    'Analisis Berbasis Aturan — layanan model AI eksternal sedang tidak aktif atau tidak tersedia.',
+    'Analisis Otomatis Sederhana — dihitung langsung dari data usaha tanpa layanan AI eksternal.',
     'Estimasi bukan prediksi permintaan pasar dan tidak menjamin hasil usaha.',
     ...context.dataWarnings.slice(0, 3),
   ].slice(0, 5);

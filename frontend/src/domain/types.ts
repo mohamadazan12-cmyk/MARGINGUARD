@@ -205,6 +205,11 @@ export interface CashAdjustment {
 export type AlertType = 'market_reference' | 'actual_cost_update';
 export type AlertSeverity = 'critical' | 'warning' | 'info';
 export type AlertStatus = 'unread' | 'read' | 'resolved';
+export type AlertResolutionAction =
+  | 'supplier_unchanged'
+  | 'supplier_updated'
+  | 'unknown_yet'
+  | 'manual_resolved';
 
 export interface AlertSourceSnapshot {
   source: string;
@@ -216,6 +221,7 @@ export interface AlertSourceSnapshot {
   previousPriceRp: number;
   currentPriceRp: number;
   changePct: number;
+  sevenDayChangePct?: number | null;
   provenance: ObservationProvenance | 'actual_purchase';
   unit: string;
 }
@@ -260,6 +266,7 @@ export interface Alert {
   sourceSnapshot: AlertSourceSnapshot;
   productImpacts: ProductImpactSnapshot[];
   status: AlertStatus;
+  resolutionAction?: AlertResolutionAction | null;
   createdAt: string;
   updatedAt: string;
 }

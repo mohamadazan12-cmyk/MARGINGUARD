@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Alert,
+  AlertResolutionAction,
   AlertStatus,
   Business,
   CashAdjustment,
@@ -74,15 +75,20 @@ export interface MarketSyncStatus {
   lastSyncedAt: string | null;
   lastMeta: ApiMarketMeta | null;
   error: string | null;
+  succeededCount: number;
+  failedCommodities: Array<{ commodityId: string; label: string; reason: string }>;
+  partialFailure: boolean;
 }
 
 export interface AiChatEntry {
   id: string;
+  pairId?: string;
   role: 'user' | 'assistant';
   question?: string;
   content: string;
   response?: AiAnalyzeResponseDto;
   requestPayload?: AiAnalyzeRequestPayload;
+  dataFingerprint?: string;
   createdAt: string;
 }
 
@@ -94,7 +100,45 @@ export interface AiAnalysisSessionState {
 }
 
 const AI_CONSENT_STORAGE_KEY = 'marginguard:v2:ai_external_consent';
-const MAX_CHAT_ENTRIES_PER_PROFILE = 8; // 4 user+assistant exchanges max
+const AI_HISTORY_OPTIN_KEY = 'marginguard:v2:ai_history_persist';
+const AI_HISTORY_PREFIX = 'marginguard:v2:ai_history:';
+const MARKET_AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes while tab active (Section 7.1)
+const MAX_CHAT_ENTRIES_PER_PROFILE = 12; // 6 user+assistant exchanges max
+
+function loadPersistedChatForBusiness(businessId: string): AiChatEntry[] {
+  try {
+    const raw = window.localStorage.getItem(`${AI_HISTORY_PREFIX}${businessId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as AiChatEntry[]).slice(-MAX_CHAT_ENTRIES_PER_PROFILE);
+  } catch {
+    return [];
+  }
+}
+
+function savePersistedChatForBusiness(businessId: string, entries: AiChatEntry[]) {
+  try {
+    if (entries.length === 0) {
+      window.localStorage.removeItem(`${AI_HISTORY_PREFIX}${businessId}`);
+    } else {
+      window.localStorage.setItem(
+        `${AI_HISTORY_PREFIX}${businessId}`,
+        JSON.stringify(entries.slice(-MAX_CHAT_ENTRIES_PER_PROFILE))
+      );
+    }
+  } catch {
+    // Ignore restricted storage
+  }
+}
+
+function clearPersistedChatForBusiness(businessId: string) {
+  try {
+    window.localStorage.removeItem(`${AI_HISTORY_PREFIX}${businessId}`);
+  } catch {
+    // Ignore restricted storage
+  }
+}
 
 export interface AppContextValue {
   state: PersistedAppState;
@@ -123,9 +167,18 @@ export interface AppContextValue {
   activeAiChatHistory: AiChatEntry[];
   aiExternalConsent: boolean;
   setAiExternalConsent: (granted: boolean) => void;
+  aiHistoryPersistEnabled: boolean;
+  setAiHistoryPersistEnabled: (enabled: boolean) => void;
+  activeDataFingerprint: string;
   clearAiSession: () => void;
   cancelAiAnalysis: () => void;
   clearActiveAiChat: () => void;
+  deleteAiChatPair: (pairIdOrEntryId: string) => void;
+  appendLocalAiChatPair: (input: {
+    question: string;
+    response: AiAnalyzeResponseDto;
+    requestPayload?: AiAnalyzeRequestPayload;
+  }) => void;
   runAiAnalysis: (
     payload: AiAnalyzeRequestPayload,
     options?: { recordInChat?: boolean }
@@ -268,7 +321,11 @@ export interface AppContextValue {
   // Market & Risk actions
   syncMarketForActiveProfile: (forceRefresh?: boolean) => Promise<void>;
   simulateDemoShock: (commodityId: string, changePct: number) => Alert[];
-  updateAlertStatus: (alertId: string, status: AlertStatus) => boolean;
+  updateAlertStatus: (
+    alertId: string,
+    status: AlertStatus,
+    resolutionAction?: AlertResolutionAction | null
+  ) => boolean;
 
   // Scenario actions
   saveScenario: (scenario: Scenario) => boolean;
@@ -298,6 +355,9 @@ export function AppProvider({
     lastSyncedAt: null,
     lastMeta: null,
     error: null,
+    succeededCount: 0,
+    failedCommodities: [],
+    partialFailure: false,
   });
   const [aiSession, setAiSession] = useState<AiAnalysisSessionState>({
     loading: false,
@@ -305,7 +365,28 @@ export function AppProvider({
     result: null,
     lastRequestPayload: null,
   });
-  const [aiChatsByBusinessId, setAiChatsByBusinessId] = useState<Record<string, AiChatEntry[]>>({});
+  const [aiHistoryPersistEnabled, setAiHistoryPersistEnabledState] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(AI_HISTORY_OPTIN_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [aiChatsByBusinessId, setAiChatsByBusinessId] = useState<Record<string, AiChatEntry[]>>(
+    () => {
+      try {
+        if (window.localStorage.getItem(AI_HISTORY_OPTIN_KEY) !== 'true') return {};
+        const init: Record<string, AiChatEntry[]> = {};
+        for (const b of initialLoad.state.businesses) {
+          const loaded = loadPersistedChatForBusiness(b.id);
+          if (loaded.length > 0) init[b.id] = loaded;
+        }
+        return init;
+      } catch {
+        return {};
+      }
+    }
+  );
   const [aiExternalConsent, setAiExternalConsentState] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem(AI_CONSENT_STORAGE_KEY);
@@ -326,6 +407,34 @@ export function AppProvider({
     }
   }, []);
 
+  const aiHistoryPersistRef = useRef(aiHistoryPersistEnabled);
+  aiHistoryPersistRef.current = aiHistoryPersistEnabled;
+
+  const setAiHistoryPersistEnabled = useCallback((enabled: boolean) => {
+    setAiHistoryPersistEnabledState(enabled);
+    aiHistoryPersistRef.current = enabled;
+    try {
+      window.localStorage.setItem(AI_HISTORY_OPTIN_KEY, enabled ? 'true' : 'false');
+      if (!enabled) {
+        // Section 22: Disabling persisted history removes stored history keys cleanly
+        for (const b of stateRef.current.businesses) {
+          clearPersistedChatForBusiness(b.id);
+        }
+      } else {
+        const bid = stateRef.current.activeBusinessId;
+        if (bid) {
+          setAiChatsByBusinessId((prev) => {
+            const current = prev[bid] ?? [];
+            savePersistedChatForBusiness(bid, current);
+            return prev;
+          });
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
+
   // Track active business & cancel controllers so late async responses are NEVER applied to wrong profile (F01.4, F09.7, T37)
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -333,6 +442,8 @@ export function AppProvider({
   const aiAbortRef = useRef<AbortController | null>(null);
   const aiInflightRef = useRef(false);
   const marketAbortRef = useRef<AbortController | null>(null);
+  const marketSyncInflightRef = useRef(false);
+  const lastAutoSyncByBizRef = useRef<Record<string, number>>({});
   const toastTimersRef = useRef<Set<number>>(new Set());
 
   const pushToast = useCallback((tone: ToastMessage['tone'], message: string) => {
@@ -402,8 +513,15 @@ export function AppProvider({
     aiInflightRef.current = false;
     marketAbortRef.current?.abort();
     marketAbortRef.current = null;
+    marketSyncInflightRef.current = false;
     setAiSession({ loading: false, error: null, result: null, lastRequestPayload: null });
-    setMarketSync((prev) => ({ ...prev, syncing: false, error: null }));
+    setMarketSync((prev) => ({
+      ...prev,
+      syncing: false,
+      error: null,
+      failedCommodities: [],
+      partialFailure: false,
+    }));
   }, []);
 
   const activeBusiness = useMemo(
@@ -469,6 +587,70 @@ export function AppProvider({
     () => activeAlerts.filter((a) => a.status === 'unread').length,
     [activeAlerts]
   );
+
+  // Deterministic business-state fingerprint for AI cache invalidation & stale-history banner (Sections 22 & 23)
+  const activeDataFingerprint = useMemo(() => {
+    if (!activeBusiness) return 'none';
+    const latestPriceTs = activePriceEntries.reduce(
+      (max, p) => (p.recordedAt > max ? p.recordedAt : max),
+      ''
+    );
+    const latestSaleTs = activeSales.reduce(
+      (max, s) => (s.createdAt > max ? s.createdAt : max),
+      ''
+    );
+    const latestPurchaseTs = activePurchases.reduce(
+      (max, p) => (p.createdAt > max ? p.createdAt : max),
+      ''
+    );
+    const latestAlertTs = activeAlerts.reduce(
+      (max, a) => (a.updatedAt > max ? a.updatedAt : max),
+      ''
+    );
+    const rawFp = [
+      activeBusiness.id,
+      activeBusiness.updatedAt,
+      activeIngredients.length,
+      activePriceEntries.length,
+      latestPriceTs,
+      activeProducts.length,
+      activeRecipeItems.length,
+      activeSales.length,
+      latestSaleTs,
+      activePurchases.length,
+      latestPurchaseTs,
+      activeExpenses.length,
+      activeCashAdjustments.length,
+      activeAlerts.length,
+      latestAlertTs,
+      activeScenarios.length,
+      activeObservations.length,
+    ].join('|');
+    // Compact deterministic 64-bit dual-FNV fingerprint (always <= 36 chars, well under backend schema limit)
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    for (let i = 0; i < rawFp.length; i++) {
+      const c = rawFp.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193);
+      h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
+    }
+    return `fp-${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}-${activeSales.length}-${activeAlerts.length}`;
+  }, [
+    activeBusiness,
+    activeIngredients.length,
+    activePriceEntries,
+    activeProducts.length,
+    activeRecipeItems.length,
+    activeSales,
+    activePurchases,
+    activeExpenses.length,
+    activeCashAdjustments.length,
+    activeAlerts,
+    activeScenarios.length,
+    activeObservations.length,
+  ]);
+  const activeDataFingerprintRef = useRef(activeDataFingerprint);
+  activeDataFingerprintRef.current = activeDataFingerprint;
 
   const selectBusiness = useCallback(
     (businessId: string): boolean => {
@@ -981,7 +1163,11 @@ export function AppProvider({
   );
 
   const syncMarketForActiveProfile = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, options?: { silent?: boolean }) => {
+      // Section 7.1: Prevent overlapping duplicate sync requests
+      if (marketSyncInflightRef.current && !forceRefresh) {
+        return;
+      }
       const currentState = stateRef.current;
       const business = currentState.businesses.find(
         (b) => b.id === currentState.activeBusinessId
@@ -992,13 +1178,21 @@ export function AppProvider({
       marketAbortRef.current?.abort();
       const controller = new AbortController();
       marketAbortRef.current = controller;
+      marketSyncInflightRef.current = true;
       const epoch = profileEpochRef.current;
 
-      setMarketSync((prev) => ({ ...prev, syncing: true, error: null }));
+      setMarketSync((prev) => ({
+        ...prev,
+        syncing: true,
+        error: null,
+        failedCommodities: [],
+        partialFailure: false,
+      }));
 
       try {
         let nextWorkingState = stateRef.current;
         let lastMeta: ApiMarketMeta | null = null;
+        let catalogFailed = false;
 
         // 1. Refresh catalog metadata
         try {
@@ -1012,28 +1206,31 @@ export function AppProvider({
             nextWorkingState = updateCatalogCacheState(nextWorkingState, catResp.data as Commodity[]);
           }
         } catch {
-          // Catalog refresh failure does not block history sync or manual HPP (F04.8)
+          catalogFailed = true;
         }
 
         // 2. Fetch history for mapped commodities in active business's reference region
         if (business.referenceRegion) {
+          const mappedIngredients = nextWorkingState.ingredients.filter(
+            (i) =>
+              i.businessId === business.id &&
+              !i.archivedAt &&
+              i.confirmedAt &&
+              i.commodityId
+          );
           const mappedCommodityIds = Array.from(
-            new Set(
-              nextWorkingState.ingredients
-                .filter(
-                  (i) =>
-                    i.businessId === business.id &&
-                    !i.archivedAt &&
-                    i.confirmedAt &&
-                    i.commodityId
-                )
-                .map((i) => i.commodityId!)
-            )
+            new Set(mappedIngredients.map((i) => i.commodityId!))
           );
 
           const fetchedObs: Observation[] = [];
+          const failedCommodities: Array<{ commodityId: string; label: string; reason: string }> = [];
+          let succeededCount = 0;
+
           for (const commodityId of mappedCommodityIds) {
             if (epoch !== profileEpochRef.current) return;
+            const label =
+              mappedIngredients.find((i) => i.commodityId === commodityId)?.commodityLabel ??
+              commodityId;
             try {
               const histResp = await fetchMarketHistory({
                 commodityId,
@@ -1043,9 +1240,25 @@ export function AppProvider({
                 signal: controller.signal,
               });
               lastMeta = histResp.meta;
-              fetchedObs.push(...histResp.data);
-            } catch {
-              // Individual commodity failure handled independently (F04.8)
+              if (histResp.meta.status === 'unavailable' || histResp.data.length === 0) {
+                failedCommodities.push({
+                  commodityId,
+                  label,
+                  reason: histResp.meta.reason ?? 'Data belum tersedia untuk wilayah ini.',
+                });
+              } else {
+                succeededCount += 1;
+                fetchedObs.push(...histResp.data);
+              }
+            } catch (err) {
+              failedCommodities.push({
+                commodityId,
+                label,
+                reason:
+                  err instanceof Error
+                    ? err.message
+                    : 'Gagal mengambil data komoditas dari server.',
+              });
             }
           }
 
@@ -1058,37 +1271,77 @@ export function AppProvider({
             getJakartaToday()
           );
           nextWorkingState = nextState;
-
           commitState(nextWorkingState);
+          lastAutoSyncByBizRef.current[business.id] = Date.now();
+
+          const totalRequested = mappedCommodityIds.length;
+          const allFailed = totalRequested > 0 && succeededCount === 0;
+          const partialFailure = failedCommodities.length > 0 && succeededCount > 0;
+
+          const errorMessage = allFailed
+            ? `Gagal memperbarui data harga pasar untuk ${failedCommodities.map((f) => f.label).join(', ')}. Harga beli manual Anda tetap aman.`
+            : partialFailure
+              ? `Sebagian komoditas gagal diperbarui (${failedCommodities.map((f) => f.label).join(', ')}).`
+              : lastMeta?.status === 'unavailable'
+                ? lastMeta.reason ?? 'Sumber harga sedang tidak tersedia.'
+                : catalogFailed && totalRequested === 0
+                  ? 'Sumber harga pangan sedang tidak terjangkau. Pencatatan manual tetap bekerja.'
+                  : null;
+
           setMarketSync({
             syncing: false,
             lastSyncedAt: new Date().toISOString(),
             lastMeta,
-            error:
-              lastMeta?.status === 'unavailable'
-                ? lastMeta.reason ?? 'Sumber harga sedang tidak tersedia.'
-                : null,
+            error: errorMessage,
+            succeededCount,
+            failedCommodities,
+            partialFailure,
           });
 
-          if (newAlerts.length > 0) {
-            pushToast(
-              'warning',
-              `${newAlerts.length} sinyal risiko harga pasar baru terdeteksi pada Profit Risk Radar.`
-            );
-          } else if (lastMeta?.status === 'stale') {
-            pushToast('warning', 'Sinkronisasi memakai cache terakhir (status stale). Tidak ada alert live baru.');
-          } else {
-            pushToast('success', 'Sinkronisasi referensi harga pangan selesai.');
+          if (!options?.silent) {
+            if (allFailed) {
+              pushToast('warning', errorMessage ?? 'Gagal memperbarui seluruh data harga pasar.');
+            } else if (partialFailure) {
+              pushToast(
+                'warning',
+                `${succeededCount} komoditas diperbarui, namun ${failedCommodities.length} komoditas gagal (${failedCommodities.map((f) => f.label).join(', ')}).`
+              );
+            } else if (newAlerts.length > 0) {
+              pushToast(
+                'warning',
+                `${newAlerts.length} risiko perubahan harga pasar baru terdeteksi pada Profit Risk Radar.`
+              );
+            } else if (lastMeta?.status === 'stale') {
+              pushToast(
+                'warning',
+                'Sinkronisasi memakai data terakhir tersedia (status belum terbaru). Tidak ada peringatan baru.'
+              );
+            } else if (totalRequested === 0 && catalogFailed) {
+              pushToast('warning', 'Gagal menghubungi server harga pangan. Data lokal tetap aman.');
+            } else {
+              pushToast('success', 'Pembaruan acuan harga pangan selesai.');
+            }
           }
         } else {
           commitState(nextWorkingState);
+          lastAutoSyncByBizRef.current[business.id] = Date.now();
           setMarketSync({
             syncing: false,
             lastSyncedAt: new Date().toISOString(),
             lastMeta,
-            error: null,
+            error: catalogFailed ? 'Katalog harga pangan gagal diperbarui.' : null,
+            succeededCount: catalogFailed ? 0 : 1,
+            failedCommodities: [],
+            partialFailure: false,
           });
-          pushToast('info', 'Katalog diperbarui. Pilih wilayah referensi untuk sinkronisasi harga.');
+          if (!options?.silent) {
+            pushToast(
+              catalogFailed ? 'warning' : 'info',
+              catalogFailed
+                ? 'Katalog harga pangan belum dapat dimuat. Pencatatan manual tetap berfungsi.'
+                : 'Katalog diperbarui. Pilih wilayah referensi untuk memantau harga otomatis.'
+            );
+          }
         }
       } catch (err) {
         if (controller.signal.aborted || epoch !== profileEpochRef.current) return;
@@ -1097,11 +1350,50 @@ export function AppProvider({
             ? err.message
             : 'Gagal menyinkronkan data harga pangan. Kalkulasi HPP manual tetap berjalan normal.';
         setMarketSync((prev) => ({ ...prev, syncing: false, error: msg }));
-        pushToast('warning', msg);
+        if (!options?.silent) {
+          pushToast('warning', msg);
+        }
+      } finally {
+        marketSyncInflightRef.current = false;
       }
     },
     [commitState, pushToast]
   );
+
+  // Section 7.1: Efficient automatic market sync on open + 15-min periodic refresh ONLY while tab is visible.
+  // Never claims 24/7 background monitoring; pauses when hidden and skips demo profiles.
+  useEffect(() => {
+    if (!activeBusiness || activeBusiness.mode !== 'local' || !activeBusiness.referenceRegion) {
+      return;
+    }
+    const hasMonitored = activeIngredients.some(
+      (i) => !i.archivedAt && i.confirmedAt && i.commodityId
+    );
+    if (!hasMonitored) return;
+
+    const maybeAutoSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      const lastTs = lastAutoSyncByBizRef.current[activeBusiness.id] ?? 0;
+      if (Date.now() - lastTs >= MARKET_AUTO_SYNC_INTERVAL_MS) {
+        void syncMarketForActiveProfile(false, { silent: true });
+      }
+    };
+
+    maybeAutoSync();
+    const intervalId = window.setInterval(maybeAutoSync, MARKET_AUTO_SYNC_INTERVAL_MS);
+    const onVisChange = () => {
+      if (document.visibilityState === 'visible') {
+        maybeAutoSync();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
+  }, [activeBusiness, activeIngredients, syncMarketForActiveProfile]);
 
   const simulateDemoShock = useCallback(
     (commodityId: string, changePct: number): Alert[] => {
@@ -1136,12 +1428,38 @@ export function AppProvider({
   );
 
   const updateAlertStatus = useCallback(
-    (alertId: string, status: AlertStatus): boolean => {
+    (
+      alertId: string,
+      status: AlertStatus,
+      resolutionAction?: AlertResolutionAction | null
+    ): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
       try {
-        const next = updateAlertStatusState(stateRef.current, bid, alertId, status);
-        return commitState(next);
+        const next = updateAlertStatusState(
+          stateRef.current,
+          bid,
+          alertId,
+          status,
+          resolutionAction
+        );
+        const ok = commitState(next);
+        if (ok) {
+          if (resolutionAction === 'supplier_unchanged') {
+            pushToast(
+              'success',
+              'Konfirmasi tersimpan: harga beli Anda belum berubah. HPP aktual tetap utuh.'
+            );
+          } else if (resolutionAction === 'unknown_yet') {
+            pushToast(
+              'info',
+              'Risiko tetap disimpan pada daftar aktif hingga Anda mengecek harga terbaru pemasok.'
+            );
+          } else if (status === 'resolved' && resolutionAction !== 'supplier_updated') {
+            pushToast('success', 'Status risiko ditandai selesai.');
+          }
+        }
+        return ok;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal memperbarui status risiko.');
         return false;
@@ -1213,8 +1531,80 @@ export function AppProvider({
     const bid = stateRef.current.activeBusinessId;
     if (!bid) return;
     setAiChatsByBusinessId((prev) => ({ ...prev, [bid]: [] }));
+    clearPersistedChatForBusiness(bid);
     clearAiSession();
   }, [clearAiSession]);
+
+  const deleteAiChatPair = useCallback((pairIdOrEntryId: string) => {
+    const bid = stateRef.current.activeBusinessId;
+    if (!bid) return;
+    setAiChatsByBusinessId((prev) => {
+      const existing = prev[bid] ?? [];
+      const matched = existing.find(
+        (e) => e.pairId === pairIdOrEntryId || e.id === pairIdOrEntryId
+      );
+      const resolvedPairId = matched?.pairId ?? pairIdOrEntryId;
+      const nextList = existing.filter(
+        (entry) =>
+          entry.pairId !== resolvedPairId &&
+          entry.pairId !== pairIdOrEntryId &&
+          entry.id !== pairIdOrEntryId
+      );
+      if (aiHistoryPersistRef.current) {
+        savePersistedChatForBusiness(bid, nextList);
+      }
+      return { ...prev, [bid]: nextList };
+    });
+  }, []);
+
+  const appendLocalAiChatPair = useCallback(
+    (input: {
+      question: string;
+      response: AiAnalyzeResponseDto;
+      requestPayload?: AiAnalyzeRequestPayload;
+    }) => {
+      const bid = stateRef.current.activeBusinessId;
+      if (!bid) return;
+      const nowIso = new Date().toISOString();
+      const pairId = `pair-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const fp = activeDataFingerprintRef.current;
+      const userEntry: AiChatEntry = {
+        id: `chat-u-${pairId}`,
+        pairId,
+        role: 'user',
+        content: input.question,
+        dataFingerprint: fp,
+        createdAt: nowIso,
+      };
+      const assistantEntry: AiChatEntry = {
+        id: `chat-a-${pairId}`,
+        pairId,
+        role: 'assistant',
+        content: input.response.summary,
+        response: input.response,
+        requestPayload: input.requestPayload,
+        dataFingerprint: fp,
+        createdAt: input.response.generatedAt || nowIso,
+      };
+      setAiChatsByBusinessId((prev) => {
+        const existing = prev[bid] ?? [];
+        const nextList = [...existing, userEntry, assistantEntry].slice(
+          -MAX_CHAT_ENTRIES_PER_PROFILE
+        );
+        if (aiHistoryPersistRef.current) {
+          savePersistedChatForBusiness(bid, nextList);
+        }
+        return { ...prev, [bid]: nextList };
+      });
+      setAiSession({
+        loading: false,
+        error: null,
+        result: input.response,
+        lastRequestPayload: input.requestPayload ?? null,
+      });
+    },
+    []
+  );
 
   const runAiAnalysis = useCallback(
     async (
@@ -1251,18 +1641,24 @@ export function AppProvider({
 
         if (options?.recordInChat && targetBizId) {
           const nowIso = new Date().toISOString();
+          const pairId = `pair-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const fp = activeDataFingerprintRef.current;
           const userEntry: AiChatEntry = {
-            id: `chat-u-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            id: `chat-u-${pairId}`,
+            pairId,
             role: 'user',
             content: payload.question || 'Analisis kondisi usaha aktif',
+            dataFingerprint: fp,
             createdAt: nowIso,
           };
           const assistantEntry: AiChatEntry = {
-            id: `chat-a-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            id: `chat-a-${pairId}`,
+            pairId,
             role: 'assistant',
             content: result.summary,
             response: result,
             requestPayload: payload,
+            dataFingerprint: fp,
             createdAt: result.generatedAt || nowIso,
           };
           setAiChatsByBusinessId((prev) => {
@@ -1270,6 +1666,9 @@ export function AppProvider({
             const nextList = [...existing, userEntry, assistantEntry].slice(
               -MAX_CHAT_ENTRIES_PER_PROFILE
             );
+            if (aiHistoryPersistRef.current) {
+              savePersistedChatForBusiness(targetBizId, nextList);
+            }
             return { ...prev, [targetBizId]: nextList };
           });
         }
@@ -1326,9 +1725,14 @@ export function AppProvider({
     activeAiChatHistory,
     aiExternalConsent,
     setAiExternalConsent,
+    aiHistoryPersistEnabled,
+    setAiHistoryPersistEnabled,
+    activeDataFingerprint,
     clearAiSession,
     cancelAiAnalysis,
     clearActiveAiChat,
+    deleteAiChatPair,
+    appendLocalAiChatPair,
     runAiAnalysis,
     selectBusiness,
     selectDemoProfile,

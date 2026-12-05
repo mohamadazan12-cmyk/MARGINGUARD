@@ -334,9 +334,9 @@ export function generateHealthSignals(params: {
     signals.push({
       id: 'insufficient_data',
       severity: 'info',
-      title: 'Belum ada catatan penjualan pada periode ini',
+      title: 'Belum cukup data untuk menilai kondisi usaha Anda',
       explanation:
-        'Catat penjualan dan biaya agar MarginGuard dapat membandingkan estimasi laba operasional dan arus kas bersih Anda.',
+        'Belum ada catatan penjualan pada periode ini. Catat penjualan dan biaya agar MarginGuard dapat membandingkan perkiraan laba operasional dan arus kas bersih Anda.',
       ctaLabel: 'Catat Penjualan',
       ctaPath: '/app/keuangan',
     });
@@ -400,12 +400,35 @@ export function generateHealthSignals(params: {
     (a) => a.businessId === business.id && a.status !== 'resolved'
   );
   if (activeAlerts.length > 0) {
+    const topAlert = activeAlerts[0]!;
+    const topImp = topAlert.productImpacts[0];
+    const simTag =
+      topAlert.sourceSnapshot.provenance === 'demo_simulation' ? ' [Simulasi Demo]' : '';
+    const isMarket = topAlert.type === 'market_reference';
+    const pctText = `${topAlert.sourceSnapshot.changePct > 0 ? '+' : ''}${topAlert.sourceSnapshot.changePct.toFixed(2).replace('.', ',')}%`;
+    let explanation =
+      'Ada perubahan harga bahan yang berpotensi atau sudah memengaruhi biaya produksi produk aktif Anda.';
+    if (topImp && !topImp.incomplete && !topImp.trendOnly && topImp.projectedHppRp !== null && topImp.oldHppRp !== null) {
+      if (isMarket) {
+        const dailyNote =
+          topImp.dailyProfitDeltaRp !== null
+            ? ` perkiraan laba harian berkurang ${formatRpPlain(Math.abs(topImp.dailyProfitDeltaRp))}`
+            : ` perkiraan laba per porsi berkurang ${formatRpPlain(Math.abs(topImp.deltaProfitPerPortionRp ?? 0))}`;
+        explanation = `Margin usaha Anda berpotensi turun karena kenaikan harga acuan ${topAlert.ingredientName} (${pctText})${simTag}. Jika pemasok mengikuti kenaikan tersebut,${dailyNote} (perkiraan HPP ${topImp.productName} ${formatRpPlain(topImp.oldHppRp)} → ${formatRpPlain(topImp.projectedHppRp)}, HPP aktual belum berubah).`;
+      } else {
+        const dailyNote =
+          topImp.dailyProfitDeltaRp !== null
+            ? ` (perkiraan dampak ${formatRpPlain(topImp.dailyProfitDeltaRp)}/hari)`
+            : '';
+        explanation = `Harga beli aktual ${topAlert.ingredientName} berubah ${pctText}${simTag}, sehingga HPP ${topImp.productName} berubah dari ${formatRpPlain(topImp.oldHppRp)} menjadi ${formatRpPlain(topImp.projectedHppRp)}${dailyNote}.`;
+      }
+    }
+
     signals.push({
       id: 'active_cost_risks',
       severity: activeAlerts.some((a) => a.severity === 'critical') ? 'critical' : 'warning',
-      title: `${activeAlerts.length} sinyal risiko biaya aktif`,
-      explanation:
-        'Ada perubahan harga bahan yang berpotensi atau sudah memengaruhi HPP produk aktif Anda.',
+      title: `${activeAlerts.length} risiko biaya bahan perlu ditinjau${simTag}`,
+      explanation,
       ctaLabel: 'Buka Profit Risk Radar',
       ctaPath: '/app/risiko',
     });

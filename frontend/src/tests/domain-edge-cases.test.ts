@@ -941,4 +941,132 @@ describe('Section 5 — Edge Cases & Branch Coverage for finance.ts (BR07–BR10
     expect(contrib.find((c) => c.productId === 'p-b')?.unitsSold).toBe(4);
     expect(contrib.find((c) => c.productId === 'p-zero')?.weightedMarginPct).toBeNull();
   });
+
+  it('Phase 1 Final (Sections 7 & 9): 7-day cumulative price change, profit-impact alert prioritization, supplier_unchanged resolution, and data-grounded health signals', async () => {
+    const { updateAlertStatusState } = await import('../repositories/useCases');
+    const { createInitialAppState } = await import('../repositories/demoSeeds');
+
+    const today = '2026-12-05';
+    const seed = createPutraDemoSeed(today);
+    const localBiz = { ...seed.business, mode: 'local' as const, priceAlertThresholdPct: 5 };
+
+    // Add a minor ingredient (minyak goreng, only 5g per portion) that jumps +30%,
+    // vs major ingredient (ayam, 50g per portion) that jumps +10% (much larger daily profit impact!).
+    const minorOil: Ingredient = {
+      id: 'ing-minor-oil',
+      businessId: PUTRA_BUSINESS_ID,
+      name: 'Minyak Goreng Minor',
+      baseUnit: 'kg',
+      mappingType: 'direct',
+      commodityId: 'com_18',
+      commodityLabel: 'Minyak Goreng Kemasan',
+      confirmedAt: '2026-12-01T00:00:00Z',
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+    const minorOilPrice = {
+      id: 'pe-minor-oil',
+      businessId: PUTRA_BUSINESS_ID,
+      ingredientId: 'ing-minor-oil',
+      kind: 'purchase' as const,
+      quantity: 1,
+      purchaseUnit: 'kg' as const,
+      totalPriceRp: 18000,
+      unitPricePerBaseRp: 18000,
+      actualDate: '2026-12-01',
+      recordedAt: '2026-12-01T00:00:00Z',
+    };
+    const minorOilRecipe: RecipeItem = {
+      id: 'ri-minor-oil',
+      businessId: PUTRA_BUSINESS_ID,
+      productId: seed.products[0]!.id,
+      ingredientId: 'ing-minor-oil',
+      quantity: 5, // tiny 5g per portion -> 30% of Rp90 = only Rp27/portion (-Rp1.620/day)
+      unit: 'g',
+    };
+
+    const obsWith7d: Observation[] = [
+      // Chicken: 7 days ago Rp36.000 -> yesterday Rp40.000 -> today Rp44.000 (+10% latest, +22.22% 7-day cumulative!)
+      // 10% of 50g*40k = Rp200/portion = -Rp12.000/day
+      makeObs({ commodityId: 'com_7', observedDate: '2026-11-29', priceRp: 36000 }),
+      makeObs({ commodityId: 'com_7', observedDate: '2026-12-04', priceRp: 40000 }),
+      makeObs({ commodityId: 'com_7', observedDate: '2026-12-05', priceRp: 44000 }),
+      // Minor oil: +30% latest (no 7d history -> sevenDayChangePct should be null!)
+      makeObs({ commodityId: 'com_18', commodityLabel: 'Minyak Goreng Kemasan', observedDate: '2026-12-04', priceRp: 18000 }),
+      makeObs({ commodityId: 'com_18', commodityLabel: 'Minyak Goreng Kemasan', observedDate: '2026-12-05', priceRp: 23400 }),
+    ];
+
+    const res = evaluateMarketRiskAlerts({
+      business: localBiz,
+      mode: 'local',
+      observations: obsWith7d,
+      ingredients: [...seed.ingredients, minorOil],
+      priceEntries: [...seed.priceEntries, minorOilPrice],
+      products: seed.products,
+      recipeItems: [...seed.recipeItems, minorOilRecipe],
+      existingAlerts: [],
+      todayJakarta: today,
+    });
+
+    expect(res.newAlerts).toHaveLength(2);
+    // Major profit-impact alert (chicken -Rp12.000/day) MUST rank BEFORE higher-% minor oil (-Rp1.620/day)!
+    expect(res.newAlerts[0]?.ingredientId).toBe('ing-putra-ayam');
+    expect(res.newAlerts[0]?.sourceSnapshot.sevenDayChangePct).toBeCloseTo(22.22, 1);
+    expect(res.newAlerts[1]?.ingredientId).toBe('ing-minor-oil');
+    expect(res.newAlerts[1]?.sourceSnapshot.sevenDayChangePct).toBeNull();
+
+    // Section 7.5: Marking supplier_unchanged preserves alert as resolved history & NEVER mutates actual prices!
+    const init = createInitialAppState(today);
+    const withAlert = { ...init, alerts: [...init.alerts, res.newAlerts[0]!] };
+    const afterUnchanged = updateAlertStatusState(
+      withAlert,
+      PUTRA_BUSINESS_ID,
+      res.newAlerts[0]!.id,
+      'resolved',
+      'supplier_unchanged'
+    );
+    const resolvedAlert = afterUnchanged.alerts.find((a) => a.id === res.newAlerts[0]!.id);
+    expect(resolvedAlert?.status).toBe('resolved');
+    expect(resolvedAlert?.resolutionAction).toBe('supplier_unchanged');
+    expect(afterUnchanged.priceEntries).toEqual(init.priceEntries);
+
+    // Section 9: Health signals specific data-grounded text & empty-data honesty
+    const emptySignals = generateHealthSignals({
+      business: localBiz,
+      summary: calculateFinancialSummary({
+        businessId: PUTRA_BUSINESS_ID,
+        sales: [],
+        purchases: [],
+        expenses: [],
+        cashAdjustments: [],
+        startDate: today,
+        endDate: today,
+      }),
+      alerts: [],
+      ingredients: seed.ingredients,
+      priceEntries: seed.priceEntries,
+      todayJakarta: today,
+    });
+    expect(emptySignals[0]?.title).toContain('Belum cukup data untuk menilai kondisi usaha Anda');
+
+    const activeRiskSignals = generateHealthSignals({
+      business: localBiz,
+      summary: calculateFinancialSummary({
+        businessId: PUTRA_BUSINESS_ID,
+        sales: seed.sales,
+        purchases: seed.purchases,
+        expenses: seed.expenses,
+        cashAdjustments: seed.cashAdjustments,
+        startDate: '2026-12-01',
+        endDate: today,
+      }),
+      alerts: [res.newAlerts[0]!],
+      ingredients: seed.ingredients,
+      priceEntries: seed.priceEntries,
+      todayJakarta: today,
+    });
+    const riskSig = activeRiskSignals.find((s) => s.id === 'active_cost_risks');
+    expect(riskSig?.explanation).toMatch(/daging ayam/i);
+    expect(riskSig?.explanation).toContain('perkiraan laba harian berkurang Rp12.000');
+  });
 });

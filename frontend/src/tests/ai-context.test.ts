@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildBusinessAiContext,
+  buildCategorizedSuggestedQuestions,
   buildDeterministicSuggestedQuestions,
+  evaluateLocalChatShortcut,
 } from '../domain/aiContextBuilder';
 import { calculateFinancialSummary } from '../domain/finance';
 import { calculateProductHpp } from '../domain/hpp';
@@ -142,10 +144,31 @@ describe('Business Context Builder & Deterministic Suggested Questions (Sections
       business: rani,
       summary: raniSummary,
       productCalcs: raniCalcs,
+      ingredients: initial.ingredients,
       alerts: [],
       scenarios: [],
     });
-    expect(raniQuestions.some((q) => q.label.includes('untung tetapi arus kas negatif'))).toBe(true);
+    expect(raniQuestions.some((q) => q.label.includes('kas berkurang meskipun usaha untung'))).toBe(true);
+    // Section 21: Rani has NO chicken ingredient/risk -> MUST NOT suggest chicken risk question!
+    const raniCategorized = buildCategorizedSuggestedQuestions({
+      business: rani,
+      summary: raniSummary,
+      productCalcs: raniCalcs,
+      ingredients: initial.ingredients,
+      alerts: [],
+      scenarios: [],
+    });
+    expect(raniCategorized.categories.map((c) => c.title)).toEqual([
+      'Kesehatan Usaha',
+      'Harga Bahan Baku',
+      'HPP dan Produk',
+      'Strategi dan Keputusan',
+    ]);
+    const allRaniLabels = [
+      ...raniCategorized.featured.map((q) => q.label),
+      ...raniCategorized.categories.flatMap((c) => c.questions.map((q) => q.label)),
+    ];
+    expect(allRaniLabels.some((l) => /ayam/i.test(l))).toBe(false);
 
     // Putra Scenario context
     const putra = initial.businesses.find((b) => b.id === PUTRA_BUSINESS_ID)!;
@@ -185,6 +208,7 @@ describe('Business Context Builder & Deterministic Suggested Questions (Sections
     const scenCtx = buildBusinessAiContext({
       kind: 'scenario_comparison',
       business: putra,
+      dataFingerprint: 'fp-putra-1',
       period: { label: 'Simulasi 1 hari' },
       productCalcs: [],
       ingredients: initial.ingredients,
@@ -193,8 +217,17 @@ describe('Business Context Builder & Deterministic Suggested Questions (Sections
       observations: [],
       scenarioContext: { baseline: baseRes.baseline, results },
     });
+    expect(scenCtx.businessId).toBe(PUTRA_BUSINESS_ID);
+    expect(scenCtx.businessName).toBe(putra.name);
+    expect(scenCtx.dataFingerprint).toBe('fp-putra-1');
     expect(scenCtx.scenarios).toHaveLength(1);
+    // Explicit structured scenario delta fields (Section 19 Rp1.000 fix)
+    expect(scenCtx.scenarios[0]?.baselineSellingPriceRp).toBe(12000);
+    expect(scenCtx.scenarios[0]?.sellingPriceDeltaRp).toBe(1000);
+    expect(scenCtx.scenarios[0]?.baselineOperatingProfitRp).toBe(280000);
+    expect(scenCtx.scenarios[0]?.deltaVsBaselineRp).toBe(27500);
     expect(scenCtx.metrics.find((m) => m.id === 'baseline_operating_profit')?.value).toBe(280000);
+    expect(scenCtx.metrics.find((m) => m.id === 'best_scenario_selling_price_delta')?.value).toBe(1000);
     expect(scenCtx.metrics.find((m) => m.id === 'min_volume_match_baseline')?.value).toBe(51);
   });
 
@@ -326,18 +359,98 @@ describe('Business Context Builder & Deterministic Suggested Questions (Sections
     expect(ctx.metrics.find((m) => m.id === 'delta_profit_day')?.value).toBe(-12000);
     expect(ctx.scenarios).toHaveLength(1);
     expect(ctx.dataWarnings.some((w) => w.includes('belum lengkap'))).toBe(true);
-    expect(ctx.dataWarnings.some((w) => w.includes('stale'))).toBe(true);
+    expect(ctx.dataWarnings.some((w) => w.includes('belum terbaru'))).toBe(true);
 
     const suggestions = buildDeterministicSuggestedQuestions({
       business: putra,
       summary: emptySalesSummary,
       productCalcs: putraCalcs,
+      ingredients: confirmed.ingredients,
       alerts: confirmed.alerts,
       scenarios: [savedScenario],
     });
-    expect(suggestions.some((s) => s.label.includes('belum mempunyai data penjualan'))).toBe(true);
-    expect(suggestions.some((s) => s.label.includes('dampak kenaikan harga'))).toBe(true);
-    expect(suggestions.some((s) => s.label.includes('melindungi margin'))).toBe(true);
-    expect(suggestions.some((s) => s.label.includes('skenario'))).toBe(true);
+    expect(suggestions.some((s) => s.label.includes('kondisi usaha saya'))).toBe(true);
+    expect(suggestions.some((s) => /daging ayam/i.test(s.label))).toBe(true);
+    expect(suggestions.some((s) => s.label.includes('Skenario mana'))).toBe(true);
+  });
+
+  it('Section 20: evaluates local chatbot shortcuts (out-of-scope, ambiguous, manual sawi price) with 0 external AI quota', () => {
+    const today = '2026-12-05';
+    const initial = createInitialAppState(today);
+    const putra = initial.businesses.find((b) => b.id === PUTRA_BUSINESS_ID)!;
+
+    // 1. Out-of-scope general knowledge
+    const outOfScope = evaluateLocalChatShortcut({
+      question: 'Siapa presiden Indonesia sekarang?',
+      business: putra,
+      ingredients: initial.ingredients,
+      priceEntries: initial.priceEntries,
+    });
+    expect(outOfScope).not.toBeNull();
+    expect(outOfScope?.summary).toBe(
+      'Saya dapat membantu menganalisis harga bahan, biaya produksi, keuntungan, dan keputusan usaha Anda.'
+    );
+
+    // 2. Ambiguous short input
+    const ambiguous = evaluateLocalChatShortcut({
+      question: 'halo',
+      business: putra,
+      ingredients: initial.ingredients,
+      priceEntries: initial.priceEntries,
+    });
+    expect(ambiguous).not.toBeNull();
+    expect(ambiguous?.summary).toContain('terlalu singkat');
+
+    // 3. Manual sawi ingredient recorded -> returns exact manual price + date & states not in Food Price API
+    const sawiIng = {
+      id: 'ing-putra-sawi',
+      businessId: PUTRA_BUSINESS_ID,
+      name: 'Sawi Hijau',
+      baseUnit: 'kg' as const,
+      mappingType: 'manual' as const,
+      createdAt: '2026-12-05T00:00:00Z',
+      updatedAt: '2026-12-05T00:00:00Z',
+    };
+    const sawiPrice = {
+      id: 'pe-putra-sawi',
+      businessId: PUTRA_BUSINESS_ID,
+      ingredientId: 'ing-putra-sawi',
+      kind: 'purchase' as const,
+      quantity: 2,
+      purchaseUnit: 'kg' as const,
+      totalPriceRp: 20000,
+      unitPricePerBaseRp: 10000,
+      actualDate: '2026-12-05',
+      recordedAt: '2026-12-05T01:00:00Z',
+    };
+    const manualSawi = evaluateLocalChatShortcut({
+      question: 'Harga sawi berapa?',
+      business: putra,
+      ingredients: [...initial.ingredients, sawiIng],
+      priceEntries: [...initial.priceEntries, sawiPrice],
+    });
+    expect(manualSawi).not.toBeNull();
+    expect(manualSawi?.summary).toContain('Rp10.000/kg');
+    expect(manualSawi?.summary).toContain('2026-12-05');
+    expect(manualSawi?.summary).toContain('tidak terdapat dalam API harga pangan');
+
+    // 4. Unrecorded non-API sawi -> explains not in API & not recorded yet
+    const unrecordedSawi = evaluateLocalChatShortcut({
+      question: 'Harga sawi berapa?',
+      business: putra,
+      ingredients: initial.ingredients,
+      priceEntries: initial.priceEntries,
+    });
+    expect(unrecordedSawi).not.toBeNull();
+    expect(unrecordedSawi?.summary).toContain('tidak terdapat dalam API harga pangan');
+
+    // 5. Normal in-scope question -> returns null (proceeds to Gemini AI)
+    const inScope = evaluateLocalChatShortcut({
+      question: 'Bagaimana kondisi usaha saya saat ini?',
+      business: putra,
+      ingredients: initial.ingredients,
+      priceEntries: initial.priceEntries,
+    });
+    expect(inScope).toBeNull();
   });
 });

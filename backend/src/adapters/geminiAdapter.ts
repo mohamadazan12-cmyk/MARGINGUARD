@@ -1,9 +1,13 @@
 import type { AiAnalyzeRequest, AiAnalyzeResponse } from '../schemas/ai.js';
 import type { AiHealthSnapshot, AiHealthState, AiProviderAdapter } from './aiProvider.js';
 import type { AiProviderMode } from '../config/env.js';
-import { MARGINGUARD_AI_SYSTEM_PROMPT } from '../services/aiPrompts.js';
+import {
+  buildGeminiContents,
+  MARGINGUARD_AI_SYSTEM_PROMPT,
+} from '../services/aiPrompts.js';
 import { validateAndGroundAiOutput } from '../services/aiFactValidator.js';
 import { buildRuleFallbackAnalysis } from '../services/aiFallback.js';
+import type { AiQuotaLimiter } from '../services/aiCache.js';
 
 export interface GeminiAdapterOptions {
   apiKey: string;
@@ -11,11 +15,67 @@ export interface GeminiAdapterOptions {
   enabled: boolean;
   providerMode?: AiProviderMode;
   timeoutMs: number;
+  quotaLimiter?: AiQuotaLimiter;
   fetchFn?: typeof fetch;
 }
 
+interface GeminiGenerateContentResponse {
+  candidates?: Array<{
+    content?: { parts?: Array<{ text?: string }> };
+    finishReason?: string;
+  }>;
+  usageMetadata?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+    totalTokenCount?: number;
+  };
+}
+
+class GeminiProviderError extends Error {
+  constructor(
+    message: string,
+    public readonly code: string,
+    public readonly httpStatus: number | null,
+    public readonly retryAfterSec?: number,
+    public readonly dailyQuotaExhausted = false
+  ) {
+    super(message);
+    this.name = 'GeminiProviderError';
+  }
+}
+
+function parseRetryAfterSeconds(headerVal: string | null): number | undefined {
+  if (!headerVal) return undefined;
+  const sec = Number(headerVal);
+  if (Number.isFinite(sec) && sec > 0) return Math.ceil(sec);
+  const dateMs = Date.parse(headerVal);
+  if (Number.isFinite(dateMs)) {
+    const diffSec = Math.ceil((dateMs - Date.now()) / 1000);
+    return diffSec > 0 ? diffSec : undefined;
+  }
+  return undefined;
+}
+
+function maxOutputTokensForKind(kind: AiAnalyzeRequest['kind']): number {
+  switch (kind) {
+    case 'general_qa':
+      return 1024;
+    case 'risk_explanation':
+      return 1024;
+    case 'health_analysis':
+      return 1280;
+    case 'scenario_comparison':
+      return 1280;
+  }
+}
+
 /**
- * Legacy / pluggable Gemini & explicit Placeholder adapter implementing AiProviderAdapter.
+ * First-class Google Gemini API adapter implementing AiProviderAdapter.
+ * - Uses ONLY a single configured GEMINI_API_KEY + GEMINI_MODEL (no multi-key rotation).
+ * - Sends compact structured JSON context + bounded multi-turn conversation history.
+ * - Counts actual upstream calls against optional configurable AiQuotaLimiter (RPM/RPD).
+ * - Respects Retry-After and stops immediately on daily quota exhaustion / 401 / 403 / 404 / 429 / 5xx / timeout.
+ * - Allows at most 1 bounded repair retry ONLY for JSON/schema/grounding validation failures.
  */
 export class GeminiAdapter implements AiProviderAdapter {
   private readonly apiKey: string;
@@ -23,11 +83,13 @@ export class GeminiAdapter implements AiProviderAdapter {
   private readonly enabled: boolean;
   private readonly providerMode: AiProviderMode;
   private readonly timeoutMs: number;
+  private readonly quotaLimiter?: AiQuotaLimiter;
   private readonly fetchFn: typeof fetch;
 
   private lastVerifiedAt: string | null = null;
   private lastLatencyMs: number | null = null;
   private lastStatus: AiHealthState;
+  private providerReachable: boolean | null = null;
   private lastErrorCode: string | null = null;
 
   constructor(options: GeminiAdapterOptions) {
@@ -36,6 +98,7 @@ export class GeminiAdapter implements AiProviderAdapter {
     this.providerMode = options.providerMode ?? 'placeholder';
     this.enabled = this.providerMode === 'placeholder' ? false : options.enabled;
     this.timeoutMs = options.timeoutMs;
+    this.quotaLimiter = options.quotaLimiter;
     this.fetchFn = options.fetchFn ?? fetch;
     this.lastStatus =
       this.providerMode === 'placeholder'
@@ -62,15 +125,32 @@ export class GeminiAdapter implements AiProviderAdapter {
         enabled: false,
         configured: false,
         providerMode: 'placeholder',
-        providerLabel: 'Rule-Based Placeholder',
+        providerLabel: 'Analisis Otomatis Sederhana',
         model: null,
         status: 'deferred_placeholder',
         providerReachable: null,
         lastVerifiedAt: null,
         lastLatencyMs: null,
         lastErrorCode: null,
-        message: 'Mode placeholder aktif — aplikasi menggunakan analisis berbasis aturan deterministik.',
+        message: 'Layanan AI belum diaktifkan. Aplikasi menggunakan analisis otomatis sederhana.',
       };
+    }
+
+    let message: string;
+    if (!this.enabled) {
+      message = 'Layanan AI dinonaktifkan pada server. Analisis otomatis sederhana aktif.';
+    } else if (!this.isConfigured()) {
+      message = 'Konfigurasi layanan AI belum lengkap pada server. Analisis otomatis sederhana aktif.';
+    } else if (this.lastStatus === 'available') {
+      message = 'MarginGuard AI siap digunakan dan koneksi terakhir berhasil diverifikasi.';
+    } else if (
+      this.lastStatus === 'fallback_active' ||
+      this.lastStatus === 'provider_unavailable'
+    ) {
+      message =
+        'Layanan AI sedang mengalami kendala atau batas penggunaan. Analisis otomatis sederhana aktif sebagai cadangan.';
+    } else {
+      message = 'MarginGuard AI siap digunakan (menunggu permintaan analisis pertama).';
     }
 
     return {
@@ -80,27 +160,29 @@ export class GeminiAdapter implements AiProviderAdapter {
       providerLabel: 'Google Gemini API',
       model: this.isConfigured() ? this.model : null,
       status: this.lastStatus,
-      providerReachable: this.lastStatus === 'available' ? true : null,
+      providerReachable: this.providerReachable,
       lastVerifiedAt: this.lastVerifiedAt,
       lastLatencyMs: this.lastLatencyMs,
       lastErrorCode: this.lastErrorCode,
-      message: this.isConfigured()
-        ? `Provider Gemini terkonfigurasi (${this.lastStatus}).`
-        : 'AI tidak aktif; menggunakan analisis berbasis aturan deterministik.',
+      message,
     };
   }
 
-  private async callGeminiOnce(req: AiAnalyzeRequest): Promise<{ text: string; latencyMs: number }> {
+  private async callGeminiOnce(
+    req: AiAnalyzeRequest,
+    repairHint?: string
+  ): Promise<{
+    text: string;
+    latencyMs: number;
+    usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number };
+  }> {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     const startMs = Date.now();
 
-    const untrustedPayload = JSON.stringify({
-      kind: req.kind,
-      userQuestion: req.question ?? '',
-      trustedEngineContext: req.context,
-    });
+    // Count actual upstream HTTP attempt before dispatching request
+    this.quotaLimiter?.recordUpstreamAttempt();
 
     try {
       const response = await this.fetchFn(endpoint, {
@@ -113,19 +195,10 @@ export class GeminiAdapter implements AiProviderAdapter {
           systemInstruction: {
             parts: [{ text: MARGINGUARD_AI_SYSTEM_PROMPT }],
           },
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: `Analyze ONLY the following JSON data:\n${untrustedPayload}`,
-                },
-              ],
-            },
-          ],
+          contents: buildGeminiContents(req, repairHint),
           generationConfig: {
             temperature: 0.2,
-            maxOutputTokens: 1024,
+            maxOutputTokens: maxOutputTokensForKind(req.kind),
             responseMimeType: 'application/json',
           },
         }),
@@ -134,35 +207,100 @@ export class GeminiAdapter implements AiProviderAdapter {
 
       const latencyMs = Date.now() - startMs;
 
+      if (response.status === 401 || response.status === 403) {
+        throw new GeminiProviderError(
+          'Layanan AI sedang tidak tersedia karena konfigurasi akses. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          `GEMINI_HTTP_${response.status}`,
+          response.status
+        );
+      }
+
+      if (response.status === 404) {
+        throw new GeminiProviderError(
+          'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'GEMINI_HTTP_404',
+          404
+        );
+      }
+
       if (response.status === 429) {
-        const err = new Error('GEMINI_RATE_LIMIT');
-        (err as Error & { code?: string }).code = 'GEMINI_429';
-        throw err;
+        const retryAfterSec = parseRetryAfterSeconds(response.headers.get('retry-after'));
+        let errSnippet = '';
+        try {
+          errSnippet = (await response.text()).slice(0, 600);
+        } catch {
+          errSnippet = '';
+        }
+        const dailyExhausted = /per\s*day|daily|requestsperday|rpd/i.test(errSnippet);
+        throw new GeminiProviderError(
+          dailyExhausted
+            ? 'Layanan AI sedang mencapai batas penggunaan harian. Berikut analisis otomatis berdasarkan data usaha Anda.'
+            : 'Layanan AI sedang mencapai batas penggunaan sementara. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          dailyExhausted ? 'GEMINI_429_DAILY_QUOTA' : 'GEMINI_429',
+          429,
+          retryAfterSec,
+          dailyExhausted
+        );
       }
 
       if (!response.ok) {
-        const err = new Error(`GEMINI_HTTP_${response.status}`);
-        (err as Error & { code?: string }).code = `GEMINI_HTTP_${response.status}`;
-        throw err;
+        throw new GeminiProviderError(
+          'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          `GEMINI_HTTP_${response.status}`,
+          response.status
+        );
       }
 
-      const body = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = body.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text || typeof text !== 'string') {
-        const err = new Error('GEMINI_EMPTY_RESPONSE');
-        (err as Error & { code?: string }).code = 'GEMINI_EMPTY';
+      let body: GeminiGenerateContentResponse;
+      try {
+        body = (await response.json()) as GeminiGenerateContentResponse;
+      } catch {
+        throw new GeminiProviderError(
+          'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'GEMINI_MALFORMED_HTTP_BODY',
+          502
+        );
+      }
+
+      const parts = body.candidates?.[0]?.content?.parts ?? [];
+      const text = parts
+        .map((p) => (typeof p.text === 'string' ? p.text : ''))
+        .join('')
+        .trim();
+
+      if (!text) {
+        throw new GeminiProviderError(
+          'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'GEMINI_EMPTY',
+          502
+        );
+      }
+
+      const usage = body.usageMetadata
+        ? {
+            promptTokens: body.usageMetadata.promptTokenCount,
+            completionTokens: body.usageMetadata.candidatesTokenCount,
+            totalTokens: body.usageMetadata.totalTokenCount,
+          }
+        : undefined;
+
+      return { text, latencyMs, usage };
+    } catch (err) {
+      if (err instanceof GeminiProviderError) {
         throw err;
       }
-      return { text, latencyMs };
-    } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
-        const timeoutErr = new Error('GEMINI_TIMEOUT');
-        (timeoutErr as Error & { code?: string }).code = 'GEMINI_TIMEOUT';
-        throw timeoutErr;
+        throw new GeminiProviderError(
+          'Layanan AI membutuhkan waktu terlalu lama. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'GEMINI_TIMEOUT',
+          504
+        );
       }
-      throw err;
+      throw new GeminiProviderError(
+        'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+        'GEMINI_NETWORK_ERROR',
+        503
+      );
     } finally {
       clearTimeout(timer);
     }
@@ -170,32 +308,87 @@ export class GeminiAdapter implements AiProviderAdapter {
 
   async analyze(req: AiAnalyzeRequest): Promise<AiAnalyzeResponse> {
     if (this.providerMode === 'placeholder') {
-      return buildRuleFallbackAnalysis(
-        req,
-        'Mode AI placeholder aktif — menampilkan analisis berbasis aturan deterministik.'
-      );
+      return {
+        ...buildRuleFallbackAnalysis(
+          req,
+          'Layanan AI belum diaktifkan. Berikut analisis otomatis berdasarkan data usaha Anda.'
+        ),
+        upstreamAttempts: 0,
+      };
     }
 
     if (!this.enabled) {
-      return buildRuleFallbackAnalysis(req, 'Layanan AI dinonaktifkan pada konfigurasi server.');
-    }
-    if (!this.apiKey) {
-      return buildRuleFallbackAnalysis(req, 'API key AI belum dikonfigurasi pada server.');
+      return {
+        ...buildRuleFallbackAnalysis(
+          req,
+          'Layanan AI sedang tidak diaktifkan. Berikut analisis otomatis berdasarkan data usaha Anda.'
+        ),
+        upstreamAttempts: 0,
+      };
     }
 
+    if (!this.apiKey || !this.model) {
+      return {
+        ...buildRuleFallbackAnalysis(
+          req,
+          'Layanan AI belum dikonfigurasi pada server. Berikut analisis otomatis berdasarkan data usaha Anda.'
+        ),
+        upstreamAttempts: 0,
+      };
+    }
+
+    let upstreamAttempts = 0;
+    let lastRepairHint: string | undefined;
+
+    // Max 2 attempts: initial call + at most 1 repair retry ONLY for JSON/schema/grounding mismatch.
+    // Never retries 401, 403, 404, 429, 500, 503, timeout, network, or empty content!
     for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        const { text, latencyMs } = await this.callGeminiOnce(req);
-        const validation = validateAndGroundAiOutput(text, req);
-        if (!validation.ok) {
-          if (attempt === 1) continue;
+      if (this.quotaLimiter) {
+        const quota = this.quotaLimiter.check();
+        if (!quota.allowed) {
           this.lastStatus = 'fallback_active';
+          this.lastErrorCode =
+            quota.scope === 'rpd' ? 'INTERNAL_RPD_LIMIT' : 'INTERNAL_RPM_LIMIT';
+          return {
+            ...buildRuleFallbackAnalysis(
+              req,
+              quota.reason ??
+                'Layanan AI sedang mencapai batas penggunaan. Berikut analisis otomatis berdasarkan data usaha Anda.',
+              quota.retryAfterSec
+            ),
+            upstreamAttempts,
+          };
+        }
+      }
+
+      try {
+        upstreamAttempts += 1;
+        const { text, latencyMs, usage } = await this.callGeminiOnce(req, lastRepairHint);
+        const validation = validateAndGroundAiOutput(text, req);
+
+        if (!validation.ok) {
+          if (attempt === 1) {
+            lastRepairHint = validation.reason;
+            continue;
+          }
+          this.lastStatus = 'fallback_active';
+          this.providerReachable = true;
+          this.lastLatencyMs = latencyMs;
           this.lastErrorCode = validation.code;
-          return buildRuleFallbackAnalysis(req, validation.reason);
+          return {
+            ...buildRuleFallbackAnalysis(
+              req,
+              'Hasil analisis AI belum sesuai data usaha sehingga dialihkan ke analisis otomatis sederhana.'
+            ),
+            upstreamAttempts,
+            latencyMs,
+            usage,
+          };
         }
 
         const nowIso = new Date().toISOString();
         this.lastStatus = 'available';
+        this.providerReachable = true;
         this.lastVerifiedAt = nowIso;
         this.lastLatencyMs = latencyMs;
         this.lastErrorCode = null;
@@ -205,23 +398,40 @@ export class GeminiAdapter implements AiProviderAdapter {
           provider: 'gemini',
           model: this.model,
           latencyMs,
+          cacheHit: false,
+          upstreamAttempts,
+          usage,
           ...validation.data,
           generatedAt: nowIso,
         };
       } catch (err) {
-        const code = (err as Error & { code?: string }).code ?? 'AI_PROVIDER_ERROR';
-        this.lastStatus = 'provider_unavailable';
-        this.lastErrorCode = code;
-        if (code === 'GEMINI_429') {
-          return buildRuleFallbackAnalysis(req, 'Kuota permintaan AI sementara tercapai (HTTP 429).');
-        }
-        if (code === 'GEMINI_TIMEOUT') {
-          return buildRuleFallbackAnalysis(req, 'Permintaan ke penyedia AI melebihi batas waktu.');
-        }
-        return buildRuleFallbackAnalysis(req, `Layanan AI tidak dapat dihubungi (${code}).`);
+        const provErr =
+          err instanceof GeminiProviderError
+            ? err
+            : new GeminiProviderError(
+                'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+                'GEMINI_ERROR',
+                503
+              );
+
+        this.lastErrorCode = provErr.code;
+        this.providerReachable = provErr.httpStatus === 429 ? true : false;
+        this.lastStatus =
+          provErr.httpStatus === 429 ? 'fallback_active' : 'provider_unavailable';
+
+        return {
+          ...buildRuleFallbackAnalysis(req, provErr.message, provErr.retryAfterSec),
+          upstreamAttempts,
+        };
       }
     }
 
-    return buildRuleFallbackAnalysis(req, 'Layanan AI tidak tersedia.');
+    return {
+      ...buildRuleFallbackAnalysis(
+        req,
+        'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.'
+      ),
+      upstreamAttempts,
+    };
   }
 }

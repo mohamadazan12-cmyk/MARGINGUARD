@@ -128,26 +128,34 @@ export function AiAnalysisResultView({
             <Bot className="h-4 w-4 text-amber-700" aria-hidden="true" />
           )}
           <span className="text-sm font-semibold text-slate-900">
-            {result.mode === 'ai_live' ? 'Analisis AI' : 'Analisis Berbasis Aturan'}
+            {result.mode === 'ai_live' ? 'Analisis MarginGuard AI' : 'Analisis Otomatis Sederhana'}
           </span>
           {prio && <StatusBadge tone={prio.tone}>{prio.label}</StatusBadge>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {result.mode === 'ai_live' ? (
-            <StatusBadge tone="success" className="max-w-full">
-              Analisis AI{result.model ? ` (${result.model})` : ''}
-              {result.latencyMs ? ` • ${(result.latencyMs / 1000).toFixed(1)} dtk` : ''}
+            <StatusBadge tone="success" className="max-w-full" data-testid="ai-mode-badge">
+              Analisis MarginGuard AI
+              {result.cacheHit
+                ? ' • Cepat'
+                : result.latencyMs
+                  ? ` • ${(result.latencyMs / 1000).toFixed(1)} dtk`
+                  : ''}
             </StatusBadge>
           ) : (
-            <StatusBadge tone="warning">Analisis Berbasis Aturan (Fallback)</StatusBadge>
+            <StatusBadge tone="warning" data-testid="ai-mode-badge">
+              Analisis Otomatis Sederhana
+            </StatusBadge>
           )}
         </div>
       </div>
 
       {result.mode === 'rule_fallback' && result.fallbackReason && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Status fallback: {result.fallbackReason}
-          {result.retryAfterSec ? ` (disarankan coba lagi dalam ~${result.retryAfterSec} detik)` : ''}
+          {result.fallbackReason}
+          {result.retryAfterSec
+            ? ` Anda dapat mencoba kembali dalam sekitar ${result.retryAfterSec} detik.`
+            : ''}
         </p>
       )}
 

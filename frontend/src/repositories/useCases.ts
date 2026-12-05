@@ -1,6 +1,7 @@
 import {
   CALCULATION_VERSION,
   type Alert,
+  type AlertResolutionAction,
   type AlertStatus,
   type BaseUnit,
   type Business,
@@ -1321,7 +1322,8 @@ export function updateAlertStatusState(
   state: PersistedAppState,
   businessId: string,
   alertId: string,
-  status: AlertStatus
+  status: AlertStatus,
+  resolutionAction?: AlertResolutionAction | null
 ): PersistedAppState {
   assertBusinessExists(state, businessId);
   const existing = state.alerts.find((a) => a.id === alertId);
@@ -1331,7 +1333,14 @@ export function updateAlertStatusState(
   return {
     ...state,
     alerts: state.alerts.map((a) =>
-      a.id === alertId ? { ...a, status, updatedAt: new Date().toISOString() } : a
+      a.id === alertId
+        ? {
+            ...a,
+            status,
+            ...(resolutionAction !== undefined ? { resolutionAction } : {}),
+            updatedAt: new Date().toISOString(),
+          }
+        : a
     ),
   };
 }

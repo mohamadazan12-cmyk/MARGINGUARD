@@ -124,6 +124,17 @@ const AiHealthResponseSchema = z.object({
   lastLatencyMs: z.number().nullable().optional(),
   lastErrorCode: z.string().nullable(),
   message: z.string().optional(),
+  quota: z
+    .object({
+      rpmUsed: z.number(),
+      rpmLimit: z.number(),
+      rpdUsed: z.number(),
+      rpdLimit: z.number(),
+      dayKey: z.string(),
+      deploymentNote: z.string().optional(),
+    })
+    .optional(),
+  cacheEntries: z.number().optional(),
 });
 
 export type AiHealthStatus = z.infer<typeof AiHealthResponseSchema>;
@@ -135,6 +146,8 @@ export const AiAnalyzeResponseDtoSchema = z.object({
   fallbackReason: z.string().optional(),
   retryAfterSec: z.number().int().positive().optional(),
   latencyMs: z.number().int().nonnegative().optional(),
+  cacheHit: z.boolean().optional(),
+  upstreamAttempts: z.number().int().nonnegative().optional(),
   priority: z.enum(['high', 'medium', 'low']).optional(),
   summary: z.string(),
   findings: z.array(
@@ -431,4 +444,16 @@ export async function requestAiAnalysis(
   // Invalidate cached /api/ai/health so UI immediately reflects newly verified latency & status
   clearCachedPrefix('ai:health');
   return parsed.data;
+}
+
+export async function clearAiBackendCache(businessId?: string): Promise<void> {
+  try {
+    await fetch('/api/ai/cache/clear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(businessId ? { businessId } : {}),
+    });
+  } catch {
+    // Clearing backend cache is best-effort so local privacy deletion always succeeds offline
+  }
 }

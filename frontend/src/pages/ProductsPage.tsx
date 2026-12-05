@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, Calculator, Edit3, Plus, Trash2 } from 'lucide-react';
+import { Calculator, Edit3, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../app/AppProvider';
 import { calculateProductHpp, calculateTargetPrice } from '../domain/hpp';
 import { getJakartaToday } from '../domain/pricing';
@@ -60,6 +60,7 @@ export function ProductsPage() {
   const [calcTargetPct, setCalcTargetPct] = useState('50');
   const [calcRounding, setCalcRounding] = useState<0 | 100 | 500>(100);
   const [confirmApplyPrice, setConfirmApplyPrice] = useState(false);
+  const [deleteTargetProduct, setDeleteTargetProduct] = useState<Product | null>(null);
 
   const availableCommodityIds = useMemo(() => {
     return new Set(
@@ -196,8 +197,8 @@ export function ProductsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Produk & Resep (Smart HPP Engine)"
-        subtitle="Hitung estimasi biaya produksi per porsi atau per batch secara transparan berdasarkan harga beli terakhir."
+        title="Produk & Resep (Hitung HPP)"
+        subtitle="Hitung HPP (biaya untuk menghasilkan satu porsi produk) secara transparan berdasarkan harga beli terakhir."
         actions={
           <Button
             onClick={openCreateModal}
@@ -296,10 +297,12 @@ export function ProductsPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      aria-label={`Arsipkan atau hapus ${prod.name}`}
-                      onClick={() => archiveOrDeleteProduct(prod.id)}
+                      aria-label={`Hapus ${prod.name}`}
+                      data-testid={`btn-delete-product-${prod.id}`}
+                      onClick={() => setDeleteTargetProduct(prod)}
                     >
-                      <Archive className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                      <Trash2 className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
+                      Hapus
                     </Button>
                   </div>
                 </div>
@@ -778,6 +781,36 @@ export function ProductsPage() {
                 </div>
               </div>
             )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(deleteTargetProduct)}
+        onClose={() => setDeleteTargetProduct(null)}
+        title={deleteTargetProduct ? `Hapus produk ${deleteTargetProduct.name}?` : 'Hapus Produk'}
+      >
+        {deleteTargetProduct && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700">
+              Tindakan ini akan menghapus produk <strong>{deleteTargetProduct.name}</strong> dari daftar aktif.
+              Riwayat penjualan lama dan catatan HPP sebelumnya tetap dipertahankan agar laporan keuangan tidak rusak.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDeleteTargetProduct(null)}>
+                Batal
+              </Button>
+              <Button
+                variant="danger"
+                data-testid="confirm-delete-product-btn"
+                onClick={() => {
+                  archiveOrDeleteProduct(deleteTargetProduct.id);
+                  setDeleteTargetProduct(null);
+                }}
+              >
+                Ya, Hapus
+              </Button>
+            </div>
           </div>
         )}
       </Modal>

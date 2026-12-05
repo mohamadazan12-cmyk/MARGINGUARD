@@ -571,9 +571,10 @@ export function FinancialsPage() {
                                   setEditHpp(String(s.hppRpSnapshot));
                                   setEditReason('');
                                 }}
-                                className="cursor-pointer rounded p-1.5 text-slate-500 hover:bg-slate-100"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
                               >
-                                <Edit3 className="h-3.5 w-3.5" />
+                                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Edit
                               </button>
                               <button
                                 type="button"
@@ -585,9 +586,10 @@ export function FinancialsPage() {
                                     label: `Penjualan ${s.quantity}× ${s.productNameSnapshot} (${s.date})`,
                                   })
                                 }
-                                className="cursor-pointer rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Hapus
                               </button>
                             </div>
                           </td>
@@ -648,9 +650,10 @@ export function FinancialsPage() {
                                 label: `Pembelian ${p.ingredientNameSnapshot} (${formatRp(p.totalRp)})`,
                               })
                             }
-                            className="cursor-pointer rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Hapus
                           </button>
                         </td>
                       </tr>
@@ -710,9 +713,10 @@ export function FinancialsPage() {
                                 label: `Pengeluaran ${ex.category} (${formatRp(ex.amountRp)})`,
                               })
                             }
-                            className="cursor-pointer rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Hapus
                           </button>
                         </td>
                       </tr>
@@ -778,9 +782,10 @@ export function FinancialsPage() {
                                 label: `Arus kas ${formatRp(adj.amountRp)}`,
                               })
                             }
-                            className="cursor-pointer rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Hapus
                           </button>
                         </td>
                       </tr>
@@ -984,8 +989,9 @@ export function FinancialsPage() {
             {editErr && <InlineAlert tone="danger">{editErr}</InlineAlert>}
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Qty</label>
+                <label htmlFor="corr-qty" className="block text-xs font-semibold text-slate-700">Qty</label>
                 <input
+                  id="corr-qty"
                   type="number"
                   min="1"
                   value={editQty}
@@ -995,8 +1001,9 @@ export function FinancialsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Harga Jual</label>
+                <label htmlFor="corr-sell" className="block text-xs font-semibold text-slate-700">Harga Jual</label>
                 <input
+                  id="corr-sell"
                   type="number"
                   min="1"
                   value={editSell}
@@ -1006,8 +1013,9 @@ export function FinancialsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">HPP Snapshot</label>
+                <label htmlFor="corr-hpp" className="block text-xs font-semibold text-slate-700">HPP Snapshot</label>
                 <input
+                  id="corr-hpp"
                   type="number"
                   min="0"
                   value={editHpp}
@@ -1018,8 +1026,9 @@ export function FinancialsPage() {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Alasan Koreksi *</label>
+              <label htmlFor="corr-reason" className="block text-xs font-semibold text-slate-700">Alasan Koreksi *</label>
               <input
+                id="corr-reason"
                 type="text"
                 value={editReason}
                 onChange={(e) => setEditReason(e.target.value)}
