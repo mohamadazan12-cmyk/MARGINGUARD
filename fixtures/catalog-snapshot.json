@@ -1,0 +1,28 @@
+{
+  "verifiedAt": "2026-12-05T05:49:00Z",
+  "source": "PIHPS Bank Indonesia (via https://harga-pangan.fly.dev/komoditas)",
+  "disclaimer": "Metadata katalog terverifikasi dari upstream untuk pencarian lokal offline. Harga tidak disimpan di sini dan tidak boleh diklaim sebagai live.",
+  "commodities": [
+    { "id": "com_1", "nama": "Beras Kualitas Bawah I", "satuan": "kg", "kategori": "Beras" },
+    { "id": "com_2", "nama": "Beras Kualitas Bawah II", "satuan": "kg", "kategori": "Beras" },
+    { "id": "com_3", "nama": "Beras Kualitas Medium I", "satuan": "kg", "kategori": "Beras" },
+    { "id": "com_4", "nama": "Beras Kualitas Medium II", "satuan": "kg", "kategori": "Beras" },
+    { "id": "com_5", "nama": "Beras Kualitas Super I", "satuan": "kg", "kategori": "Beras" },
+    { "id": "com_6", "nama": "Beras Kualitas Super II", "satuan": "kg", "kategori": "Beras" },
+    { "id": "com_7", "nama": "Daging Ayam Ras Segar", "satuan": "kg", "kategori": "Daging Ayam" },
+    { "id": "com_8", "nama": "Daging Sapi Kualitas 1", "satuan": "kg", "kategori": "Daging Sapi" },
+    { "id": "com_9", "nama": "Daging Sapi Kualitas 2", "satuan": "kg", "kategori": "Daging Sapi" },
+    { "id": "com_10", "nama": "Telur Ayam Ras Segar", "satuan": "kg", "kategori": "Telur Ayam" },
+    { "id": "com_11", "nama": "Bawang Merah Ukuran Sedang", "satuan": "kg", "kategori": "Bawang Merah" },
+    { "id": "com_12", "nama": "Bawang Putih Ukuran Sedang", "satuan": "kg", "kategori": "Bawang Putih" },
+    { "id": "com_13", "nama": "Cabai Merah Besar", "satuan": "kg", "kategori": "Cabai Merah" },
+    { "id": "com_14", "nama": "Cabai Merah Keriting", "satuan": "kg", "kategori": "Cabai Merah" },
+    { "id": "com_15", "nama": "Cabai Rawit Hijau", "satuan": "kg", "kategori": "Cabai Rawit" },
+    { "id": "com_16", "nama": "Cabai Rawit Merah", "satuan": "kg", "kategori": "Cabai Rawit" },
+    { "id": "com_17", "nama": "Minyak Goreng Curah", "satuan": "kg", "kategori": "Minyak Goreng" },
+    { "id": "com_18", "nama": "Minyak Goreng Kemasan Bermerk 1", "satuan": "kg", "kategori": "Minyak Goreng" },
+    { "id": "com_19", "nama": "Minyak Goreng Kemasan Bermerk 2", "satuan": "kg", "kategori": "Minyak Goreng" },
+    { "id": "com_20", "nama": "Gula Pasir Kualitas Premium", "satuan": "kg", "kategori": "Gula Pasir" },
+    { "id": "com_21", "nama": "Gula Pasir Lokal", "satuan": "kg", "kategori": "Gula Pasir" }
+  ]
+}

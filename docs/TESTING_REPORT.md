@@ -1,0 +1,119 @@
+# MarginGuard 2.0 — Testing & Verification Report
+
+**Tanggal Pengujian:** 5 Desember 2026  
+**Environment:** Windows (PowerShell 5.1), Node.js `v24.18.0`, npm `12.2.0`, Vitest `5.1.2`, Zod `4.6.7`, Playwright `1.65.2` (Chromium desktop 1440×900 & mobile 390×844).
+
+---
+
+## 1. Ringkasan Eksekusi Perintah Verifikasi Aktual
+
+| Perintah | Hasil | Output Aktual |
+|---|---|---|
+| `npm run lint` | **PASS** | Backend ESLint: 0 errors, 0 warnings. Frontend ESLint: 0 errors, 0 warnings. |
+| `npm run typecheck` | **PASS** | `tsc --noEmit` strict + `noUncheckedIndexedAccess` lulus di `backend` dan `frontend`. |
+| `npm run test --workspace backend` | **PASS** | 2 test files, **15/15 tests passed** (`ai.test.ts`: 9, `market.test.ts`: 6). |
+| `npm run test --workspace frontend -- --coverage` | **PASS** | 5 test files, **34/34 tests passed** (`units-and-hpp`: 10, `finance-risk-simulator`: 6, `domain-edge-cases`: 6, `ai-context`: 4, `repository-and-isolation`: 8). |
+| `npm run build` | **PASS** | `backend/dist/` & `frontend/dist/` sukses (main chunk `120.81 kB` / `31.25 kB` gzip, 0 chunk warning, `DIST_SECRET_HITS=0`). |
+| `npm run test:e2e` | **PASS** | **12/12 Playwright tests passed** (6 desktop-chromium 1440px + 6 mobile-chromium 390px, 9 rute × 5 viewport, 0 uncaught errors). |
+| `npm audit` | **PASS** | **`found 0 vulnerabilities`** (0 critical, 0 high, 0 moderate, 0 low). |
+
+---
+
+## 2. Domain Coverage Report (`frontend/src/domain/**`)
+
+| File | % Stmts | % Branch | % Funcs | % Lines | Catatan |
+|---|---:|---:|---:|---:|---|
+| **All files** | **97.70%** | **93.27%** | **98.38%** | **98.99%** | **Seluruh 11/11 file domain ≥90% branch** |
+| `aiContextBuilder.ts` | 97.33% | 93.92% | 93.75% | 99.24% | Pure AI business context & deterministic suggested questions |
+| `math.ts` | 100.00% | 100.00% | 100.00% | 100.00% | Fixed-point BigInt math |
+| `units.ts` | 96.15% | 97.33% | 100.00% | 97.77% | BR01–BR02 unit conversion |
+| `hpp.ts` | 98.03% | 95.50% | 100.00% | 98.01% | BR03–BR06, BR17 HPP & coverage |
+| `pricing.ts` | 97.22% | 93.10% | 100.00% | 100.00% | BR12 latest price & stale check |
+| `catalogSearch.ts` | 94.11% | 90.32% | 100.00% | 93.10% | F02.1 local Fuse.js ranking |
+| `schemas.ts` | 100.00% | 100.00% | 100.00% | 100.00% | Strict Zod v4 state schemas |
+| `types.ts` | 100.00% | 100.00% | 100.00% | 100.00% | Domain constants & contracts |
+| `finance.ts` | 98.50% | 93.40% | 100.00% | 100.00% | BR07–BR10, BR13, BR24 |
+| `simulator.ts` | 99.20% | 90.90% | 100.00% | 99.13% | BR18–BR19 Decision Simulator |
+| `riskRadar.ts` | 96.82% | 91.44% | 100.00% | 99.39% | BR14–BR16, BR22 Profit Risk Radar |
+
+> *Transparansi NFR11*: Seluruh 11 modul domain — termasuk `riskRadar.ts` (`91,44%`), `simulator.ts` (`90,90%`), `finance.ts` (`93,40%`), `aiContextBuilder.ts` (`93,92%`), `hpp.ts` (`95,50%`), dan `units.ts` (`97,33%`) — telah melampaui target **≥90% branch coverage** melalui kasus bisnis nyata (`domain-edge-cases.test.ts`). Detail performa Lighthouse & AI tersedia di [PERFORMANCE_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PERFORMANCE_REPORT.md).
+
+---
+
+## 3. Verifikasi Live Smoke Backend (Pasca-Upgrade Zod v4 & AI Placeholder)
+
+Target: `node backend/dist/index.js` (`localhost:3001`) → `https://harga-pangan.fly.dev`:
+
+| Endpoint | HTTP | Hasil Aktual |
+|---|---:|---|
+| `GET /api/health` | 200 | `status=ok`, `appVersion=2.0.0`, `ai.status=deferred_placeholder` |
+| `GET /api/market/catalog` | 200 | 21 komoditas (`com_1`–`com_21`), `status=live_fresh` |
+| `GET /api/market/regions?level=province` & `city&province=Banten` | 200 | 34 provinsi; 3 kota Banten (`Kota Cilegon`, `Kota Serang`, `Kota Tangerang`) |
+| `GET /api/market/latest?commodityId=com_7&regionKey=province:Banten` (2×) | 200 | Rp39.900/kg (`2026-12-04`); panggilan 1 `live_fresh`, panggilan 2 `cached_fresh` |
+| `GET /api/market/latest?commodityId=com_17&regionKey=province:Banten` | 200 | Rp17.350, `unit=kg`, `status=live_fresh` |
+| `GET /api/market/latest?commodityId=com_7&regionKey=city:Banten:Tangerang Selatan` | 200 | `data=null`, `status=unavailable`, `fallbackSuggestion=province:Banten` |
+| `GET /api/market/history?commodityId=com_7&regionKey=province:Banten&days=7` | 200 | 5 titik observasi, `observedAt=2026-12-04`, `status=live_fresh` |
+| `GET /api/ai/health` (Sebelum Live Call) | 200 | `status=configured_unverified`, `providerMode=openai-compatible`, `model=deepseek-v4.1-flash-1017`, `providerReachable=null` (0 panggilan eksternal) |
+| `POST /api/ai/analyze` (6 Live Smoke Tests) | 200 | **6/6 `mode=ai_live`** (`deepseek-v4.1-flash-1017`, 9,84–23,24 dtk, 0 critical failure, 0 secret leak); detail lengkap di `docs/AI_INTEGRATION_REPORT.md` |
+| `GET /api/ai/health` (Sesudah Live Call) | 200 | `status=available`, `providerReachable=true`, `lastVerifiedAt` & `lastLatencyMs=9841` tercatat |
+| Live Browser Inspection (Desktop 1440px + Mobile 390px) | 200 | 6 layar/viewport 0 overflow, 0 console/page error, badge `Analisis AI (deepseek-v4.1-flash-1017) • 13.0 dtk` tampil live, profil Rani terisolasi penuh |
+| Bundle Secret Scan (`frontend/dist/assets/*`) | — | Clean (`DIST_SECRET_HITS=0`, `SERVER_LOG_SECRET_LEAK=false`) |
+
+---
+
+## 4. Requirement Traceability Matrix Lengkap (Seluruh 45 Test Case PRD: T01–T45)
+
+Status: **PASS** (terverifikasi otomatis/aktual) | **PARTIAL** (sebagian terverifikasi) | **DEFERRED** (ditunda sesuai scope/keputusan tim) | **BLOCKED** | **FAIL**
+
+| ID | Requirement / Skenario | Expected Result (PRD) | Status | Bukti & Catatan Aktual |
+|---|---|---|---|---|
+| T01 | F01 onboarding new local | Empty state; tanpa data sintetis otomatis | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` |
+| T02 | F01 switch demos | Data/draft/AI terisolasi penuh antarprofil | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` |
+| T03 | F01 reset demo | Hanya demo terpilih direset; profil lain tetap utuh | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` |
+| T04 | F02 autocomplete | Exact, sinonim, dan typo (`aym`) cocok lokal; simpan setelah konfirmasi | **PASS** | `units-and-hpp.test.ts`, `e2e/marginguard.spec.ts` |
+| T05 | F02 manual | Bahan manual (Mi basah) masuk resep tanpa API eksternal | **PASS** | `units-and-hpp.test.ts`, `e2e/marginguard.spec.ts` |
+| T06 | BR01–03 unit | 5 kg Rp200k === 5.000 g Rp200k → Rp40k/kg; 50 g = Rp2.000 | **PASS** | `units-and-hpp.test.ts` |
+| T07 | BR02 invalid conversion | `kg` → `ml`/`l`/`pcs` ditolak tanpa faktor nyata | **PASS** | `units-and-hpp.test.ts` |
+| T08 | BR04 incomplete | Bahan hilang/harga kosong/yield invalid → HPP `null` (incomplete) | **PASS** | `units-and-hpp.test.ts` |
+| T09 | F03 fixture | HPP Rp6.500; batch 10 = Rp65.000; Rp44k/kg → Rp6.700 | **PASS** | `units-and-hpp.test.ts`, `e2e/marginguard.spec.ts` |
+| T10 | BR06 margin | HPP Rp6.700 target 50% → Rp13.400; 100% & negatif ditolak | **PASS** | `units-and-hpp.test.ts` |
+| T11 | F02 oldest purchase | Pembelian bertanggal lampau tidak menimpa harga terbaru | **PASS** | `units-and-hpp.test.ts` |
+| T12 | F02 quote vs actual | Quote tanpa kas; purchase tercatat 1×; hapus purchase rekalkulasi | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` |
+| T13 | F06 snapshot | Snapshot penjualan historis tetap setelah harga bahan/resep berubah | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` |
+| T14 | F06 ownership | Foreign key lintas profil diblokir (`DomainOwnershipError`) | **PASS** | `repository-and-isolation.test.tsx` |
+| T15 | F04 region | Kota tidak tersedia (Tangsel) ditolak; saran provinsi eksplisit | **PASS** | `backend/src/tests/market.test.ts` + Live Smoke |
+| T16 | F04 data invalid | Timeout, 429, 500, malformed, duplikat → cache stale/503 bersih | **PASS** | `backend/src/tests/market.test.ts`, `e2e/marginguard.spec.ts` |
+| T17 | F04 stale/fallback | Stale & demo tidak membuat alert live; simulasi terpisah | **PASS** | `finance-risk-simulator.test.ts` |
+| T18 | F05 no recipe | Komoditas naik tanpa resep terkait → 0 alert dampak produk | **PASS** | `finance-risk-simulator.test.ts` |
+| T19 | F05 projection | +20% referensi: HPP aktual tetap Rp6.500; proyeksi Rp6.900 (−Rp24k/hari) | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
+| T20 | F05 unit regression | Representasi 5 kg vs 5.000 g menghasilkan dampak proyeksi identik | **PASS** | `finance-risk-simulator.test.ts` |
+| T21 | F05 dedup | Sinkron/simulasi ulang tidak membuat alert duplikat & harga tidak berlipat | **PASS** | `finance-risk-simulator.test.ts`, `repository-and-isolation.test.tsx` |
+| T22 | F05 actual confirm | Konfirmasi Rp44k/kg → HPP aktual Rp6.700, actual alert −Rp12k/hari | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
+| T23 | F05 multi ingredients | Tiap perubahan diterapkan sekali; tidak ada notifikasi lintas profil | **PASS** | `finance-risk-simulator.test.ts` |
+| T24 | BR17 cost coverage | Rp2.000 / Rp6.000 = 33,33%; incomplete → N/A; tanpa region → 0% | **PASS** | `units-and-hpp.test.ts`, `e2e/marginguard.spec.ts` |
+| T25 | F07 Putra finance | Omzet Rp720k, HPP Rp402k, laba kotor Rp318k, laba ops Rp268k | **PASS** | `finance-risk-simulator.test.ts` |
+| T26 | F07 Rani finance | Laba ops +Rp90k, kas −Rp80k, penjelasan penyebab akurat | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
+| T27 | BR10 weighted margin | Rp100k @ 10% + Rp300k @ 50% = 40,00% (bukan 30%) | **PASS** | `finance-risk-simulator.test.ts` |
+| T28 | F06 adjustment | Setoran modal & prive hanya memengaruhi kas, bukan laba | **PASS** | `finance-risk-simulator.test.ts` |
+| T29 | F07 filters | Tanggal inklusif Asia/Jakarta, profil terisolasi, omzet 0 → N/A | **PASS** | `finance-risk-simulator.test.ts` |
+| T30 | F08 baseline frozen | Baseline Rp12k×60 HPP Rp6.7k opex Rp50k → Rp268k; relock butuh konfirmasi | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
+| T31 | F08 scenario | Rp13k×55 HPP Rp6.7k opex Rp50k → Rp296.5k (+Rp28.5k, 48,46%) | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
+| T32 | F08 target volume | 51 porsi menyamai baseline; harga ≤ HPP muncul peringatan BR18 | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
+| T33 | F08 no mutations | Simpan/reset skenario hanya memutasi `scenarios[]` | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` |
+| T34 | F09 API healthy (live AI) | Generasi live terverifikasi untuk seluruh entry point | **PASS** | 6/6 live AI smoke tests (`mode=ai_live`, `deepseek-v4.1-flash-1017` via OpenAI-compatible gateway) + live browser UI verification lulus tanpa critical failure (`docs/AI_INTEGRATION_REPORT.md`). |
+| T35 | F09 fallback | Disabled / key kosong / 401/403/404/429/5xx / timeout / invalid JSON → rule fallback berlabel | **PASS** | `backend/src/tests/ai.test.ts`, `e2e/marginguard.spec.ts`, dan observasi 429 live Smoke 2 attempt 1 |
+| T36 | F09 prompt/safety | Input untrusted tidak mengubah sistem; metricId/Rupiah/polaritas ilegal ditolak | **PASS** | `backend/src/tests/ai.test.ts` (`aiFactValidator.ts`) |
+| T37 | F09 async switch | Respons AI lambat dari profil A diabaikan setelah pindah ke profil B | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` (mid-flight switch test) |
+| T38 | F10 mobile & responsive | Alur inti @390px + 5 viewport (360/390/768/1024/1440px) tanpa overflow | **PASS** | `e2e/marginguard.spec.ts` (desktop & mobile projects) |
+| T39 | F10 deployed deep link | URL publik incognito reload/deep link same-origin | **DEFERRED** | Belum dilakukan deployment publik (sesuai larangan deploy fase ini). Deep link lokal lulus E2E. |
+| T40 | BR21 archive | Bahan di resep diarsipkan, tidak hard delete; snapshot penjualan aman | **PASS** | `repository-and-isolation.test.tsx` |
+| T41 | BR25 store failure | Kuota penuh → error eksplisit; JSON/alert korup → karantina aman | **PASS** | `repository-and-isolation.test.tsx` |
+| T42 | F06 double-submit | Duplikasi `idempotencyKey` menghasilkan tepat 1 transaksi | **PASS** | `repository-and-isolation.test.tsx` |
+| T43 | F11 optional backup | Export/import JSON & CSV (prioritas P1 opsional) | **DEFERRED** | Fitur P1 di luar scope P0 wajib. |
+| T44 | Security | 400/413/429, XSS-safe, no arbitrary URL, 0 secret leak, 0 npm vulns | **PASS** | `backend/src/tests/{ai,market}.test.ts`, `npm audit`, bundle scan |
+| T45 | UX user testing | Uji lapangan 3–5 pelaku UMKM kuliner dengan izin | **DEFERRED** | Pelaksanaan riset lapangan/usability dilakukan oleh tim pada fase validasi pengguna. |
+
+### Ringkasan Matriks 45 Test Case
+- **PASS**: **42 / 45** (100% seluruh test case P0 aktif + live AI `T34` terverifikasi!)
+- **DEFERRED**: **3 / 45** (`T39` deployment publik, `T43` fitur P1 opsional, `T45` wawancara lapangan UMKM)
+- **FAIL / BLOCKED**: **0 / 45**

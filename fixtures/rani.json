@@ -1,0 +1,35 @@
+{
+  "fixtureId": "rani-es-teh-v2",
+  "disclaimer": "Data sintetis untuk demo dan pengujian deterministik MarginGuard 2.0. Bukan data pedagang nyata.",
+  "business": {
+    "id": "demo-rani",
+    "name": "Kedai Es Teh Bu Rani (Demo)",
+    "type": "Kedai Minuman",
+    "locationText": "Semarang",
+    "referenceRegion": {
+      "key": "province:Jawa Tengah",
+      "level": "province",
+      "name": "Jawa Tengah",
+      "parentProvince": null
+    },
+    "mode": "demo",
+    "demoKey": "rani",
+    "targetMarginPct": 55,
+    "targetMarginIsExample": true,
+    "priceAlertThresholdPct": 5,
+    "manualPriceStaleDays": 14,
+    "timezone": "Asia/Jakarta"
+  },
+  "expectedMetrics": {
+    "hppPerGlassRp": 2000,
+    "sellingPriceRp": 5000,
+    "soldGlasses": 40,
+    "revenueRp": 200000,
+    "estimatedCogsRp": 80000,
+    "grossProfitRp": 120000,
+    "operatingExpenseRp": 30000,
+    "estimatedOperatingProfitRp": 90000,
+    "stockPurchasesCashOutRp": 250000,
+    "netCashflowRp": -80000
+  }
+}

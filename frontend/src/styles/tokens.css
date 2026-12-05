@@ -1,0 +1,40 @@
+/*
+ * Semantic Design Tokens for MarginGuard 2.0 (Temporary Functional UI)
+ * Ready for UI/UX Designer Handoff: replace token values here without modifying domain or feature logic.
+ */
+:root {
+  --mg-bg-page: #f8fafc;
+  --mg-bg-surface: #ffffff;
+  --mg-bg-subtle: #f1f5f9;
+  --mg-border-default: #e2e8f0;
+  --mg-border-strong: #cbd5e1;
+
+  --mg-text-primary: #0f172a;
+  --mg-text-secondary: #475569;
+  --mg-text-muted: #64748b;
+
+  --mg-brand-primary: #047857;
+  --mg-brand-primary-hover: #065f46;
+  --mg-brand-soft: #ecfdf5;
+  --mg-brand-border: #a7f3d0;
+
+  --mg-status-danger: #b91c1c;
+  --mg-status-danger-bg: #fef2f2;
+  --mg-status-danger-border: #fecaca;
+
+  --mg-status-warning: #b45309;
+  --mg-status-warning-bg: #fffbeb;
+  --mg-status-warning-border: #fde68a;
+
+  --mg-status-info: #1d4ed8;
+  --mg-status-info-bg: #eff6ff;
+  --mg-status-info-border: #bfdbfe;
+
+  --mg-status-success: #047857;
+  --mg-status-success-bg: #ecfdf5;
+  --mg-status-success-border: #a7f3d0;
+
+  --mg-radius-sm: 6px;
+  --mg-radius-md: 10px;
+  --mg-radius-lg: 14px;
+}

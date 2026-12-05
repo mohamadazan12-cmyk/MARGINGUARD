@@ -1,0 +1,162 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import { loadEnv, type AppEnv } from './config/env.js';
+import { FoodPriceAdapter } from './adapters/foodPriceAdapter.js';
+import type { AiProviderAdapter } from './adapters/aiProvider.js';
+import { OpenAiCompatibleAdapter } from './adapters/openAiCompatibleAdapter.js';
+import { GeminiAdapter } from './adapters/geminiAdapter.js';
+import { createHealthRouter } from './routes/health.js';
+import { createMarketRouter } from './routes/market.js';
+import { createAiRouter } from './routes/ai.js';
+import {
+  createConcurrencyLimiter,
+  createRateLimiter,
+  errorHandler,
+} from './middlewares/security.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export interface CreateAppOptions {
+  env?: AppEnv;
+  foodPriceAdapter?: FoodPriceAdapter;
+  aiAdapter?: AiProviderAdapter;
+  aiRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
+  aiMaxConcurrency?: number;
+  marketRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
+}
+
+export function createAiProviderFromEnv(env: AppEnv): AiProviderAdapter {
+  if (env.AI_CONFIG_ERROR || env.AI_PROVIDER_MODE === 'openai-compatible') {
+    return new OpenAiCompatibleAdapter({
+      baseUrl: env.AI_BASE_URL,
+      apiKey: env.AI_API_KEY,
+      model: env.AI_MODEL,
+      enabled: env.AI_ENABLED,
+      timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
+      configError: env.AI_CONFIG_ERROR,
+    });
+  }
+
+  if (env.AI_PROVIDER_MODE === 'gemini') {
+    return new GeminiAdapter({
+      apiKey: env.AI_API_KEY || env.GEMINI_API_KEY,
+      model: env.GEMINI_MODEL || env.AI_MODEL,
+      enabled: env.AI_ENABLED,
+      providerMode: 'gemini',
+      timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
+    });
+  }
+
+  return new GeminiAdapter({
+    apiKey: '',
+    model: env.AI_MODEL,
+    enabled: false,
+    providerMode: 'placeholder',
+    timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
+  });
+}
+
+export function createApp(options: CreateAppOptions = {}) {
+  const env = options.env ?? loadEnv();
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+    })
+  );
+
+  // Strict CORS allowlist for local development; same-origin in production
+  app.use(
+    cors({
+      origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      credentials: false,
+    })
+  );
+
+  const foodPriceAdapter =
+    options.foodPriceAdapter ??
+    new FoodPriceAdapter({
+      baseUrl: env.FOOD_PRICE_API_BASE_URL,
+      timeoutMs: env.MARKET_REQUEST_TIMEOUT_MS,
+    });
+
+  const aiAdapter = options.aiAdapter ?? createAiProviderFromEnv(env);
+
+  const marketLimiter = createRateLimiter(
+    options.marketRateLimit ?? {
+      windowMs: 60_000,
+      maxPerIp: 120,
+      maxGlobal: 600,
+    }
+  );
+
+  const aiLimiter = createRateLimiter(
+    options.aiRateLimit ?? {
+      windowMs: 60_000,
+      maxPerIp: 20,
+      maxGlobal: 100,
+    }
+  );
+
+  const aiConcurrencyLimiter = createConcurrencyLimiter(options.aiMaxConcurrency ?? 5);
+
+  app.use('/api/health', createHealthRouter(foodPriceAdapter, aiAdapter));
+  app.use('/api/market', marketLimiter, createMarketRouter(foodPriceAdapter));
+
+  // Strict 32 KB JSON payload limit + rate limit + concurrency guard for AI endpoint
+  app.use(
+    '/api/ai',
+    aiLimiter,
+    aiConcurrencyLimiter,
+    express.json({ limit: '32kb' }),
+    createAiRouter(aiAdapter)
+  );
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Endpoint API tidak ditemukan.',
+        retryable: false,
+      },
+    });
+  });
+
+  if (env.SERVE_FRONTEND) {
+    // Both backend/src/app.ts and backend/dist/app.js live two directories below monorepo root
+    const frontendDist = path.resolve(__dirname, '../..', 'frontend', 'dist');
+    if (fs.existsSync(frontendDist)) {
+      app.use(
+        '/assets',
+        express.static(path.join(frontendDist, 'assets'), {
+          maxAge: '1y',
+          immutable: true,
+        })
+      );
+      app.use(
+        express.static(frontendDist, {
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('index.html')) {
+              res.setHeader('Cache-Control', 'no-cache');
+            }
+          },
+        })
+      );
+      app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(path.join(frontendDist, 'index.html'));
+      });
+    }
+  }
+
+  app.use(errorHandler);
+
+  return { app, foodPriceAdapter, aiAdapter, marketLimiter, aiLimiter, aiConcurrencyLimiter };
+}

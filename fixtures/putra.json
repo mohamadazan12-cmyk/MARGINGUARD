@@ -1,0 +1,97 @@
+{
+  "fixtureId": "putra-mi-ayam-v2",
+  "disclaimer": "Data sintetis untuk demo dan pengujian deterministik MarginGuard 2.0. Bukan data pedagang nyata.",
+  "business": {
+    "id": "demo-putra",
+    "name": "Mi Ayam Putra (Demo)",
+    "type": "Mi Ayam",
+    "locationText": "Ciputat, Tangerang Selatan",
+    "referenceRegion": {
+      "key": "province:Banten",
+      "level": "province",
+      "name": "Banten",
+      "parentProvince": null
+    },
+    "mode": "demo",
+    "demoKey": "putra",
+    "targetMarginPct": 45,
+    "targetMarginIsExample": true,
+    "priceAlertThresholdPct": 5,
+    "manualPriceStaleDays": 14,
+    "timezone": "Asia/Jakarta"
+  },
+  "ingredients": [
+    {
+      "id": "ing-putra-ayam",
+      "name": "Daging ayam ras",
+      "baseUnit": "kg",
+      "mappingType": "direct",
+      "commodityId": "com_7",
+      "commodityLabel": "Daging Ayam Ras Segar",
+      "commodityUnit": "kg",
+      "initialPurchase": { "quantity": 5, "unit": "kg", "totalRp": 200000, "date": "2026-12-01" },
+      "expectedUnitPriceRp": 40000
+    },
+    {
+      "id": "ing-putra-mi",
+      "name": "Mi basah",
+      "baseUnit": "kg",
+      "mappingType": "manual",
+      "initialPurchase": { "quantity": 10, "unit": "kg", "totalRp": 150000, "date": "2026-12-01" },
+      "expectedUnitPriceRp": 15000
+    },
+    {
+      "id": "ing-putra-racikan",
+      "name": "Racikan minyak & kecap",
+      "baseUnit": "l",
+      "mappingType": "manual",
+      "initialPurchase": { "quantity": 2, "unit": "l", "totalRp": 80000, "date": "2026-12-01" },
+      "expectedUnitPriceRp": 40000
+    },
+    {
+      "id": "ing-putra-sawi",
+      "name": "Sawi & daun bawang",
+      "baseUnit": "kg",
+      "mappingType": "manual",
+      "initialPurchase": { "quantity": 5, "unit": "kg", "totalRp": 50000, "date": "2026-12-01" },
+      "expectedUnitPriceRp": 10000
+    },
+    {
+      "id": "ing-putra-kemasan",
+      "name": "Kemasan mangkuk & sumpit",
+      "baseUnit": "pcs",
+      "mappingType": "manual",
+      "initialPurchase": { "quantity": 100, "unit": "pcs", "totalRp": 100000, "date": "2026-12-01" },
+      "expectedUnitPriceRp": 1000
+    }
+  ],
+  "product": {
+    "id": "prod-putra-mi-ayam",
+    "name": "Mi Ayam Komplit",
+    "sellingPriceRp": 12000,
+    "pricingMode": "portion",
+    "batchYield": 1,
+    "extraProductionCostRp": 500,
+    "assumedDailyVolume": 60,
+    "recipe": [
+      { "ingredientId": "ing-putra-ayam", "quantity": 50, "unit": "g", "expectedCostRp": 2000 },
+      { "ingredientId": "ing-putra-mi", "quantity": 120, "unit": "g", "expectedCostRp": 1800 },
+      { "ingredientId": "ing-putra-racikan", "quantity": 20, "unit": "ml", "expectedCostRp": 800 },
+      { "ingredientId": "ing-putra-sawi", "quantity": 40, "unit": "g", "expectedCostRp": 400 },
+      { "ingredientId": "ing-putra-kemasan", "quantity": 1, "unit": "pcs", "expectedCostRp": 1000 }
+    ]
+  },
+  "expectedMetrics": {
+    "initialHppRp": 6500,
+    "initialGrossProfitRp": 5500,
+    "initialMarginPct": 45.83,
+    "marketCoveragePct": 33.33,
+    "shockPlus20ProjectedHppRp": 6900,
+    "shockPlus20DailyDeltaRp": -24000,
+    "confirmed44kActualHppRp": 6700,
+    "confirmed44kOperatingProfit60Rp": 268000,
+    "simulator13k55OperatingProfitRp": 296500,
+    "simulator13k55DeltaRp": 28500,
+    "simulator13kMinVolume": 51
+  }
+}

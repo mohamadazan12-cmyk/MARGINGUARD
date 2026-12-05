@@ -1,0 +1,20 @@
+{
+  "fixtureId": "market-shock-putra-ayam-20pct",
+  "disclaimer": "Observasi harga sintetis khusus simulasi demo (+20%). Tidak mewakili observasi pasar live.",
+  "commodityId": "com_7",
+  "commodityLabel": "Daging Ayam Ras Segar",
+  "regionKey": "province:Banten",
+  "unit": "kg",
+  "previousPriceRp": 40000,
+  "shockedPriceRp": 48000,
+  "changePct": 20,
+  "expectedProjection": {
+    "actualHppRemainsRp": 6500,
+    "projectedHppRp": 6900,
+    "deltaHppPerPortionRp": 400,
+    "projectedMarginPct": 42.5,
+    "deltaMarginPp": -3.33,
+    "dailyProfitDelta60PortionsRp": -24000,
+    "monthly30DaysAssumptionDeltaRp": -720000
+  }
+}
