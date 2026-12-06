@@ -1,14 +1,57 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="light" data-palette="ink-cobalt">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
-      content="MarginGuard 2.0 — Proteksi Margin dan Kecerdasan Keputusan Bisnis untuk UMKM Kuliner."
+      content="MarginGuard 2.0 — Know your costs. Protect your profits. Platform analisis HPP, Profit Risk Radar, dan Decision Simulator untuk UMKM kuliner."
     />
-    <title>MarginGuard 2.0 — Know Your Costs. Protect Your Profits.</title>
+    <title>MarginGuard 2.0 — Know your costs. Protect your profits.</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('marginguard:v2:appearance');
+          var validPalettes = [
+            'ink-cobalt',
+            'graphite',
+            'midnight',
+            'sandstone',
+            'burgundy',
+            'terracotta',
+            'slate',
+            'plum',
+            'copper',
+            'monochrome',
+          ];
+          var mode = 'light';
+          var palette = 'ink-cobalt';
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && (parsed.mode === 'light' || parsed.mode === 'dark' || parsed.mode === 'system')) {
+              mode = parsed.mode;
+            }
+            if (parsed && validPalettes.indexOf(parsed.palette) !== -1) {
+              palette = parsed.palette;
+            }
+          }
+          var resolved =
+            mode === 'system'
+              ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+              : mode;
+          var root = document.documentElement;
+          root.dataset.theme = resolved;
+          root.dataset.palette = palette;
+          root.style.colorScheme = resolved;
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+          document.documentElement.dataset.palette = 'ink-cobalt';
+          document.documentElement.style.colorScheme = 'light';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

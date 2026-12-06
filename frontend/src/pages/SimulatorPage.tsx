@@ -1,16 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Bot, Lock, RotateCcw, Save, Trash2 } from 'lucide-react';
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Bot, Lock, RotateCcw, Save, Table2, Trash2 } from 'lucide-react';
 import { useApp } from '../app/AppProvider';
 import {
   buildProfitVsVolumeSeries,
@@ -34,11 +24,16 @@ import {
   InlineAlert,
   Modal,
   PageHeader,
+  Skeleton,
   StatusBadge,
 } from '../components/ui';
 import { AiAnalysisResultView } from '../components/AiExplainDrawer';
 
-const SCENARIO_COLORS = ['#047857', '#2563eb', '#d97706'];
+const SimulatorSensitivityChart = lazy(() =>
+  import('../components/charts/SimulatorSensitivityChart').then((m) => ({
+    default: m.SimulatorSensitivityChart,
+  }))
+);
 
 function buildDefaultCandidates(
   baseline: ScenarioBaselineSnapshot,
@@ -66,7 +61,9 @@ function buildDefaultCandidates(
       sellingPriceRp: baseline.sellingPriceRp,
       dailyVolume: baseline.dailyVolume,
       dailyOperatingExpenseRp: baseline.dailyOperatingExpenseRp,
-      ingredientPriceAdjustmentsPct: primaryIngredientId ? { [primaryIngredientId]: clampedStress } : {},
+      ingredientPriceAdjustmentsPct: primaryIngredientId
+        ? { [primaryIngredientId]: clampedStress }
+        : {},
       manualHppOverrideRp: null,
     },
   ];
@@ -117,7 +114,6 @@ export function SimulatorPage() {
   const selectedProduct =
     usableProducts.find((p) => p.id === selectedProdId) ?? usableProducts[0] ?? null;
 
-  // Estimate default daily operating expense from business expenses if available
   const inferredDailyOpex = useMemo(() => {
     const opexEntries = activeExpenses.filter((e) => e.type === 'operating');
     if (opexEntries.length === 0) return '';
@@ -138,7 +134,6 @@ export function SimulatorPage() {
   const [candidates, setCandidates] = useState<ScenarioCandidateInput[]>([]);
   const [showTable, setShowTable] = useState(false);
 
-  // Reset local simulator draft when switching active profile (F01.4)
   useEffect(() => {
     const first = usableProducts[0] ?? null;
     setSelectedProdId(
@@ -195,7 +190,15 @@ export function SimulatorPage() {
       ingredients: activeIngredients,
       priceEntries: activePriceEntries,
     });
-  }, [baseline, candidates, objective, selectedProduct, activeRecipeItems, activeIngredients, activePriceEntries]);
+  }, [
+    baseline,
+    candidates,
+    objective,
+    selectedProduct,
+    activeRecipeItems,
+    activeIngredients,
+    activePriceEntries,
+  ]);
 
   const chartSeries = useMemo(() => {
     if (!baseline || results.length === 0) return [];
@@ -208,7 +211,7 @@ export function SimulatorPage() {
     setBaselineErr(null);
     if (!selectedProduct) return;
     if (baseVolStr.trim() === '') {
-      setBaselineErr('Masukkan asumsi volume harian secara eksplisit sebelum mengunci baseline (F08.1).');
+      setBaselineErr('Masukkan asumsi volume harian secara eksplisit sebelum mengunci kondisi awal.');
       return;
     }
     const vol = Number(baseVolStr);
@@ -253,7 +256,6 @@ export function SimulatorPage() {
     setConfirmRelockOpen(false);
   };
 
-  // F08.2: Require explicit confirmation before replacing an already locked baseline
   const handleLockBaseline = () => {
     if (baseline) {
       setConfirmRelockOpen(true);
@@ -313,7 +315,7 @@ export function SimulatorPage() {
 
     void runAiAnalysis({
       kind: 'scenario_comparison',
-      question: `Bandingkan skenario simulasi untuk ${baseline.productName} terhadap baseline terkunci dan jelaskan trade-off volume minimum serta risikonya.`,
+      question: `Bandingkan skenario simulasi untuk ${baseline.productName} terhadap kondisi awal terkunci dan jelaskan minimal penjualan serta risikonya.`,
       context,
     });
   };
@@ -327,10 +329,10 @@ export function SimulatorPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="mg-page-enter space-y-5">
       <PageHeader
         title="Decision Simulator (Simulasi Keputusan)"
-        subtitle="Skenario, bukan transaksi — uji perubahan harga jual, biaya bahan, dan jumlah penjualan terhadap kondisi awal (baseline) tanpa mengubah data nyata."
+        subtitle="Skenario, bukan transaksi — uji perubahan harga jual, biaya bahan, dan volume penjualan terhadap kondisi awal (baseline) tanpa mengubah data nyata."
       />
 
       {linkedAlert && (
@@ -338,7 +340,9 @@ export function SimulatorPage() {
           tone="warning"
           title={`Membawa Konteks Risiko dari Profit Risk Radar: ${linkedAlert.ingredientName} (${linkedAlert.sourceSnapshot.changePct > 0 ? '+' : ''}${linkedAlert.sourceSnapshot.changePct.toFixed(1).replace('.', ',')}%)`}
         >
-          Produk, bahan terdampak, dan persentase perubahan harga telah disiapkan otomatis. Klik <strong>Kunci Kondisi Awal</strong> untuk langsung membandingkan skenario solusi tanpa mengetik ulang.
+          Produk, bahan terdampak, dan persentase perubahan harga telah disiapkan otomatis. Klik{' '}
+          <strong>Kunci Kondisi Awal</strong> untuk langsung membandingkan skenario solusi tanpa
+          mengetik ulang.
         </InlineAlert>
       )}
 
@@ -346,29 +350,38 @@ export function SimulatorPage() {
         <EmptyState
           title="Belum ada produk untuk disimulasikan"
           description="Buat minimal satu produk dengan HPP lengkap di halaman Produk & Resep terlebih dahulu."
-          action={<Button onClick={() => navigate('/app/produk')}>Buka Produk & Resep</Button>}
+          action={<Button onClick={() => navigate('/app/produk')}>Buka Produk &amp; Resep</Button>}
         />
       ) : (
         <>
-          {/* Step 1: Select Product & Lock Baseline (F08.1, F08.2) */}
+          {/* Step 1: Select Product & Lock Baseline */}
           <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-slate-900">1. Tetapkan & Kunci Kondisi Awal (Baseline)</h2>
-              {baseline && <StatusBadge tone="success">Kondisi Awal Terkunci ({baseline.productName})</StatusBadge>}
+              <h2 className="text-base font-semibold text-[var(--foreground)]">
+                1. Tetapkan &amp; Kunci Kondisi Awal (Baseline)
+              </h2>
+              {baseline && (
+                <StatusBadge tone="accent">
+                  Kondisi Awal Terkunci ({baseline.productName})
+                </StatusBadge>
+              )}
             </div>
 
             {baselineErr && <InlineAlert tone="danger">{baselineErr}</InlineAlert>}
 
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <label htmlFor="sim-prod" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="sim-prod"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Produk
                 </label>
                 <select
                   id="sim-prod"
                   value={selectedProduct?.id ?? ''}
                   onChange={(e) => setSelectedProdId(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="mg-select mt-1.5 px-3 py-2"
                 >
                   {usableProducts.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -378,7 +391,10 @@ export function SimulatorPage() {
                 </select>
               </div>
               <div>
-                <label htmlFor="sim-base-vol" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="sim-base-vol"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Asumsi Volume Harian (porsi) *
                 </label>
                 <input
@@ -389,11 +405,14 @@ export function SimulatorPage() {
                   value={baseVolStr}
                   onChange={(e) => setBaseVolStr(e.target.value)}
                   placeholder="Contoh: 60"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mg-input mt-1.5 px-3 py-2"
                 />
               </div>
               <div>
-                <label htmlFor="sim-base-opex" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="sim-base-opex"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Biaya Operasional / Hari (Rp)
                 </label>
                 <input
@@ -404,18 +423,21 @@ export function SimulatorPage() {
                   value={baseOpexStr}
                   onChange={(e) => setBaseOpexStr(e.target.value)}
                   placeholder="Contoh: 50000"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mg-input mt-1.5 px-3 py-2"
                 />
               </div>
               <div>
-                <label htmlFor="sim-obj" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="sim-obj"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Prioritas Pemeringkatan
                 </label>
                 <select
                   id="sim-obj"
                   value={objective}
                   onChange={(e) => setObjective(e.target.value as ScenarioObjective)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="mg-select mt-1.5 px-3 py-2"
                 >
                   <option value="max_operating_profit">Laba Operasional Tertinggi</option>
                   <option value="maintain_price">Pertahankan Harga Jual</option>
@@ -424,11 +446,14 @@ export function SimulatorPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
-              <span>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-xs text-[var(--foreground-secondary)]">
+              <span className="tabular-nums">
                 Data aktual saat ini: Harga jual{' '}
-                <strong>{formatRp(selectedProduct?.sellingPriceRp)}</strong> • HPP terakhir{' '}
-                <strong>
+                <strong className="text-[var(--foreground)]">
+                  {formatRp(selectedProduct?.sellingPriceRp)}
+                </strong>{' '}
+                • HPP terakhir{' '}
+                <strong className="text-[var(--foreground)]">
                   {currentHppCalc?.status === 'complete'
                     ? formatRp(currentHppCalc.hppPerPortionRp)
                     : 'HPP belum lengkap'}
@@ -441,55 +466,64 @@ export function SimulatorPage() {
                 data-testid="btn-lock-baseline"
               >
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                {baseline ? 'Kunci Ulang Baseline' : 'Kunci Baseline & Mulai Simulasi'}
+                {baseline ? 'Kunci Ulang Kondisi Awal' : 'Kunci Kondisi Awal & Mulai Simulasi'}
               </Button>
             </div>
           </Card>
 
-          {/* Step 2: Baseline vs Up to 3 Candidate Scenarios */}
+          {/* Step 2: Baseline vs Candidate Scenarios */}
           {baseline && (
             <>
-              {/* Frozen Baseline Summary */}
-              <Card className="border-emerald-200 bg-emerald-50/40" >
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Frozen Baseline Summary (Master Reference Spotlight Contrast Strip) */}
+              <div className="mg-spotlight-card rounded-[16px] p-5">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      Baseline Terkunci — {baseline.productName} (v{baseline.recipeVersion})
+                    <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white">
+                      Kondisi Awal Terkunci • Resep v{baseline.recipeVersion}
+                    </span>
+                    <h2 className="mt-2 text-lg font-semibold text-white">
+                      {baseline.productName}
                     </h2>
-                    <p className="text-xs text-slate-600">
-                      Seluruh skenario dibandingkan pada horizon & baseline yang identik.
+                    <p className="mt-0.5 text-xs text-[var(--spotlight-muted)]">
+                      Seluruh skenario dibandingkan pada patokan kondisi awal yang identik tanpa
+                      mengubah transaksi nyata.
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-4 text-xs tabular-nums">
+                  <div className="grid grid-cols-2 gap-4 text-xs tabular-nums sm:flex sm:flex-wrap sm:gap-6">
                     <div>
-                      <span className="text-slate-500">Harga / HPP</span>
-                      <p className="font-bold text-slate-900">
+                      <span className="text-[var(--spotlight-muted)]">Harga / HPP</span>
+                      <p className="mt-0.5 text-[15px] font-semibold text-white">
                         {formatRp(baseline.sellingPriceRp)} / {formatRp(baseline.hppPerPortionRp)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-slate-500">Volume / Biaya Ops</span>
-                      <p className="font-bold text-slate-900">
+                      <span className="text-[var(--spotlight-muted)]">Volume / Biaya Ops</span>
+                      <p className="mt-0.5 text-[15px] font-semibold text-white">
                         {baseline.dailyVolume} porsi / {formatRp(baseline.dailyOperatingExpenseRp)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-slate-500">Margin Kotor</span>
-                      <p className="font-bold text-slate-900">{formatPct(baseline.grossMarginPct)}</p>
+                      <span className="text-[var(--spotlight-muted)]">Margin Kotor</span>
+                      <p className="mt-0.5 text-[15px] font-semibold text-white">
+                        {formatPct(baseline.grossMarginPct)}
+                      </p>
                     </div>
                     <div>
-                      <span className="text-slate-500">Laba Ops Baseline</span>
-                      <p data-testid="baseline-operating-profit" className="font-bold text-emerald-800">
+                      <span className="text-[var(--spotlight-muted)]">Laba Ops Kondisi Awal</span>
+                      <p
+                        data-testid="baseline-operating-profit"
+                        className="mt-0.5 text-lg font-semibold text-white"
+                      >
                         {formatRp(baseline.operatingProfitRp)}
                       </p>
                     </div>
                   </div>
                 </div>
-              </Card>
+              </div>
 
-              {/* Candidate Scenario Cards (max 3 per F08.4) */}
+              {/* Candidate Scenario Cards */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-base font-semibold text-[var(--foreground)]">
                   2. Bandingkan Skenario ({candidates.length}/3)
                 </h2>
                 <div className="flex flex-wrap gap-2">
@@ -538,7 +572,9 @@ export function SimulatorPage() {
                   return (
                     <Card
                       key={cand.id}
-                      className="flex flex-col justify-between space-y-4"
+                      className={`flex flex-col justify-between space-y-4 ${
+                        res?.rank === 1 ? 'border-[var(--primary-soft-border)] ring-1 ring-[var(--primary-soft)]' : ''
+                      }`}
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
@@ -549,10 +585,10 @@ export function SimulatorPage() {
                             onChange={(e) =>
                               updateCandidate(cand.id, (p) => ({ ...p, label: e.target.value }))
                             }
-                            className="w-full rounded-md border border-slate-200 px-2 py-1 text-sm font-bold text-slate-900"
+                            className="mg-input px-2.5 py-1.5 text-sm font-semibold"
                           />
                           {res && (
-                            <StatusBadge tone={res.rank === 1 ? 'success' : 'neutral'}>
+                            <StatusBadge tone={res.rank === 1 ? 'accent' : 'neutral'}>
                               #{res.rank}
                             </StatusBadge>
                           )}
@@ -563,16 +599,18 @@ export function SimulatorPage() {
                               onClick={() =>
                                 setCandidates((prev) => prev.filter((c) => c.id !== cand.id))
                               }
-                              className="cursor-pointer rounded p-1 text-slate-400 hover:text-red-600"
+                              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[var(--foreground-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
                           )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="grid grid-cols-2 gap-2.5 text-xs">
                           <div>
-                            <label className="block font-medium text-slate-600">Harga Jual (Rp)</label>
+                            <label className="block font-medium text-[var(--foreground-secondary)]">
+                              Harga Jual (Rp)
+                            </label>
                             <input
                               aria-label={`Harga jual ${cand.label}`}
                               type="number"
@@ -585,11 +623,13 @@ export function SimulatorPage() {
                                   sellingPriceRp: Number(e.target.value) || 0,
                                 }))
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                              className="mg-input mt-1 px-2.5 py-1.5"
                             />
                           </div>
                           <div>
-                            <label className="block font-medium text-slate-600">Asumsi Volume / Hari</label>
+                            <label className="block font-medium text-[var(--foreground-secondary)]">
+                              Asumsi Volume / Hari
+                            </label>
                             <input
                               aria-label={`Volume harian ${cand.label}`}
                               type="number"
@@ -602,13 +642,13 @@ export function SimulatorPage() {
                                   dailyVolume: Number(e.target.value) || 0,
                                 }))
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                              className="mg-input mt-1 px-2.5 py-1.5"
                             />
                           </div>
                         </div>
 
                         <div className="text-xs">
-                          <label className="block font-medium text-slate-600">
+                          <label className="block font-medium text-[var(--foreground-secondary)]">
                             Biaya Operasional / Hari (Rp)
                           </label>
                           <input
@@ -623,21 +663,25 @@ export function SimulatorPage() {
                                 dailyOperatingExpenseRp: Number(e.target.value) || 0,
                               }))
                             }
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                            className="mg-input mt-1 px-2.5 py-1.5"
                           />
                         </div>
 
-                        {/* Ingredient Stress Sliders (±30% per Section 8.3 — supports multi-ingredient stress) */}
+                        {/* Ingredient Stress Sliders */}
                         {productIngredients.length > 0 && cand.manualHppOverrideRp === null && (
-                          <div className="space-y-2 rounded-lg bg-slate-50 p-2.5 text-xs">
-                            <p className="font-semibold text-slate-700">Stres Harga Bahan (±30%)</p>
+                          <div className="space-y-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3 text-xs">
+                            <p className="font-semibold text-[var(--foreground-secondary)]">
+                              Stres Harga Bahan (±30%)
+                            </p>
                             {productIngredients.slice(0, 3).map((ing) => {
                               const pct = cand.ingredientPriceAdjustmentsPct[ing.id] ?? 0;
                               return (
                                 <div key={ing.id}>
-                                  <div className="flex items-center justify-between">
-                                    <span className="truncate text-slate-700">{ing.name}</span>
-                                    <span className="font-bold text-slate-900 tabular-nums">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate text-[var(--foreground-secondary)]">
+                                      {ing.name}
+                                    </span>
+                                    <span className="font-semibold text-[var(--foreground)] tabular-nums">
                                       {pct > 0 ? `+${pct}%` : `${pct}%`}
                                     </span>
                                   </div>
@@ -658,7 +702,7 @@ export function SimulatorPage() {
                                         },
                                       }));
                                     }}
-                                    className="mt-0.5 w-full accent-emerald-700"
+                                    className="mt-1 w-full cursor-pointer accent-[var(--primary)]"
                                   />
                                 </div>
                               );
@@ -666,9 +710,9 @@ export function SimulatorPage() {
                           </div>
                         )}
 
-                        {/* Optional explicit manual HPP override (no double-adjust per F08.3) */}
+                        {/* Optional explicit manual HPP override */}
                         <div className="text-xs">
-                          <label className="flex items-center gap-1.5 text-slate-600">
+                          <label className="flex cursor-pointer items-center gap-1.5 text-[var(--foreground-muted)]">
                             <input
                               type="checkbox"
                               checked={cand.manualHppOverrideRp !== null}
@@ -696,17 +740,17 @@ export function SimulatorPage() {
                                   manualHppOverrideRp: Number(e.target.value) || 0,
                                 }))
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                              className="mg-input mt-1.5 px-2.5 py-1.5"
                             />
                           )}
                         </div>
                       </div>
 
-                      {/* Computed Result & Trade-off Analyzer */}
+                      {/* Computed Result & Minimal Sales Volume */}
                       {res && (
                         <div
                           data-testid={`scenario-result-${idx}`}
-                          className="space-y-2.5 border-t border-slate-200 pt-3 text-xs tabular-nums"
+                          className="space-y-2.5 border-t border-[var(--border)] pt-3 text-xs tabular-nums"
                         >
                           {res.warnings.map((w, wi) => (
                             <InlineAlert key={wi} tone="danger">
@@ -714,32 +758,44 @@ export function SimulatorPage() {
                             </InlineAlert>
                           ))}
 
-                          <div className="grid grid-cols-2 gap-2">
-                            <div className="rounded bg-slate-50 p-2">
-                              <span className="text-slate-500">HPP Simulasi</span>
-                              <p className="font-bold text-slate-900">{formatRp(res.hppPerPortionRp)}</p>
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                              <span className="text-[var(--foreground-muted)]">HPP Simulasi</span>
+                              <p className="mt-1 text-[15px] font-semibold text-[var(--foreground)]">
+                                {formatRp(res.hppPerPortionRp)}
+                              </p>
                             </div>
-                            <div className="rounded bg-slate-50 p-2">
-                              <span className="text-slate-500">Perkiraan Margin Keuntungan</span>
-                              <p className="font-bold text-slate-900">{formatPct(res.grossMarginPct)}</p>
+                            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                              <span className="text-[var(--foreground-muted)]">
+                                Perkiraan Margin Keuntungan
+                              </span>
+                              <p className="mt-1 text-[15px] font-semibold text-[var(--foreground)]">
+                                {formatPct(res.grossMarginPct)}
+                              </p>
                             </div>
-                            <div className="rounded bg-slate-50 p-2">
-                              <span className="text-slate-500">Perkiraan Laba Ops / Hari</span>
+                            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                              <span className="text-[var(--foreground-muted)]">
+                                Perkiraan Laba Ops / Hari
+                              </span>
                               <p
-                                className={`font-bold ${
-                                  res.operatingProfitRp < 0 ? 'text-red-700' : 'text-emerald-700'
+                                className={`mt-1 text-[16px] font-semibold ${
+                                  res.operatingProfitRp < 0
+                                    ? 'text-[var(--danger-text)]'
+                                    : 'text-[var(--success-text)]'
                                 }`}
                               >
                                 {formatRp(res.operatingProfitRp)}
                               </p>
                             </div>
-                            <div className="rounded bg-slate-50 p-2">
-                              <span className="text-slate-500">Selisih vs Kondisi Awal</span>
+                            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                              <span className="text-[var(--foreground-muted)]">
+                                Selisih vs Kondisi Awal
+                              </span>
                               <p
-                                className={`font-bold ${
+                                className={`mt-1 text-[16px] font-semibold ${
                                   res.operatingProfitDeltaRp >= 0
-                                    ? 'text-emerald-700'
-                                    : 'text-red-700'
+                                    ? 'text-[var(--success-text)]'
+                                    : 'text-[var(--danger-text)]'
                                 }`}
                               >
                                 {formatRp(res.operatingProfitDeltaRp, { showSign: true })}
@@ -747,28 +803,32 @@ export function SimulatorPage() {
                             </div>
                           </div>
 
-                          <div className="rounded-lg border border-blue-100 bg-blue-50/70 p-2.5 text-blue-950">
-                            <p className="font-semibold">Minimal Penjualan agar Keuntungan Tetap Sama</p>
+                          <div className="rounded-[8px] border border-[var(--info-border)] bg-[var(--info-bg)] p-3 text-[var(--info-text)]">
+                            <p className="font-semibold">
+                              Minimal Penjualan agar Keuntungan Tetap Sama
+                            </p>
                             {res.minVolumeToMatchBaseline !== null ? (
                               <>
-                                <p className="mt-1">
+                                <p className="mt-1 leading-relaxed">
                                   Minimal terjual menyamai kondisi awal:{' '}
                                   <strong>{res.minVolumeToMatchBaseline} porsi/hari</strong>
-                                  {res.volumeBufferVsBaseline !== null && res.volumeBufferVsBaseline > 0 && (
-                                    <span>
-                                      {' '}
-                                      (boleh turun hingga {res.volumeBufferVsBaseline} porsi)
-                                    </span>
-                                  )}
+                                  {res.volumeBufferVsBaseline !== null &&
+                                    res.volumeBufferVsBaseline > 0 && (
+                                      <span>
+                                        {' '}
+                                        (boleh turun hingga {res.volumeBufferVsBaseline} porsi)
+                                      </span>
+                                    )}
                                 </p>
-                                <p className="mt-0.5 text-[11px] text-blue-900">
+                                <p className="mt-0.5 text-[11px] opacity-90">
                                   Titik impas (break-even):{' '}
                                   <strong>{res.breakEvenVolume} porsi/hari</strong>
                                 </p>
                               </>
                             ) : (
-                              <p className="mt-1 text-red-700">
-                                Kontribusi per porsi ≤ Rp0 — menaikkan volume tidak akan menutup biaya (BR18).
+                              <p className="mt-1 text-[var(--danger-text)]">
+                                Kontribusi per porsi ≤ Rp0 — menaikkan volume tidak akan menutup
+                                biaya (BR18).
                               </p>
                             )}
                           </div>
@@ -782,8 +842,11 @@ export function SimulatorPage() {
               {/* Save Scenario + AI Compare Controls */}
               <Card>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                  <div className="flex-1 max-w-md">
-                    <label htmlFor="scen-title" className="block text-xs font-semibold text-slate-700">
+                  <div className="max-w-md flex-1">
+                    <label
+                      htmlFor="scen-title"
+                      className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                    >
                       Judul Skenario untuk Disimpan (tidak mengubah transaksi nyata)
                     </label>
                     <input
@@ -791,7 +854,7 @@ export function SimulatorPage() {
                       type="text"
                       value={scenarioTitle}
                       onChange={(e) => setScenarioTitle(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="mg-input mt-1.5 px-3 py-2"
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -806,13 +869,14 @@ export function SimulatorPage() {
                       disabled={aiSession.loading}
                       data-testid="btn-ai-compare-scenario"
                     >
-                      <Bot className="h-4 w-4" aria-hidden="true" />
+                      <Bot className="h-4 w-4 text-[var(--primary-text)]" aria-hidden="true" />
                       Bandingkan dengan AI
                     </Button>
                   </div>
                 </div>
-                <p className="mt-2 text-xs text-slate-500">
-                  Pemeringkatan (#1, #2, #3) bersifat deterministik sesuai prioritas & asumsi yang Anda masukkan — bukan jaminan hasil maupun prediksi permintaan pasar.
+                <p className="mt-2.5 text-xs text-[var(--foreground-muted)]">
+                  Pemeringkatan (#1, #2, #3) bersifat deterministik sesuai prioritas &amp; asumsi
+                  yang Anda masukkan — bukan jaminan hasil maupun prediksi permintaan pasar.
                 </p>
               </Card>
 
@@ -827,75 +891,52 @@ export function SimulatorPage() {
                 />
               )}
 
-              {/* Profit vs Volume Comparison Chart + Accessible Table (Section 8.3) */}
+              {/* Profit vs Volume Sensitivity Chart + Accessible Table */}
               <Card>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h2 className="text-base font-bold text-slate-900">
-                      Grafik Sensitivitas: Laba Operasional vs Volume Penjualan
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Membandingkan kurva laba baseline dan skenario pada berbagai tingkat penjualan harian.
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-semibold text-[var(--foreground)]">
+                        Grafik Simulasi: Laba Operasional vs Volume Penjualan
+                      </h2>
+                      <StatusBadge tone="info">Proyeksi Simulasi</StatusBadge>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[var(--foreground-muted)]">
+                      Membandingkan kurva estimasi laba kondisi awal (garis putus-putus) dan
+                      skenario pada berbagai tingkat penjualan harian.
                     </p>
                   </div>
                   <Button size="sm" variant="ghost" onClick={() => setShowTable((v) => !v)}>
+                    <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
                     {showTable ? 'Sembunyikan Tabel' : 'Lihat Tabel Sensitivitas'}
                   </Button>
                 </div>
 
-                <div className="h-64 w-full" aria-label="Grafik perbandingan laba operasional vs volume penjualan">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={chartSeries} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="volume" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => `${Math.round(v / 1000)}rb`} />
-                      <Tooltip formatter={(v: number) => formatRp(v)} labelFormatter={(l) => `${l} porsi/hari`} />
-                      <Legend wrapperStyle={{ fontSize: 12 }} />
-                      <Line
-                        type="monotone"
-                        dataKey="baselineProfitRp"
-                        name="Baseline"
-                        stroke="#475569"
-                        strokeDasharray="5 5"
-                        strokeWidth={2}
-                        dot={false}
-                      />
-                      {results.map((r, i) => (
-                        <Line
-                          key={r.candidateId}
-                          type="monotone"
-                          dataKey={r.candidateId}
-                          name={r.label}
-                          stroke={SCENARIO_COLORS[i % SCENARIO_COLORS.length]}
-                          strokeWidth={2}
-                          dot={false}
-                        />
-                      ))}
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
+                <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+                  <SimulatorSensitivityChart data={chartSeries} results={results} />
+                </Suspense>
 
                 {showTable && (
-                  <div className="mt-4 overflow-x-auto">
+                  <div className="mt-4 overflow-x-auto border-t border-[var(--border-subtle)] pt-3">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-200 text-slate-500">
+                      <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
                         <tr>
-                          <th className="py-1.5 pr-3">Volume (porsi/hari)</th>
-                          <th className="py-1.5 pr-3">Baseline</th>
+                          <th className="py-2 pr-3 font-medium">Volume (porsi/hari)</th>
+                          <th className="py-2 pr-3 font-medium">Kondisi Awal</th>
                           {results.map((r) => (
-                            <th key={r.candidateId} className="py-1.5 pr-3">
+                            <th key={r.candidateId} className="py-2 pr-3 font-medium">
                               {r.label}
                             </th>
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 tabular-nums">
+                      <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
                         {chartSeries.map((pt) => (
                           <tr key={pt.volume}>
-                            <td className="py-1.5 pr-3 font-medium">{pt.volume}</td>
-                            <td className="py-1.5 pr-3">{formatRp(pt.baselineProfitRp)}</td>
+                            <td className="py-2 pr-3 font-medium">{pt.volume}</td>
+                            <td className="py-2 pr-3">{formatRp(pt.baselineProfitRp)}</td>
                             {results.map((r) => (
-                              <td key={r.candidateId} className="py-1.5 pr-3">
+                              <td key={r.candidateId} className="py-2 pr-3">
                                 {formatRp(pt[r.candidateId])}
                               </td>
                             ))}
@@ -909,25 +950,27 @@ export function SimulatorPage() {
             </>
           )}
 
-          {/* Saved Scenarios Archive (F08.7, F08.8) */}
+          {/* Saved Scenarios Archive */}
           {activeScenarios.length > 0 && (
             <Card className="space-y-3">
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 className="text-base font-semibold text-[var(--foreground)]">
                 Riwayat Skenario Tersimpan ({activeScenarios.length})
               </h2>
               <div className="space-y-2">
                 {activeScenarios.map((sc) => (
                   <div
                     key={sc.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5 text-xs"
                   >
                     <div>
-                      <p className="font-bold text-slate-900">{sc.title}</p>
-                      <p className="text-slate-500">
-                        {sc.productNameSnapshot} • Disimpan {formatDateId(sc.createdAt.slice(0, 10))} • v{sc.calculationVersion} • Baseline {formatRp(sc.baselineSnapshot.operatingProfitRp)}
+                      <p className="font-semibold text-[var(--foreground)]">{sc.title}</p>
+                      <p className="mt-0.5 text-[var(--foreground-muted)] tabular-nums">
+                        {sc.productNameSnapshot} • Disimpan {formatDateId(sc.createdAt.slice(0, 10))}{' '}
+                        • v{sc.calculationVersion} • Kondisi Awal{' '}
+                        {formatRp(sc.baselineSnapshot.operatingProfitRp)}
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="secondary" onClick={() => handleLoadSaved(sc)}>
                         Buka Skenario
                       </Button>
@@ -938,7 +981,10 @@ export function SimulatorPage() {
                         data-testid={`btn-delete-scenario-${sc.id}`}
                         onClick={() => setDeleteScenarioTarget(sc)}
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
+                        <Trash2
+                          className="h-3.5 w-3.5 text-[var(--danger-text)]"
+                          aria-hidden="true"
+                        />
                         Hapus
                       </Button>
                     </div>
@@ -950,15 +996,17 @@ export function SimulatorPage() {
         </>
       )}
 
-      {/* F08.2: Confirmation modal when replacing an already-locked baseline */}
+      {/* Confirmation modal when replacing an already-locked baseline */}
       <Modal
         open={confirmRelockOpen}
         title="Konfirmasi Ubah Kondisi Awal Terkunci"
         onClose={() => setConfirmRelockOpen(false)}
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-700">
-            Mengunci ulang kondisi awal (baseline) akan mengganti patokan saat ini dan mereset rancangan skenario yang sedang diedit (skenario yang sudah disimpan tidak terhapus). Lanjutkan?
+          <p className="text-sm leading-relaxed text-[var(--foreground-secondary)]">
+            Mengunci ulang kondisi awal (baseline) akan mengganti patokan saat ini dan mereset
+            rancangan skenario yang sedang diedit (skenario yang sudah disimpan tidak terhapus).
+            Lanjutkan?
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirmRelockOpen(false)}>
@@ -971,7 +1019,7 @@ export function SimulatorPage() {
         </div>
       </Modal>
 
-      {/* Section 13: Delete Saved Scenario Confirmation Modal */}
+      {/* Delete Saved Scenario Confirmation Modal */}
       <Modal
         open={Boolean(deleteScenarioTarget)}
         title="Konfirmasi Hapus Skenario"
@@ -979,8 +1027,10 @@ export function SimulatorPage() {
       >
         {deleteScenarioTarget && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-700">
-              Hapus skenario tersimpan <strong>{deleteScenarioTarget.title}</strong>? Data produk, resep, dan transaksi aktual Anda tidak akan berubah.
+            <p className="text-sm leading-relaxed text-[var(--foreground-secondary)]">
+              Hapus skenario tersimpan{' '}
+              <strong className="text-[var(--foreground)]">{deleteScenarioTarget.title}</strong>?
+              Data produk, resep, dan transaksi aktual Anda tidak akan berubah.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setDeleteScenarioTarget(null)}>

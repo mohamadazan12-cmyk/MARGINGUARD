@@ -56,7 +56,6 @@ export function RiskRadarPage() {
   const today = getJakartaToday();
   const [statusFilter, setStatusFilter] = useState<'active' | 'all' | 'resolved'>('active');
 
-  // Confirm supplier price modal directly from alert (F05.7)
   const [confirmAlert, setConfirmAlert] = useState<Alert | null>(null);
   const [confirmMode, setConfirmMode] = useState<'purchase' | 'quote'>('purchase');
   const [qtyStr, setQtyStr] = useState('5');
@@ -213,10 +212,10 @@ export function RiskRadarPage() {
     : null;
 
   return (
-    <div className="space-y-5">
+    <div className="mg-page-enter space-y-5">
       <PageHeader
         title="Profit Risk Radar"
-        subtitle="Menelusuri perubahan harga pangan & pembelian aktual langsung ke HPP, margin, dan estimasi dampak laba tiap menu."
+        subtitle="Menelusuri perubahan harga bahan pangan dan pembelian aktual langsung ke proyeksi HPP, margin, serta dampak keuntungan tiap produk."
         actions={
           <>
             {activeBusiness.mode === 'demo' && (
@@ -248,7 +247,7 @@ export function RiskRadarPage() {
         }
       />
 
-      {/* Coverage Evidence Strip (F05.9 & Section 4/7.1) */}
+      {/* Coverage Evidence Strip */}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
@@ -263,16 +262,32 @@ export function RiskRadarPage() {
               </StatusBadge>
             )}
           </div>
-          <p className="text-slate-600">
+          <p className="text-[var(--foreground-muted)]">
             Cakupan biaya bahan dipantau:{' '}
-            <strong className="text-slate-900">{formatPct(coverageStats.avgCoveragePct)}</strong> • Ambang peringatan:{' '}
-            <strong>≥ {activeBusiness.priceAlertThresholdPct}%</strong>
+            <strong className="text-[var(--foreground)] tabular-nums">
+              {formatPct(coverageStats.avgCoveragePct)}
+            </strong>{' '}
+            • Ambang peringatan:{' '}
+            <strong className="text-[var(--foreground)] tabular-nums">
+              ≥ {activeBusiness.priceAlertThresholdPct}%
+            </strong>
           </p>
         </div>
-        <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
-          Harga pasar digunakan sebagai acuan pemantauan saat aplikasi terbuka (bukan pemantauan latar 24 jam). Harga beli usaha Anda tidak berubah otomatis.
+        <p className="mt-2.5 border-t border-[var(--border-subtle)] pt-2.5 text-[11px] leading-relaxed text-[var(--foreground-muted)]">
+          Harga pasar digunakan sebagai acuan pemantauan saat aplikasi terbuka (bukan pemantauan
+          latar 24 jam). Harga beli usaha Anda tidak berubah otomatis.
           {marketSync.lastSyncedAt && (
-            <> • Terakhir diperiksa: <strong>{new Date(marketSync.lastSyncedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB</strong></>
+            <>
+              {' '}
+              • Terakhir diperiksa:{' '}
+              <strong className="text-[var(--foreground-secondary)]">
+                {new Date(marketSync.lastSyncedAt).toLocaleTimeString('id-ID', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}{' '}
+                WIB
+              </strong>
+            </>
           )}
         </p>
       </Card>
@@ -296,8 +311,12 @@ export function RiskRadarPage() {
         </InlineAlert>
       )}
 
-      {/* Filter tabs */}
-      <div className="flex gap-2">
+      {/* Filter Segmented Control (Master Reference Solid Active Pill) */}
+      <div
+        role="group"
+        aria-label="Filter status risiko"
+        className="inline-flex flex-wrap items-center gap-1 rounded-[11px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]"
+      >
         {(
           [
             ['active', 'Aktif'],
@@ -308,11 +327,12 @@ export function RiskRadarPage() {
           <button
             key={val}
             type="button"
+            aria-pressed={statusFilter === val}
             onClick={() => setStatusFilter(val)}
-            className={`min-h-[36px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium ${
+            className={`min-h-[34px] cursor-pointer rounded-[8px] px-3 py-1 text-xs font-medium transition-colors duration-150 ${
               statusFilter === val
-                ? 'bg-emerald-700 text-white'
-                : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
+                : 'text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'
             }`}
           >
             {label}
@@ -320,7 +340,7 @@ export function RiskRadarPage() {
         ))}
       </div>
 
-      {/* AI Risk Explanation Drawer when invoked */}
+      {/* AI Risk Explanation Drawer */}
       {(aiSession.loading || aiSession.error || aiSession.result) && (
         <AiAnalysisResultView
           result={aiSession.result}
@@ -342,40 +362,38 @@ export function RiskRadarPage() {
           description={
             activeBusiness.mode === 'demo'
               ? 'Klik tombol "Simulasikan Harga +20% (Demo)" di kanan atas untuk mencoba alur deteksi dampak harga bahan ke HPP dan margin produk.'
-              : 'Notifikasi muncul saat referensi pasar bahan terpetakan naik melebihi ambang batas atau saat Anda mengonfirmasi pembelian aktual yang mengubah HPP.'
+              : 'Notifikasi muncul saat acuan pasar bahan terpantau naik melebihi ambang batas atau saat Anda mengonfirmasi pembelian aktual yang mengubah HPP.'
           }
         />
       ) : (
         <div className="space-y-4">
           {filteredAlerts.map((alert) => {
             const isMarket = alert.type === 'market_reference';
+            const severityBorder =
+              alert.severity === 'critical'
+                ? 'border-l-[4px] border-l-[var(--danger)]'
+                : alert.severity === 'warning'
+                  ? 'border-l-[4px] border-l-[var(--warning)]'
+                  : 'border-l-[4px] border-l-[var(--info)]';
+
             return (
-              <Card
-                key={alert.id}
-                className={
-                  alert.severity === 'critical'
-                    ? 'border-red-200'
-                    : alert.severity === 'warning'
-                      ? 'border-amber-200'
-                      : ''
-                }
-              >
-                <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="space-y-1">
+              <Card key={alert.id} className={severityBorder}>
+                <div className="flex flex-col gap-2.5 border-b border-[var(--border-subtle)] pb-3.5 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <AlertTriangle
-                        className={`h-4 w-4 ${
+                        className={`h-4 w-4 shrink-0 ${
                           alert.severity === 'critical'
-                            ? 'text-red-700'
+                            ? 'text-[var(--danger-text)]'
                             : alert.severity === 'warning'
-                              ? 'text-amber-700'
-                              : 'text-blue-700'
+                              ? 'text-[var(--warning-text)]'
+                              : 'text-[var(--info-text)]'
                         }`}
                         aria-hidden="true"
                       />
-                      <h2 className="text-base font-bold text-slate-900">
+                      <h2 className="text-base font-semibold text-[var(--foreground)]">
                         {alert.ingredientName}{' '}
-                        <span className="text-red-700 tabular-nums">
+                        <span className="tabular-nums text-[var(--danger-text)]">
                           {formatPct(alert.sourceSnapshot.changePct, { showSign: true })}
                         </span>
                       </h2>
@@ -398,20 +416,21 @@ export function RiskRadarPage() {
                         </StatusBadge>
                       )}
                     </div>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs leading-relaxed text-[var(--foreground-muted)] tabular-nums">
                       {alert.sourceSnapshot.source} ({alert.sourceSnapshot.regionLabel}) •{' '}
                       {formatDateId(alert.sourceSnapshot.previousDate)}:{' '}
-                      <strong>
+                      <strong className="text-[var(--foreground)]">
                         {formatRp(alert.sourceSnapshot.previousPriceRp)}/{alert.sourceSnapshot.unit}
                       </strong>{' '}
                       → {formatDateId(alert.sourceSnapshot.currentDate)}:{' '}
-                      <strong>
+                      <strong className="text-[var(--foreground)]">
                         {formatRp(alert.sourceSnapshot.currentPriceRp)}/{alert.sourceSnapshot.unit}
                       </strong>
                       {alert.sourceSnapshot.sevenDayChangePct != null && (
                         <>
-                          {' '}• Kumulatif 7 hari:{' '}
-                          <strong>
+                          {' '}
+                          • Kumulatif 7 hari:{' '}
+                          <strong className="text-[var(--foreground)]">
                             {formatPct(alert.sourceSnapshot.sevenDayChangePct, { showSign: true })}
                           </strong>
                         </>
@@ -421,17 +440,17 @@ export function RiskRadarPage() {
                 </div>
 
                 {/* Product Impacts */}
-                <div className="mt-3 space-y-3">
+                <div className="mt-3.5 space-y-3">
                   {alert.productImpacts.map((imp) => (
                     <div
                       key={imp.productId}
                       data-testid={`risk-impact-${imp.productId}`}
-                      className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
+                      className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-slate-900">
+                        <h3 className="text-sm font-semibold text-[var(--foreground)]">
                           {imp.productName}{' '}
-                          <span className="text-xs font-normal text-slate-500">
+                          <span className="text-xs font-normal text-[var(--foreground-muted)] tabular-nums">
                             (Harga jual {formatRp(imp.sellingPriceRp)})
                           </span>
                         </h3>
@@ -455,63 +474,104 @@ export function RiskRadarPage() {
                       </div>
 
                       {imp.incomplete ? (
-                        <p className="mt-2 text-xs text-red-700">{imp.incompleteReason}</p>
+                        <p className="mt-2 text-xs text-[var(--danger-text)]">
+                          {imp.incompleteReason}
+                        </p>
                       ) : imp.trendOnly ? (
-                        <p className="mt-2 text-xs text-amber-800">{imp.trendOnlyReason}</p>
+                        <p className="mt-2 text-xs text-[var(--warning-text)]">
+                          {imp.trendOnlyReason}
+                        </p>
                       ) : (
-                        <div className="mt-3 grid gap-2 sm:grid-cols-4 text-xs tabular-nums">
-                          <div className="rounded bg-white p-2.5">
-                            <p className="text-slate-500">HPP Lama → {isMarket ? 'Proyeksi' : 'Aktual Baru'}</p>
-                            <p className="mt-0.5 font-bold text-slate-900">
-                              {formatRp(imp.oldHppRp)} → {formatRp(imp.projectedHppRp)}
-                            </p>
-                            <p className="text-red-700">
-                              {formatRp(imp.deltaHppRp, { showSign: true })}/porsi
-                            </p>
-                          </div>
-                          <div className="rounded bg-white p-2.5">
-                            <p className="text-slate-500">Margin Kotor</p>
-                            <p className="mt-0.5 font-bold text-slate-900">
-                              {formatPct(imp.oldMarginPct)} → {formatPct(imp.projectedMarginPct)}
-                            </p>
-                            <p className="text-red-700">
-                              {formatPct(imp.deltaMarginPp, { suffix: ' pp', showSign: true })}
-                            </p>
-                          </div>
-                          <div className="rounded bg-white p-2.5">
-                            <p className="text-slate-500">Dampak Laba / Porsi</p>
-                            <p className="mt-0.5 font-bold text-red-700">
-                              {formatRp(imp.deltaProfitPerPortionRp, { showSign: true })}
-                            </p>
-                            <p className="text-slate-500">
-                              Laba kotor: {formatRp(imp.projectedGrossProfitPerPortionRp)}
-                            </p>
-                          </div>
-                          <div className="rounded bg-white p-2.5">
-                            <p className="text-slate-500">
-                              Estimasi Dampak Harian
-                              {imp.assumedDailyVolume ? ` (${imp.assumedDailyVolume} porsi)` : ''}
-                            </p>
-                            {imp.dailyProfitDeltaRp !== null ? (
-                              <>
-                                <p className="mt-0.5 font-bold text-red-700">
-                                  {formatRp(imp.dailyProfitDeltaRp, { showSign: true })}/hari
-                                </p>
-                                <p className="text-slate-500">
-                                  Asumsi {imp.assumedMonthlyDays} hari jual:{' '}
-                                  {formatRp(imp.monthlyProfitDeltaRp, { showSign: true })}
-                                </p>
-                              </>
-                            ) : (
-                              <p className="mt-0.5 text-slate-600">
-                                Volume harian belum diisi (hanya per porsi).
+                        <div className="mt-3.5 space-y-3">
+                          <div className="grid gap-3 text-xs tabular-nums sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                              <p className="text-[var(--foreground-muted)]">
+                                HPP Aktual → {isMarket ? 'Proyeksi' : 'Aktual Baru'}
                               </p>
-                            )}
+                              <p className="mt-1.5 text-[15px] font-semibold text-[var(--foreground)]">
+                                {formatRp(imp.oldHppRp)} → {formatRp(imp.projectedHppRp)}
+                              </p>
+                              <p className="mt-1 font-semibold text-[var(--danger-text)]">
+                                {formatRp(imp.deltaHppRp, { showSign: true })}/porsi
+                              </p>
+                            </div>
+                            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                              <p className="text-[var(--foreground-muted)]">Margin Kotor</p>
+                              <p className="mt-1.5 text-[15px] font-semibold text-[var(--foreground)]">
+                                {formatPct(imp.oldMarginPct)} → {formatPct(imp.projectedMarginPct)}
+                              </p>
+                              <p className="mt-1 font-semibold text-[var(--danger-text)]">
+                                {formatPct(imp.deltaMarginPp, { suffix: ' pp', showSign: true })}
+                              </p>
+                            </div>
+                            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                              <p className="text-[var(--foreground-muted)]">Dampak Laba / Porsi</p>
+                              <p className="mt-1.5 text-lg font-semibold text-[var(--danger-text)]">
+                                {formatRp(imp.deltaProfitPerPortionRp, { showSign: true })}
+                              </p>
+                              <p className="mt-0.5 text-[var(--foreground-muted)]">
+                                Laba kotor baru: {formatRp(imp.projectedGrossProfitPerPortionRp)}
+                              </p>
+                            </div>
+                            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                              <p className="text-[var(--foreground-muted)]">
+                                Estimasi Dampak Harian
+                                {imp.assumedDailyVolume ? ` (${imp.assumedDailyVolume} porsi)` : ''}
+                              </p>
+                              {imp.dailyProfitDeltaRp !== null ? (
+                                <>
+                                  <p className="mt-1.5 text-lg font-semibold text-[var(--danger-text)]">
+                                    {formatRp(imp.dailyProfitDeltaRp, { showSign: true })}/hari
+                                  </p>
+                                  <p className="mt-0.5 text-[var(--foreground-muted)]">
+                                    Asumsi {imp.assumedMonthlyDays} hari:{' '}
+                                    {formatRp(imp.monthlyProfitDeltaRp, { showSign: true })}
+                                  </p>
+                                </>
+                              ) : (
+                                <p className="mt-1.5 text-[var(--foreground-muted)]">
+                                  Volume harian belum diisi (hanya per porsi).
+                                </p>
+                              )}
+                            </div>
                           </div>
+
+                          {/* Hatched Margin Erosion Bar (Master Reference Visual Bridge) */}
+                          {imp.oldMarginPct !== null && imp.projectedMarginPct !== null && (
+                            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-2.5">
+                              <div className="mb-1.5 flex items-center justify-between text-[11.5px] tabular-nums">
+                                <span className="font-medium text-[var(--foreground-secondary)]">
+                                  Visualisasi Tekanan Margin ({formatPct(imp.oldMarginPct)} →{' '}
+                                  {formatPct(imp.projectedMarginPct)})
+                                </span>
+                                <span className="font-semibold text-[var(--danger-text)]">
+                                  {formatPct(imp.deltaMarginPp, { suffix: ' pp', showSign: true })}
+                                </span>
+                              </div>
+                              <div className="relative h-3 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                                <div
+                                  className="h-full rounded-l-full bg-[var(--primary)]"
+                                  style={{
+                                    width: `${Math.max(4, Math.min(100, imp.projectedMarginPct))}%`,
+                                  }}
+                                />
+                                <div
+                                  className="mg-hatch-danger absolute top-0 bottom-0 rounded-r-full"
+                                  style={{
+                                    left: `${Math.max(0, Math.min(96, imp.projectedMarginPct))}%`,
+                                    width: `${Math.max(
+                                      3,
+                                      Math.min(100, Math.abs(imp.oldMarginPct - imp.projectedMarginPct))
+                                    )}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
 
-                      <ul className="mt-2 list-disc pl-4 text-[11px] text-slate-600">
+                      <ul className="mt-2.5 list-disc space-y-0.5 pl-4 text-[11px] text-[var(--foreground-muted)]">
                         {imp.assumptions.map((a, i) => (
                           <li key={i}>{a}</li>
                         ))}
@@ -520,8 +580,8 @@ export function RiskRadarPage() {
                   ))}
                 </div>
 
-                {/* Alert Actions (F05.7 & Section 7.5 — 4 clear resolution options) */}
-                <div className="mt-4 flex flex-wrap gap-2">
+                {/* 4 Clear Resolution Actions + Simulator + AI */}
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-3.5">
                   {isMarket && alert.status !== 'resolved' && (
                     <>
                       <Button
@@ -573,7 +633,7 @@ export function RiskRadarPage() {
                     onClick={() => handleExplainAlert(alert)}
                     disabled={aiSession.loading}
                   >
-                    <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Bot className="h-3.5 w-3.5 text-[var(--primary-text)]" aria-hidden="true" />
                     Jelaskan Risiko Ini
                   </Button>
                   {!isMarket && alert.status !== 'resolved' && (
@@ -593,7 +653,7 @@ export function RiskRadarPage() {
         </div>
       )}
 
-      {/* Confirm Supplier Price Modal directly from Risk Radar */}
+      {/* Confirm Supplier Price Modal */}
       <Modal
         open={Boolean(confirmAlert)}
         title={`Konfirmasi Harga Pemasok — ${confirmAlert?.ingredientName ?? ''}`}
@@ -602,12 +662,13 @@ export function RiskRadarPage() {
         {confirmAlert && (
           <form onSubmit={handleConfirmSubmit} className="space-y-4">
             <InlineAlert tone="info">
-              Harga referensi pasar tidak otomatis mengubah HPP Anda. Masukkan harga nyata dari pemasok untuk memperbarui HPP produksi berikutnya (penjualan lama tetap utuh).
+              Harga referensi pasar tidak otomatis mengubah HPP Anda. Masukkan harga nyata dari
+              pemasok untuk memperbarui HPP produksi berikutnya (penjualan lama tetap utuh).
             </InlineAlert>
             {confirmError && <InlineAlert tone="danger">{confirmError}</InlineAlert>}
 
-            <div className="flex flex-wrap gap-3 text-xs">
-              <label className="flex items-center gap-1.5">
+            <div className="flex flex-wrap gap-3 text-xs text-[var(--foreground-secondary)]">
+              <label className="flex cursor-pointer items-center gap-1.5">
                 <input
                   type="radio"
                   checked={confirmMode === 'purchase'}
@@ -615,7 +676,7 @@ export function RiskRadarPage() {
                 />
                 Catat Pembelian Aktual (mengurangi kas)
               </label>
-              <label className="flex items-center gap-1.5">
+              <label className="flex cursor-pointer items-center gap-1.5">
                 <input
                   type="radio"
                   checked={confirmMode === 'quote'}
@@ -625,9 +686,12 @@ export function RiskRadarPage() {
               </label>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label htmlFor="conf-qty" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="conf-qty"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Jumlah *
                 </label>
                 <input
@@ -637,19 +701,22 @@ export function RiskRadarPage() {
                   min="0.001"
                   value={qtyStr}
                   onChange={(e) => setQtyStr(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mg-input mt-1 px-3 py-2"
                   required
                 />
               </div>
               <div>
-                <label htmlFor="conf-unit" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="conf-unit"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Satuan *
                 </label>
                 <select
                   id="conf-unit"
                   value={unit}
                   onChange={(e) => setUnit(e.target.value as Unit)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="mg-select mt-1 px-3 py-2"
                 >
                   {ALL_UNITS.filter((u) =>
                     confirmIng ? areUnitsCompatible(u, confirmIng.baseUnit) : true
@@ -661,7 +728,10 @@ export function RiskRadarPage() {
                 </select>
               </div>
               <div>
-                <label htmlFor="conf-total" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="conf-total"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Total Harga (Rp) *
                 </label>
                 <input
@@ -672,7 +742,7 @@ export function RiskRadarPage() {
                   value={totalRpStr}
                   onChange={(e) => setTotalRpStr(e.target.value)}
                   placeholder="220000"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mg-input mt-1 px-3 py-2"
                   required
                 />
               </div>
@@ -680,7 +750,10 @@ export function RiskRadarPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="conf-date" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="conf-date"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Tanggal
                 </label>
                 <input
@@ -688,11 +761,14 @@ export function RiskRadarPage() {
                   type="date"
                   value={dateStr}
                   onChange={(e) => setDateStr(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mg-input mt-1 px-3 py-2"
                 />
               </div>
               <div>
-                <label htmlFor="conf-sup" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="conf-sup"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Pemasok
                 </label>
                 <input
@@ -700,21 +776,24 @@ export function RiskRadarPage() {
                   type="text"
                   value={supplier}
                   onChange={(e) => setSupplier(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mg-input mt-1 px-3 py-2"
                 />
               </div>
             </div>
 
             {confirmMode === 'purchase' && (
               <div>
-                <label htmlFor="conf-pay" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="conf-pay"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Pembayaran Langsung
                 </label>
                 <select
                   id="conf-pay"
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="mg-select mt-1 px-3 py-2"
                 >
                   <option value="cash">Tunai</option>
                   <option value="transfer">Transfer</option>

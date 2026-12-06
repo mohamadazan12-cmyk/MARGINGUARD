@@ -4,11 +4,13 @@ import { Button } from '../components/ui';
 export function NotFoundPage() {
   const navigate = useNavigate();
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xs">
-        <p className="text-sm font-bold text-emerald-700">404</p>
-        <h1 className="mt-1 text-xl font-bold text-slate-900">Halaman tidak ditemukan</h1>
-        <p className="mt-2 text-sm text-slate-600">
+    <div className="flex min-h-dvh items-center justify-center bg-transparent p-4 text-[var(--foreground)]">
+      <div className="w-full max-w-md rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-[var(--shadow-sm)]">
+        <p className="text-sm font-semibold text-[var(--primary-text)] tabular-nums">404</p>
+        <h1 className="mt-1 text-xl font-semibold text-[var(--foreground)]">
+          Halaman tidak ditemukan
+        </h1>
+        <p className="mt-2 text-sm text-[var(--foreground-muted)]">
           Tautan yang Anda buka tidak tersedia pada MarginGuard 2.0.
         </p>
         <div className="mt-5 flex justify-center gap-2">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, Loader2, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Bot, Loader2, Sparkles, X } from 'lucide-react';
 import type { AiAnalyzeRequestPayload, AiAnalyzeResponseDto } from '../services/apiClient';
 import { Button, InlineAlert, StatusBadge } from './ui';
 import { formatRp } from '../lib/format';
@@ -38,16 +38,19 @@ function AiLoadingProgress({ onCancel }: { onCancel?: () => void }) {
 
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] p-4 text-sm text-[var(--foreground)]"
       role="status"
       aria-live="polite"
       data-testid="ai-loading-state"
     >
-      <div className="flex items-center gap-2.5">
-        <Loader2 className="h-4 w-4 animate-spin text-emerald-700 shrink-0" aria-hidden="true" />
+      <div className="flex items-center gap-3">
+        <Loader2
+          className="h-4 w-4 shrink-0 animate-spin text-[var(--primary-text)]"
+          aria-hidden="true"
+        />
         <div>
-          <p className="font-medium text-slate-800">{stageLabel}</p>
-          <p className="text-xs text-slate-500 tabular-nums">
+          <p className="font-medium text-[var(--foreground)]">{stageLabel}</p>
+          <p className="text-xs text-[var(--foreground-muted)] tabular-nums">
             Waktu berjalan: {elapsedSec} dtk • Fitur non-AI tetap dapat digunakan.
           </p>
         </div>
@@ -117,24 +120,24 @@ export function AiAnalysisResultView({
 
   return (
     <div
-      className="space-y-4 rounded-xl border border-slate-200 bg-white p-4"
+      className="space-y-4 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"
       data-testid="ai-result-card"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
         <div className="flex flex-wrap items-center gap-2">
           {result.mode === 'ai_live' ? (
-            <Sparkles className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <Sparkles className="h-4 w-4 text-[var(--primary-text)]" aria-hidden="true" />
           ) : (
-            <Bot className="h-4 w-4 text-amber-700" aria-hidden="true" />
+            <Bot className="h-4 w-4 text-[var(--warning-text)]" aria-hidden="true" />
           )}
-          <span className="text-sm font-semibold text-slate-900">
+          <span className="text-sm font-semibold text-[var(--foreground)]">
             {result.mode === 'ai_live' ? 'Analisis MarginGuard AI' : 'Analisis Otomatis Sederhana'}
           </span>
           {prio && <StatusBadge tone={prio.tone}>{prio.label}</StatusBadge>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {result.mode === 'ai_live' ? (
-            <StatusBadge tone="success" className="max-w-full" data-testid="ai-mode-badge">
+            <StatusBadge tone="accent" className="max-w-full" data-testid="ai-mode-badge">
               Analisis MarginGuard AI
               {result.cacheHit
                 ? ' • Cepat'
@@ -151,7 +154,7 @@ export function AiAnalysisResultView({
       </div>
 
       {result.mode === 'rule_fallback' && result.fallbackReason && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <p className="rounded-[8px] border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--warning-text)]">
           {result.fallbackReason}
           {result.retryAfterSec
             ? ` Anda dapat mencoba kembali dalam sekitar ${result.retryAfterSec} detik.`
@@ -159,41 +162,48 @@ export function AiAnalysisResultView({
         </p>
       )}
 
-      <p className="break-words text-sm leading-relaxed text-slate-800">{result.summary}</p>
+      <p className="break-words text-sm leading-relaxed text-[var(--foreground)]">{result.summary}</p>
 
       {result.findings.length > 0 && (
         <div className="space-y-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Temuan & Bukti Angka Mesin
+          <h4 className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
+            Temuan &amp; Bukti Angka Mesin
           </h4>
           <ul className="space-y-2">
             {result.findings.map((f, idx) => (
-              <li key={idx} className="rounded-lg bg-slate-50 p-3 text-sm text-slate-800">
-                {f.title && <p className="font-semibold text-slate-900">{f.title}</p>}
-                <p className="mt-0.5 break-words text-xs leading-relaxed text-slate-700 sm:text-sm">
+              <li
+                key={idx}
+                className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3 text-sm"
+              >
+                {f.title && (
+                  <p className="font-semibold text-[var(--foreground)]">{f.title}</p>
+                )}
+                <p className="mt-1 break-words text-xs leading-relaxed text-[var(--foreground-secondary)] sm:text-[13.5px]">
                   {f.reason}
                 </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {f.metricIds.map((mid) => {
-                    const metric = metricById.get(mid);
-                    const formattedVal =
-                      metric && typeof metric.value === 'number'
-                        ? metric.unit.toLowerCase().includes('idr')
-                          ? formatRp(metric.value)
-                          : metric.unit === '%' || metric.unit === 'pp'
-                            ? `${metric.value.toFixed(2).replace('.', ',')}${metric.unit === '%' ? '%' : ' pp'}`
-                            : `${metric.value} ${metric.unit}`
-                        : metric?.value ?? 'N/A';
-                    return (
-                      <span
-                        key={mid}
-                        className="rounded bg-white px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 tabular-nums"
-                      >
-                        {metric ? `${metric.label}: ${formattedVal}` : mid}
-                      </span>
-                    );
-                  })}
-                </div>
+                {f.metricIds.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {f.metricIds.map((mid) => {
+                      const metric = metricById.get(mid);
+                      const formattedVal =
+                        metric && typeof metric.value === 'number'
+                          ? metric.unit.toLowerCase().includes('idr')
+                            ? formatRp(metric.value)
+                            : metric.unit === '%' || metric.unit === 'pp'
+                              ? `${metric.value.toFixed(2).replace('.', ',')}${metric.unit === '%' ? '%' : ' pp'}`
+                              : `${metric.value} ${metric.unit}`
+                          : metric?.value ?? 'N/A';
+                      return (
+                        <span
+                          key={mid}
+                          className="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs font-medium text-[var(--foreground)] tabular-nums"
+                        >
+                          {metric ? `${metric.label}: ${formattedVal}` : mid}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -202,25 +212,27 @@ export function AiAnalysisResultView({
 
       {result.actions.length > 0 && (
         <div className="space-y-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <h4 className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
             Rekomendasi Tindakan
           </h4>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             {result.actions.map((act, idx) => (
               <div
                 key={idx}
-                className="flex flex-col justify-between gap-2 rounded-lg border border-slate-200 p-3"
+                className="flex flex-col justify-between gap-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-3.5"
               >
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <p className="text-sm font-semibold text-slate-900">{act.label}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <p className="text-sm font-semibold text-[var(--foreground)]">{act.label}</p>
                     {act.priority && (
                       <StatusBadge tone={PRIORITY_BADGE[act.priority].tone}>
                         {PRIORITY_BADGE[act.priority].label}
                       </StatusBadge>
                     )}
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">{act.reason}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--foreground-muted)]">
+                    {act.reason}
+                  </p>
                 </div>
                 <Button
                   size="sm"
@@ -228,6 +240,7 @@ export function AiAnalysisResultView({
                   onClick={() => navigate(ACTION_ROUTES[act.type] ?? '/app')}
                 >
                   Buka Halaman Terkait
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </div>
             ))}
@@ -236,15 +249,15 @@ export function AiAnalysisResultView({
       )}
 
       {onSelectSuggestedQuestion && result.suggestedQuestions && result.suggestedQuestions.length > 0 && (
-        <div className="space-y-1.5 border-t border-slate-100 pt-3">
-          <p className="text-xs font-semibold text-slate-600">Pertanyaan Lanjutan</p>
+        <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+          <p className="text-xs font-semibold text-[var(--foreground-muted)]">Pertanyaan Lanjutan</p>
           <div className="flex flex-wrap gap-1.5">
             {result.suggestedQuestions.map((sq, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => onSelectSuggestedQuestion(sq)}
-                className="cursor-pointer rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-left text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                className="cursor-pointer rounded-[8px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] px-3 py-1.5 text-left text-xs font-medium text-[var(--primary-text)] transition-colors hover:opacity-90"
               >
                 {sq}
               </button>
@@ -253,9 +266,9 @@ export function AiAnalysisResultView({
         </div>
       )}
 
-      <div className="grid gap-3 border-t border-slate-100 pt-3 text-xs text-slate-600 sm:grid-cols-2">
+      <div className="grid gap-3 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--foreground-muted)] sm:grid-cols-2">
         <div>
-          <p className="font-semibold text-slate-700">Asumsi</p>
+          <p className="font-semibold text-[var(--foreground-secondary)]">Asumsi</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {result.assumptions.map((a, idx) => (
               <li key={idx}>{a}</li>
@@ -263,7 +276,7 @@ export function AiAnalysisResultView({
           </ul>
         </div>
         <div>
-          <p className="font-semibold text-slate-700">Keterbatasan</p>
+          <p className="font-semibold text-[var(--foreground-secondary)]">Keterbatasan</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {result.limitations.map((l, idx) => (
               <li key={idx}>{l}</li>

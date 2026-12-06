@@ -77,7 +77,6 @@ export function AiAnalystPage() {
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [deleteSinglePairId, setDeleteSinglePairId] = useState<string | null>(null);
 
-  // Fetch cached AI health once on mount (does NOT consume external AI quota)
   useEffect(() => {
     const controller = new AbortController();
     fetchAiHealth(controller.signal)
@@ -128,7 +127,6 @@ export function AiAnalystPage() {
     });
   }, [activeBusiness, summary, productCalcs, activeIngredients, activeAlerts, activeScenarios]);
 
-  // Group history entries into user+assistant pairs for clean per-conversation deletion & timestamps
   const conversationPairs = useMemo(() => {
     const pairs: Array<{
       id: string;
@@ -170,8 +168,6 @@ export function AiAnalystPage() {
 
   if (!activeBusiness) return null;
 
-  // Privacy consent requirement: demo synthetic profiles proceed with notice;
-  // local (non-demo) profiles require explicit user opt-in before sending metrics to external AI.
   const canInvokeAi = activeBusiness.mode === 'demo' || aiExternalConsent;
 
   const ask = (
@@ -190,7 +186,6 @@ export function AiAnalystPage() {
       return;
     }
 
-    // Section 20: Handle out-of-scope, ambiguous, and manual/non-API price queries locally (0 Gemini quota)
     if (kind === 'general_qa') {
       const localResponse = evaluateLocalChatShortcut({
         question: trimmed,
@@ -249,7 +244,6 @@ export function AiAnalystPage() {
     ask('general_qa', question);
   };
 
-  // Section 25: Never display raw model name, provider URL, or technical code in regular user UI
   const healthBadge = (() => {
     if (!aiHealth) return <StatusBadge tone="neutral">Memeriksa status MarginGuard AI...</StatusBadge>;
     if (aiHealth.status === 'available') {
@@ -265,7 +259,7 @@ export function AiAnalystPage() {
   })();
 
   return (
-    <div className="space-y-5">
+    <div className="mg-page-enter space-y-5">
       <PageHeader
         title="MarginGuard AI — Asisten Bisnis"
         subtitle="Tanyakan tentang harga bahan, biaya produksi (HPP), keuntungan, arus kas, risiko, atau strategi usaha Anda. Jawaban disusun dari data usaha aktif tanpa mengubah transaksi."
@@ -279,7 +273,7 @@ export function AiAnalystPage() {
                 onClick={() => setConfirmClearOpen(true)}
                 data-testid="ai-clear-chat-btn"
               >
-                <Trash2 className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
+                <Trash2 className="h-3.5 w-3.5 text-[var(--danger-text)]" aria-hidden="true" />
                 Hapus Semua Riwayat
               </Button>
             )}
@@ -287,15 +281,65 @@ export function AiAnalystPage() {
         }
       />
 
-      {/* Privacy Notice & Optional History Persistence Toggle (Sections 22 & 25) */}
+      {/* Grounded Active-Profile Context Summary Strip */}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
+            Konteks Data Usaha Aktif — {activeBusiness.name} ({range.label})
+          </p>
+          <span className="text-[11px] text-[var(--foreground-subtle)]">
+            Sumber tunggal jawaban AI
+          </span>
+        </div>
+        <div className="mt-3 grid gap-2.5 text-xs tabular-nums sm:grid-cols-3 lg:grid-cols-5">
+          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
+            <span className="block text-[11px] text-[var(--foreground-muted)]">Omzet</span>
+            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+              {summary.hasData ? formatRp(summary.revenueRp) : 'Belum ada data'}
+            </strong>
+          </div>
+          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
+            <span className="block text-[11px] text-[var(--foreground-muted)]">
+              Estimasi Laba Ops
+            </span>
+            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+              {summary.hasData ? formatRp(summary.estimatedOperatingProfitRp) : 'Belum ada data'}
+            </strong>
+          </div>
+          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
+            <span className="block text-[11px] text-[var(--foreground-muted)]">
+              Arus Kas Bersih
+            </span>
+            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+              {summary.hasData ? formatRp(summary.netCashflowRp) : 'Belum ada data'}
+            </strong>
+          </div>
+          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
+            <span className="block text-[11px] text-[var(--foreground-muted)]">Margin Kotor</span>
+            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+              {formatPct(summary.weightedGrossMarginPct)}
+            </strong>
+          </div>
+          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
+            <span className="block text-[11px] text-[var(--foreground-muted)]">Risiko Aktif</span>
+            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+              {activeAlerts.filter((a) => a.status !== 'resolved').length} sinyal
+            </strong>
+          </div>
+        </div>
+      </Card>
+
+      {/* Privacy Notice & Optional History Persistence Toggle */}
       <InlineAlert tone="info" title="Privasi & Pengaturan Riwayat Percakapan">
         <div className="space-y-2.5">
           <p>
-            Saat Anda mengirim pertanyaan, MarginGuard hanya mengirimkan ringkasan angka usaha yang relevan pada profil aktif (tanpa data pelanggan, tanpa profil lain, tanpa seluruh penyimpanan perangkat) ke layanan AI eksternal untuk menyusun penjelasan.
+            Saat Anda mengirim pertanyaan, MarginGuard hanya mengirimkan ringkasan angka usaha yang
+            relevan pada profil aktif (tanpa data pelanggan, tanpa profil lain, tanpa seluruh
+            penyimpanan perangkat) ke layanan AI eksternal untuk menyusun penjelasan.
           </p>
 
           {activeBusiness.mode === 'local' ? (
-            <label className="flex items-start gap-2 font-medium text-blue-950">
+            <label className="flex cursor-pointer items-start gap-2 font-medium">
               <input
                 type="checkbox"
                 checked={aiExternalConsent}
@@ -303,17 +347,18 @@ export function AiAnalystPage() {
                 data-testid="ai-privacy-consent-checkbox"
               />
               <span>
-                Saya menyetujui pengiriman ringkasan angka usaha profil lokal ini untuk dianalisis oleh MarginGuard AI.
+                Saya menyetujui pengiriman ringkasan angka usaha profil lokal ini untuk dianalisis
+                oleh MarginGuard AI.
               </span>
             </label>
           ) : (
-            <p className="flex items-center gap-1.5 text-xs font-medium text-blue-950">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <p className="flex items-center gap-1.5 text-xs font-medium">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Profil ini menggunakan data demo sintetis (bukan data usaha nyata).
             </p>
           )}
 
-          <label className="flex items-start gap-2 border-t border-blue-200/70 pt-2 text-xs text-blue-950">
+          <label className="flex cursor-pointer items-start gap-2 border-t border-current/15 pt-2 text-xs">
             <input
               type="checkbox"
               checked={aiHistoryPersistEnabled}
@@ -321,43 +366,20 @@ export function AiAnalystPage() {
               data-testid="ai-history-persist-toggle"
             />
             <span>
-              <strong>Simpan riwayat percakapan di perangkat ini</strong> (dipisahkan per profil usaha). Jika tidak dicentang, percakapan hanya tampil selama sesi ini dan tidak disimpan permanen.
+              <strong>Simpan riwayat percakapan di perangkat ini</strong> (dipisahkan per profil
+              usaha). Jika tidak dicentang, percakapan hanya tampil selama sesi ini dan tidak
+              disimpan permanen.
             </span>
           </label>
         </div>
       </InlineAlert>
 
-      {/* Grounded Active-Profile Metric Preview */}
-      <Card>
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Ringkasan Data Usaha Aktif — {activeBusiness.name} ({range.label})
-        </p>
-        <div className="mt-2.5 flex flex-wrap gap-2 text-xs tabular-nums">
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 font-medium text-slate-800">
-            Omzet: {summary.hasData ? formatRp(summary.revenueRp) : 'Belum ada data'}
-          </span>
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 font-medium text-slate-800">
-            Estimasi Laba Ops:{' '}
-            {summary.hasData ? formatRp(summary.estimatedOperatingProfitRp) : 'Belum ada data'}
-          </span>
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 font-medium text-slate-800">
-            Arus Kas Bersih: {summary.hasData ? formatRp(summary.netCashflowRp) : 'Belum ada data'}
-          </span>
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 font-medium text-slate-800">
-            Margin Kotor: {formatPct(summary.weightedGrossMarginPct)}
-          </span>
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 font-medium text-slate-800">
-            Risiko Aktif: {activeAlerts.filter((a) => a.status !== 'resolved').length}
-          </span>
-        </div>
-      </Card>
-
-      {/* Categorized Deterministic Suggested Questions + Free-Text Chat Input (Sections 20 & 21) */}
+      {/* Categorized Suggested Questions + Composer */}
       <Card className="space-y-4">
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-slate-600">
-              Pertanyaan Rekomendasi (sesuai kondisi profil aktif):
+            <p className="text-xs font-semibold text-[var(--foreground-secondary)]">
+              Pertanyaan Rekomendasi (sesuai kondisi profil aktif)
             </p>
             <Button
               size="sm"
@@ -385,11 +407,14 @@ export function AiAnalystPage() {
                 key={sq.label}
                 size="sm"
                 variant="secondary"
+                className="h-auto whitespace-normal text-left"
                 disabled={aiSession.loading || !canInvokeAi}
                 onClick={() => ask(sq.kind, sq.label)}
-                data-testid={idx === 0 ? 'ai-quick-health' : idx === 1 ? 'ai-quick-risk' : undefined}
+                data-testid={
+                  idx === 0 ? 'ai-quick-health' : idx === 1 ? 'ai-quick-risk' : undefined
+                }
               >
-                <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+                <Bot className="h-3.5 w-3.5 text-[var(--primary-text)]" aria-hidden="true" />
                 {sq.label}
               </Button>
             ))}
@@ -397,12 +422,12 @@ export function AiAnalystPage() {
 
           {showMoreQuestions && (
             <div
-              className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-2"
+              className="grid gap-3.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5 sm:grid-cols-2"
               data-testid="ai-categorized-questions"
             >
               {suggestedBundle.categories.map((cat) => (
                 <div key={cat.id} className="space-y-1.5">
-                  <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                  <p className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
                     {cat.title}
                   </p>
                   <div className="flex flex-col gap-1.5">
@@ -415,7 +440,7 @@ export function AiAnalystPage() {
                           setShowMoreQuestions(false);
                           ask(qItem.kind, qItem.label);
                         }}
-                        className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="cursor-pointer rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-xs font-medium text-[var(--foreground-secondary)] transition-colors hover:border-[var(--primary-soft-border)] hover:bg-[var(--primary-soft)] hover:text-[var(--primary-text)] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {qItem.label}
                       </button>
@@ -439,7 +464,7 @@ export function AiAnalystPage() {
                 if (questionErr) setQuestionErr(null);
               }}
               placeholder="Ketik pertanyaan Anda sendiri, misal: Harga sawi berapa? atau Produk mana paling untung?"
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+              className="mg-input flex-1 px-3.5 py-2.5"
               data-testid="ai-question-input"
             />
             <Button
@@ -452,7 +477,11 @@ export function AiAnalystPage() {
             </Button>
           </div>
           {questionErr && (
-            <p role="alert" className="text-xs font-medium text-red-700" data-testid="ai-input-error">
+            <p
+              role="alert"
+              className="text-xs font-medium text-[var(--danger-text)]"
+              data-testid="ai-input-error"
+            >
               {questionErr}
             </p>
           )}
@@ -475,7 +504,7 @@ export function AiAnalystPage() {
         />
       )}
 
-      {/* Profile-Isolated Conversation Thread with Timestamps, Stale Data Warning, Per-Item Delete (Section 22) */}
+      {/* Conversation Thread */}
       <section aria-label="Riwayat percakapan MarginGuard AI" className="space-y-4">
         {conversationPairs.length === 0 && !aiSession.loading && !aiSession.error ? (
           <EmptyState
@@ -483,7 +512,7 @@ export function AiAnalystPage() {
             description="Pilih pertanyaan rekomendasi di atas atau ketik pertanyaan Anda sendiri mengenai harga bahan, HPP, margin, arus kas, atau keputusan usaha."
           />
         ) : (
-          <div className="space-y-5" data-testid="ai-chat-thread">
+          <div className="space-y-4" data-testid="ai-chat-thread">
             {conversationPairs.map((pair) => {
               const isStale = Boolean(
                 pair.assistantEntry?.dataFingerprint &&
@@ -493,10 +522,10 @@ export function AiAnalystPage() {
               return (
                 <div
                   key={pair.id}
-                  className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5"
+                  className="space-y-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5 sm:p-4"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span className="inline-flex items-center gap-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--foreground-muted)]">
+                    <span className="inline-flex items-center gap-1.5">
                       <Clock className="h-3 w-3" aria-hidden="true" />
                       {formatChatTime(pair.createdAt)}
                     </span>
@@ -507,21 +536,27 @@ export function AiAnalystPage() {
                       data-testid={`delete-chat-pair-${pair.id}`}
                       onClick={() => setDeleteSinglePairId(pair.id)}
                     >
-                      <Trash2 className="h-3 w-3 text-rose-600" aria-hidden="true" />
+                      <Trash2
+                        className="h-3.5 w-3.5 text-[var(--danger-text)]"
+                        aria-hidden="true"
+                      />
                       Hapus
                     </Button>
                   </div>
 
                   {pair.userEntry && (
-                    <div className="ml-auto max-w-2xl rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
-                      <p className="text-[11px] font-semibold uppercase text-emerald-800">Anda</p>
-                      <p className="mt-0.5 break-words">{pair.userEntry.content}</p>
+                    <div className="ml-auto max-w-2xl rounded-[10px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] px-4 py-3 text-sm text-[var(--foreground)]">
+                      <p className="text-[11px] font-semibold tracking-wide text-[var(--primary-text)] uppercase">
+                        Pertanyaan Anda
+                      </p>
+                      <p className="mt-0.5 break-words leading-relaxed">{pair.userEntry.content}</p>
                     </div>
                   )}
 
                   {isStale && (
                     <InlineAlert tone="warning" title="Data usaha telah berubah">
-                      Jawaban di bawah ini dibuat sebelum perubahan data terbaru pada profil Anda, sehingga angkanya mungkin tidak lagi mencerminkan kondisi usaha saat ini.
+                      Jawaban di bawah ini dibuat sebelum perubahan data terbaru pada profil Anda,
+                      sehingga angkanya mungkin tidak lagi mencerminkan kondisi usaha saat ini.
                     </InlineAlert>
                   )}
 
@@ -541,15 +576,17 @@ export function AiAnalystPage() {
         )}
       </section>
 
-      {/* Delete Single Conversation Confirmation Modal (Sections 13 & 22) */}
+      {/* Delete Single Conversation Confirmation Modal */}
       <Modal
         open={Boolean(deleteSinglePairId)}
         title="Hapus Percakapan Ini?"
         onClose={() => setDeleteSinglePairId(null)}
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-700">
-            Percakapan yang dipilih akan dihapus dari riwayat profil <strong>{activeBusiness.name}</strong>. Data usaha dan transaksi Anda tidak akan berubah.
+          <p className="text-sm leading-relaxed text-[var(--foreground-secondary)]">
+            Percakapan yang dipilih akan dihapus dari riwayat profil{' '}
+            <strong className="text-[var(--foreground)]">{activeBusiness.name}</strong>. Data usaha
+            dan transaksi Anda tidak akan berubah.
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDeleteSinglePairId(null)}>
@@ -571,15 +608,18 @@ export function AiAnalystPage() {
         </div>
       </Modal>
 
-      {/* Clear All Conversation Confirmation Modal (Sections 13 & 22) */}
+      {/* Clear All Conversation Confirmation Modal */}
       <Modal
         open={confirmClearOpen}
         title="Hapus Semua Riwayat Percakapan?"
         onClose={() => setConfirmClearOpen(false)}
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-700">
-            Seluruh riwayat percakapan MarginGuard AI untuk profil <strong>{activeBusiness.name}</strong> akan dihapus permanen dari perangkat ini dan cache terkait akan dibersihkan. Data usaha dan transaksi Anda tetap aman.
+          <p className="text-sm leading-relaxed text-[var(--foreground-secondary)]">
+            Seluruh riwayat percakapan MarginGuard AI untuk profil{' '}
+            <strong className="text-[var(--foreground)]">{activeBusiness.name}</strong> akan dihapus
+            permanen dari perangkat ini dan cache terkait akan dibersihkan. Data usaha dan transaksi
+            Anda tetap aman.
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirmClearOpen(false)}>

@@ -1,8 +1,8 @@
 # MarginGuard 2.0 — Development Progress
 
-**Tanggal Pembaruan:** 5 Desember 2026  
+**Tanggal Pembaruan:** 6 Desember 2026  
 **Tim:** MUDAY (TECHCOMFEST 2027)  
-**Status Fase:** **`PHASE 1 FEATURE FREEZE — READY FOR PHASE 2`** *(Desain UI/UX Final + Light/Dark/System Mode)*
+**Status Fase:** **`PHASE 2 VISUAL REFINEMENT COMPLETE — READY FOR VISUAL REVIEW`** *(Master Design Reference Redesign, 10-Palette Appearance System, Responsive Adaptation & Performance Optimization — Branch `phase-2/ui-redesign-and-theming`)*
 
 ---
 
@@ -19,7 +19,7 @@
 | F07 | Financial Health Dashboard (HERO) | **STABLE (PASS)** | KPI lengkap; filter WIB; grafik + tabel teks; sinyal kesehatan spesifik data aktual (atau *"Belum cukup data untuk menilai kondisi usaha Anda"*); tombol *Simulasikan Solusi* terhubung ke Simulator. |
 | F08 | Decision Simulator (HERO) | **STABLE (PASS)** | *Kondisi Awal (Baseline)* terkunci + konfirmasi kunci ulang; prefill otomatis konteks Risk Radar; bahasa UMKM (*Perkiraan Margin Keuntungan*, *Minimal Penjualan agar Keuntungan Tetap Sama*); konfirmasi hapus skenario; 0 mutasi transaksi aktual. |
 | F09 | Explainable AI Business Analyst (`MarginGuard AI`) | **STABLE (LIVE GEMINI VERIFIED — PASS)** | Terintegrasi live melalui `AiProviderAdapter` + `GeminiAdapter` (single `GEMINI_API_KEY`, tanpa rotasi multi-key), context engine minimum, validasi faktual & semantik (`Rp1.000`/`Rp27.500` terverifikasi live!), chatbot lokal 0 kuota (di luar scope & harga manual sawi), 4 kategori saran adaptif, riwayat opsional per profil, cache + deduplication + RPM/RPD limiter terkonfigurasi, branding bersih **`MarginGuard AI`** (0 nama model di UI), serta `Analisis Otomatis Sederhana` fallback. |
-| F10 | UI/UX Sementara, Responsivitas & Public Demo | **STABLE (PASS)** | Semantic tokens siap di-theme; 5 breakpoint (360–1440px) lulus tanpa overflow; 404 & deep link aktif. |
+| F10 | Premium UI/UX Redesign, Appearance System & Responsive App | **PHASE 2 REFINED (PASS)** | Redesign struktural berbasis **Master Design Reference** (Dashboard 3 kolom asimetris, hero Margin Kotor Tertimbang, waterfall tekanan margin berpola *hatched* pure-CSS, kartu spotlight atmosferik Profit Risk Radar, *Perlu Perhatian Anda*, sidebar `232↔68px` pil aktif solid), 10 palet warna × Light/Dark + System Mode dengan anti-flash script, 6 viewport (`360–1920px`) 0 overflow & 0 mobile clipping, entrance animation CSS ringan (`prefers-reduced-motion`), serta *viewport lazy-mount* Recharts (Mobile Dashboard JS turun −37,8% & TBT turun −43,1%, Simulator JS turun −39,2%). |
 
 ## 2. Pencapaian Tahap Stabilisasi
 
@@ -32,7 +32,15 @@
 - **Kesiapan UAT Manual**: Checklist pengujian manusia tersedia di [docs/MANUAL_TEST_CHECKLIST.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/MANUAL_TEST_CHECKLIST.md).
 - **Laporan Audit & Bug**: Terdokumentasi di [docs/AUDIT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/AUDIT_REPORT.md), [docs/BUG_FIX_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/BUG_FIX_REPORT.md), [docs/AI_INTEGRATION_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/AI_INTEGRATION_REPORT.md), dan [docs/PERFORMANCE_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PERFORMANCE_REPORT.md).
 
-## 3. Item yang Sengaja Ditunda (Sesuai Rencana Tim)
+## 3. Pencapaian Phase 2 (Master Design Reference Visual Refinement, Appearance System & Optimasi Performa)
 
-1. **PHASE 2 — Desain UI/UX Final + Light/Dark/System Mode**: Menunggu aset/design system final dari anggota tim UI/UX (panduan di [docs/FEATURE_FREEZE.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/FEATURE_FREEZE.md) dan [docs/UX_HANDOFF.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_HANDOFF.md)).
-2. **Public Deployment (`T39`), Usability Testing UMKM (`T45`), Backup P1 (`T43`) & Video Demo**: Dilaksanakan setelah PHASE 2 selesai.
+- **Master Design Reference Redesign & Design System:** Dashboard direkonstruksi menjadi komposisi 3 kolom asimetris (`max-w-[1680px]`, hero `Margin Kotor Tertimbang`, waterfall tekanan margin & porsi biaya HPP berpola *hatched* pure-CSS, kartu spotlight atmosferik Profit Risk Radar, *Perlu Perhatian Anda*, dan grafik tren *hatched* SVG) dan diturunkan konsisten ke seluruh 12 halaman, `ui.tsx`, `AppShell.tsx`, `AiExplainDrawer.tsx`, serta 3 komponen chart ([docs/DESIGN_SYSTEM.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/DESIGN_SYSTEM.md)) dengan **0 sisa kelas warna statis/emerald**.
+- **Appearance System (20 Kombinasi + System Mode):** Menu **Tampilan** di `/app/pengaturan` mendukung **Terang / Gelap / Ikuti Perangkat**, 10 palet warna (`Ink & Cobalt`, `Graphite`, `Midnight`, `Sandstone`, `Burgundy`, `Terracotta`, `Slate`, `Plum`, `Copper`, `Monochrome`) lengkap dengan token spotlight & sidebar khusus per palet, preview kartu + indikator aktif, tombol *Kembali ke Tampilan Bawaan*, anti-flash pre-paint di `index.html`, serta 0 global React re-render / 0 API call saat mengganti tema.
+- **App Shell & Mobile Adaptation:** Sidebar desktop collapsible/expandable (`232px ↔ 68px`) dengan pil aktif solid dan avatar profil bawah, header mobile ringkas tanpa duplikasi nama profil, 5-item safe-area bottom nav, `min-w-0` grid anti-clipping, serta relokasi toast ke kanan-bawah desktop / atas bottom-nav mobile.
+- **Optimasi Performa:** Pemisahan lazy-loading 3 komponen chart + *viewport lazy-mount* (`IntersectionObserver` `rootMargin: 0px`) pada `DashboardTrendChart` memangkas initial JS Mobile Dashboard sebesar **−409 kB (−37,8% vs baseline)**, memotong TBT mobile sebesar **−43,1%**, menghemat initial JS Simulator **−39,2%**, dan menjaga TBT seluruh 4 rute desktop lebih baik dari baseline dengan `CLS = 0,000` dan beban font `0 kB`.
+- **Dokumentasi & Bukti Visual Phase 2:** [docs/PHASE_2_VISUAL_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_VISUAL_REFINEMENT_REPORT.md), [docs/DESIGN_SYSTEM.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/DESIGN_SYSTEM.md), [docs/PHASE_2_IMPLEMENTATION_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_IMPLEMENTATION_REPORT.md), [docs/PHASE_2_TESTING_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_TESTING_REPORT.md), [docs/PHASE_2_PERFORMANCE_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_PERFORMANCE_REPORT.md), serta 43 screenshot sebelum/sesudah & 10 palet di `docs/phase-2-screenshots/`.
+
+## 4. Item Tahap Berikutnya (Menunggu Visual Review & Persetujuan Tim)
+
+1. **Visual Review & Persetujuan Merge Phase 2:** Review oleh tim pada branch `phase-2/ui-redesign-and-theming` sebelum merge ke `main`.
+2. **Phase 3 — Public Deployment (`T39`), Usability Testing UMKM (`T45`), Backup P1 (`T43`) & Video Demo:** Dilaksanakan setelah Phase 2 disetujui tim.

@@ -52,7 +52,6 @@ export function ProductsPage() {
   const [rows, setRows] = useState<DraftRecipeRow[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Target margin calculator modal
   const [calcModalProd, setCalcModalProd] = useState<{
     product: Product;
     hppRp: number;
@@ -169,7 +168,9 @@ export function ProductsPage() {
 
     const uniqueIds = new Set(parsedItems.map((i) => i.ingredientId));
     if (uniqueIds.size !== parsedItems.length) {
-      setFormError('Bahan yang sama tidak boleh dimasukkan dua kali dalam satu resep — gabungkan takarannya.');
+      setFormError(
+        'Bahan yang sama tidak boleh dimasukkan dua kali dalam satu resep — gabungkan takarannya.'
+      );
       return;
     }
 
@@ -195,10 +196,10 @@ export function ProductsPage() {
     : null;
 
   return (
-    <div className="space-y-5">
+    <div className="mg-page-enter space-y-5">
       <PageHeader
         title="Produk & Resep (Hitung HPP)"
-        subtitle="Hitung HPP (biaya untuk menghasilkan satu porsi produk) secara transparan berdasarkan harga beli terakhir."
+        subtitle="HPP adalah biaya untuk menghasilkan satu porsi produk — dihitung transparan berdasarkan harga beli terakhir bahan baku Anda."
         actions={
           <Button
             onClick={openCreateModal}
@@ -206,7 +207,7 @@ export function ProductsPage() {
             data-testid="btn-add-product"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Tambah Produk & Resep
+            Tambah Produk &amp; Resep
           </Button>
         }
       />
@@ -221,7 +222,8 @@ export function ProductsPage() {
             </Button>
           }
         >
-          Untuk menyusun resep dan menghitung HPP, catat minimal satu bahan baku beserta harga belinya.
+          Untuk menyusun resep dan menghitung HPP, catat minimal satu bahan baku beserta harga
+          belinya.
         </InlineAlert>
       )}
 
@@ -257,10 +259,10 @@ export function ProductsPage() {
 
             return (
               <Card key={prod.id} className="space-y-4">
-                <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-3.5 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-bold text-slate-900">{prod.name}</h2>
+                      <h2 className="text-lg font-semibold text-[var(--foreground)]">{prod.name}</h2>
                       <StatusBadge tone={calc.status === 'complete' ? 'success' : 'danger'}>
                         {calc.status === 'complete' ? 'HPP Lengkap' : 'HPP belum lengkap'}
                       </StatusBadge>
@@ -270,9 +272,11 @@ export function ProductsPage() {
                           : 'Per porsi'}
                       </StatusBadge>
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-[var(--foreground-muted)]">
                       {calc.costBasisLabel} • Versi resep v{prod.recipeVersion}
-                      {prod.assumedDailyVolume ? ` • Asumsi volume ${prod.assumedDailyVolume} porsi/hari` : ''}
+                      {prod.assumedDailyVolume
+                        ? ` • Asumsi volume ${prod.assumedDailyVolume} porsi/hari`
+                        : ''}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -301,14 +305,20 @@ export function ProductsPage() {
                       data-testid={`btn-delete-product-${prod.id}`}
                       onClick={() => setDeleteTargetProduct(prod)}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
+                      <Trash2
+                        className="h-3.5 w-3.5 text-[var(--danger-text)]"
+                        aria-hidden="true"
+                      />
                       Hapus
                     </Button>
                   </div>
                 </div>
 
                 {calc.status === 'incomplete' && (
-                  <InlineAlert tone="danger" title="HPP belum lengkap — subtotal parsial tidak dipublikasikan">
+                  <InlineAlert
+                    tone="danger"
+                    title="HPP belum lengkap — subtotal parsial tidak dipublikasikan"
+                  >
                     <ul className="list-disc pl-4">
                       {calc.incompleteReasons.map((r, i) => (
                         <li key={i}>{r}</li>
@@ -317,35 +327,39 @@ export function ProductsPage() {
                   </InlineAlert>
                 )}
 
-                {/* Headline numbers */}
-                <div className="grid gap-3 sm:grid-cols-4">
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <p className="text-xs text-slate-500">Harga Jual Aktual</p>
-                    <p className="mt-0.5 text-lg font-bold text-slate-900 tabular-nums">
+                {/* Headline numbers (Larger Editorial Hierarchy) */}
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+                    <p className="text-xs font-medium text-[var(--foreground-muted)]">
+                      Harga Jual Aktual
+                    </p>
+                    <p className="mt-1.5 text-2xl font-semibold tracking-[-0.02em] text-[var(--foreground)] tabular-nums">
                       {formatRp(prod.sellingPriceRp)}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <p className="text-xs text-slate-500">HPP / Porsi</p>
+                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+                    <p className="text-xs font-medium text-[var(--foreground-muted)]">HPP / Porsi</p>
                     <p
                       data-testid={`product-hpp-${prod.id}`}
-                      className="mt-0.5 text-lg font-bold text-slate-900 tabular-nums"
+                      className="mt-1.5 text-2xl font-semibold tracking-[-0.02em] text-[var(--foreground)] tabular-nums"
                     >
                       {calc.hppPerPortionRp !== null ? formatRp(calc.hppPerPortionRp) : 'N/A'}
                     </p>
                     {prod.batchYield > 1 && calc.hppPerBatchRp !== null && (
-                      <p className="text-[11px] text-slate-500">
+                      <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)] tabular-nums">
                         Total batch: {formatRp(calc.hppPerBatchRp)}
                       </p>
                     )}
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <p className="text-xs text-slate-500">Laba Kotor / Porsi</p>
+                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+                    <p className="text-xs font-medium text-[var(--foreground-muted)]">
+                      Laba Kotor / Porsi
+                    </p>
                     <p
-                      className={`mt-0.5 text-lg font-bold tabular-nums ${
+                      className={`mt-1.5 text-2xl font-semibold tracking-[-0.02em] tabular-nums ${
                         calc.grossProfitPerPortionRp !== null && calc.grossProfitPerPortionRp <= 0
-                          ? 'text-red-700'
-                          : 'text-emerald-700'
+                          ? 'text-[var(--danger-text)]'
+                          : 'text-[var(--success-text)]'
                       }`}
                     >
                       {calc.grossProfitPerPortionRp !== null
@@ -353,44 +367,48 @@ export function ProductsPage() {
                         : 'N/A'}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <p className="text-xs text-slate-500">Margin Kotor</p>
-                    <p className="mt-0.5 text-lg font-bold text-slate-900 tabular-nums">
+                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+                    <p className="text-xs font-medium text-[var(--foreground-muted)]">
+                      Margin Kotor
+                    </p>
+                    <p className="mt-1.5 text-2xl font-semibold tracking-[-0.02em] text-[var(--foreground)] tabular-nums">
                       {formatPct(calc.grossMarginPct)}
                     </p>
                     {effectiveTarget !== null && (
-                      <p className="text-[11px] text-slate-500">Target: {effectiveTarget}%</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)] tabular-nums">
+                        Target: {effectiveTarget}%
+                      </p>
                     )}
                   </div>
                 </div>
 
                 {/* Recipe Breakdown Table */}
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 text-slate-500">
+                  <table className="w-full min-w-[520px] text-left text-xs">
+                    <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
                       <tr>
-                        <th className="py-2 pr-3">Bahan</th>
-                        <th className="py-2 pr-3">Takaran</th>
-                        <th className="py-2 pr-3">Harga Beli Terakhir</th>
-                        <th className="py-2 pr-3">Sumber / Mapping</th>
-                        <th className="py-2 text-right">Biaya ({prod.batchYield > 1 ? 'Batch' : 'Porsi'})</th>
+                        <th className="py-2 pr-3 font-medium">Bahan</th>
+                        <th className="py-2 pr-3 font-medium">Takaran</th>
+                        <th className="py-2 pr-3 font-medium">Harga Beli Terakhir</th>
+                        <th className="py-2 pr-3 font-medium">Cara Pantau</th>
+                        <th className="py-2 text-right font-medium">
+                          Biaya ({prod.batchYield > 1 ? 'Batch' : 'Porsi'})
+                        </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                    <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
                       {calc.items.map((item) => (
                         <tr key={item.recipeItemId}>
-                          <td className="py-2 pr-3 font-medium text-slate-900">
-                            {item.ingredientName}
-                          </td>
-                          <td className="py-2 pr-3">
+                          <td className="py-2.5 pr-3 font-medium">{item.ingredientName}</td>
+                          <td className="py-2.5 pr-3 text-[var(--foreground-secondary)]">
                             {formatNumberId(item.quantity)} {item.unit}
                           </td>
-                          <td className="py-2 pr-3">
+                          <td className="py-2.5 pr-3 text-[var(--foreground-secondary)]">
                             {item.unitPricePerBaseRp !== null && item.baseUnit
                               ? `${formatRp(item.unitPricePerBaseRp)}/${item.baseUnit}`
                               : '—'}
                           </td>
-                          <td className="py-2 pr-3">
+                          <td className="py-2.5 pr-3">
                             {item.valid ? (
                               <StatusBadge
                                 tone={
@@ -402,25 +420,28 @@ export function ProductsPage() {
                                 }
                               >
                                 {item.mappingType === 'direct'
-                                  ? 'Terpantau Pasar'
+                                  ? 'Pantau Otomatis'
                                   : item.mappingType === 'proxy'
-                                    ? 'Proxy Tren'
+                                    ? 'Indikasi Tren'
                                     : 'Manual'}
                               </StatusBadge>
                             ) : (
                               <StatusBadge tone="danger">{item.error ?? 'Error'}</StatusBadge>
                             )}
                           </td>
-                          <td className="py-2 text-right font-medium text-slate-900">
+                          <td className="py-2.5 text-right font-medium">
                             {item.itemCostBatchRp !== null ? formatRp(item.itemCostBatchRp) : 'N/A'}
                           </td>
                         </tr>
                       ))}
-                      <tr className="bg-slate-50/70">
-                        <td className="py-2 pr-3 font-medium text-slate-700" colSpan={4}>
+                      <tr className="bg-[var(--surface-muted)]">
+                        <td
+                          className="px-2 py-2.5 font-medium text-[var(--foreground-secondary)]"
+                          colSpan={4}
+                        >
                           Biaya Produksi Tambahan (gas, listrik, bumbu pelengkap per batch)
                         </td>
-                        <td className="py-2 text-right font-medium text-slate-900">
+                        <td className="px-2 py-2.5 text-right font-semibold">
                           {formatRp(prod.extraProductionCostRp)}
                         </td>
                       </tr>
@@ -429,17 +450,25 @@ export function ProductsPage() {
                 </div>
 
                 {/* BR17 Market Coverage Disclosure */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-xs text-[var(--foreground-muted)]">
                   <span>
-                    <strong>Cakupan Referensi Pasar (biaya bahan):</strong>{' '}
-                    <span data-testid={`product-coverage-${prod.id}`} className="font-bold text-slate-900">
+                    <strong className="text-[var(--foreground)]">
+                      Cakupan Referensi Pasar (biaya bahan):
+                    </strong>{' '}
+                    <span
+                      data-testid={`product-coverage-${prod.id}`}
+                      className="font-semibold text-[var(--foreground)] tabular-nums"
+                    >
                       {formatPct(calc.coverage.coveragePct)}
                     </span>{' '}
                     ({formatRp(calc.coverage.monitoredDirectCostRp)} dari{' '}
-                    {formatRp(calc.coverage.totalIngredientCostRp)} biaya bahan, tidak termasuk biaya produksi tambahan).
+                    {formatRp(calc.coverage.totalIngredientCostRp)} biaya bahan, tidak termasuk
+                    biaya produksi tambahan).
                   </span>
-                  <span>
-                    Terpantau: {calc.coverage.monitoredIngredientCount} • Proxy: {calc.coverage.proxyIngredientCount} • Manual: {calc.coverage.manualIngredientCount}
+                  <span className="tabular-nums">
+                    Otomatis: {calc.coverage.monitoredIngredientCount} • Indikasi:{' '}
+                    {calc.coverage.proxyIngredientCount} • Manual:{' '}
+                    {calc.coverage.manualIngredientCount}
                   </span>
                 </div>
               </Card>
@@ -458,7 +487,10 @@ export function ProductsPage() {
           {formError && <InlineAlert tone="danger">{formError}</InlineAlert>}
 
           <div>
-            <label htmlFor="prod-name" className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="prod-name"
+              className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+            >
               Nama Produk *
             </label>
             <input
@@ -467,14 +499,17 @@ export function ProductsPage() {
               value={prodName}
               onChange={(e) => setProdName(e.target.value)}
               placeholder="Contoh: Mi Ayam Bakso"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mg-input mt-1 px-3 py-2"
               required
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="prod-sell" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="prod-sell"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Harga Jual / Porsi (Rp) *
               </label>
               <input
@@ -484,12 +519,15 @@ export function ProductsPage() {
                 step="1"
                 value={sellingPriceStr}
                 onChange={(e) => setSellingPriceStr(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
                 required
               />
             </div>
             <div>
-              <label htmlFor="prod-extra" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="prod-extra"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Biaya Produksi Tambahan / Batch (Rp)
               </label>
               <input
@@ -499,14 +537,17 @@ export function ProductsPage() {
                 step="1"
                 value={extraCostStr}
                 onChange={(e) => setExtraCostStr(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="prod-mode" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="prod-mode"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Mode Resep
               </label>
               <select
@@ -517,14 +558,17 @@ export function ProductsPage() {
                   setPricingMode(m);
                   if (m === 'portion') setBatchYieldStr('1');
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="mg-select mt-1 px-3 py-2"
               >
                 <option value="portion">Per Porsi (yield = 1)</option>
                 <option value="batch">Per Batch (beberapa porsi)</option>
               </select>
             </div>
             <div>
-              <label htmlFor="prod-yield" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="prod-yield"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Yield (jumlah porsi)
               </label>
               <input
@@ -535,14 +579,17 @@ export function ProductsPage() {
                 disabled={pricingMode === 'portion'}
                 value={pricingMode === 'portion' ? '1' : batchYieldStr}
                 onChange={(e) => setBatchYieldStr(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+                className="mg-input mt-1 px-3 py-2"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="prod-vol" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="prod-vol"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Asumsi Volume Harian (opsional)
               </label>
               <input
@@ -553,11 +600,14 @@ export function ProductsPage() {
                 value={assumedVolStr}
                 onChange={(e) => setAssumedVolStr(e.target.value)}
                 placeholder="60"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
               />
             </div>
             <div>
-              <label htmlFor="prod-target" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="prod-target"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Target Margin Produk % (opsional)
               </label>
               <input
@@ -569,15 +619,17 @@ export function ProductsPage() {
                 value={targetMarginStr}
                 onChange={(e) => setTargetMarginStr(e.target.value)}
                 placeholder="45"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
               />
             </div>
           </div>
 
           {/* Recipe Rows */}
-          <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+          <div className="space-y-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-slate-800">Daftar Bahan dalam Resep</p>
+              <p className="text-xs font-semibold text-[var(--foreground)]">
+                Daftar Bahan dalam Resep
+              </p>
               <Button
                 size="sm"
                 variant="secondary"
@@ -619,7 +671,7 @@ export function ProductsPage() {
                         )
                       );
                     }}
-                    className="col-span-5 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs"
+                    className="mg-select col-span-5 px-2 py-2 text-xs"
                   >
                     {usableIngredients.map((i) => (
                       <option key={i.id} value={i.id}>
@@ -638,17 +690,19 @@ export function ProductsPage() {
                         prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r))
                       )
                     }
-                    className="col-span-3 rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                    className="mg-input col-span-3 px-2 py-2 text-xs"
                   />
                   <select
                     aria-label={`Satuan baris ${idx + 1}`}
                     value={row.unit}
                     onChange={(e) =>
                       setRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, unit: e.target.value as Unit } : r))
+                        prev.map((r, i) =>
+                          i === idx ? { ...r, unit: e.target.value as Unit } : r
+                        )
                       )
                     }
-                    className="col-span-3 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs"
+                    className="mg-select col-span-3 px-2 py-2 text-xs"
                   >
                     {compatibleUnits.map((u) => (
                       <option key={u} value={u}>
@@ -660,9 +714,9 @@ export function ProductsPage() {
                     type="button"
                     aria-label={`Hapus baris ${idx + 1}`}
                     onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
-                    className="col-span-1 flex h-9 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    className="col-span-1 flex h-9 cursor-pointer items-center justify-center rounded-[6px] text-[var(--foreground-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               );
@@ -674,13 +728,13 @@ export function ProductsPage() {
               Batal
             </Button>
             <Button type="submit" data-testid="submit-product-recipe">
-              Simpan Produk & Resep
+              Simpan Produk &amp; Resep
             </Button>
           </div>
         </form>
       </Modal>
 
-      {/* Target Margin Pricing Calculator Modal (F03.5, F03.6, BR06) */}
+      {/* Target Margin Pricing Calculator Modal */}
       <Modal
         open={Boolean(calcModalProd)}
         title={`Kalkulator Harga Target Margin — ${calcModalProd?.product.name ?? ''}`}
@@ -688,16 +742,16 @@ export function ProductsPage() {
       >
         {calcModalProd && (
           <div className="space-y-4 text-sm">
-            <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-xs">
               <div>
-                <p className="text-slate-500">HPP Aktual / Porsi</p>
-                <p className="text-base font-bold text-slate-900 tabular-nums">
+                <p className="text-[var(--foreground-muted)]">HPP Aktual / Porsi</p>
+                <p className="mt-0.5 text-base font-semibold text-[var(--foreground)] tabular-nums">
                   {formatRp(calcModalProd.hppRp)}
                 </p>
               </div>
               <div>
-                <p className="text-slate-500">Harga Jual Saat Ini</p>
-                <p className="text-base font-bold text-slate-900 tabular-nums">
+                <p className="text-[var(--foreground-muted)]">Harga Jual Saat Ini</p>
+                <p className="mt-0.5 text-base font-semibold text-[var(--foreground)] tabular-nums">
                   {formatRp(calcModalProd.product.sellingPriceRp)}
                 </p>
               </div>
@@ -705,7 +759,10 @@ export function ProductsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="calc-target-pct" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="calc-target-pct"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Target Margin Kotor (%)
                 </label>
                 <input
@@ -716,18 +773,21 @@ export function ProductsPage() {
                   step="0.5"
                   value={calcTargetPct}
                   onChange={(e) => setCalcTargetPct(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mg-input mt-1 px-3 py-2"
                 />
               </div>
               <div>
-                <label htmlFor="calc-round" className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="calc-round"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
                   Pembulatan ke Atas
                 </label>
                 <select
                   id="calc-round"
                   value={calcRounding}
                   onChange={(e) => setCalcRounding(Number(e.target.value) as 0 | 100 | 500)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="mg-select mt-1 px-3 py-2"
                 >
                   <option value={0}>Tanpa pembulatan</option>
                   <option value={100}>Kelipatan Rp100</option>
@@ -741,26 +801,28 @@ export function ProductsPage() {
             )}
 
             {targetCalcResult?.valid && targetCalcResult.recommendedPriceRp !== null && (
-              <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-                <p className="text-xs font-semibold text-emerald-900">
+              <div className="space-y-2 rounded-[10px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] p-4">
+                <p className="text-xs font-semibold text-[var(--primary-text)]">
                   Rekomendasi Harga Jual (bukan perubahan otomatis)
                 </p>
-                <p className="text-2xl font-bold text-emerald-800 tabular-nums">
+                <p className="text-2xl font-semibold text-[var(--foreground)] tabular-nums">
                   {formatRp(targetCalcResult.recommendedPriceRp)}
                 </p>
-                <p className="text-xs text-emerald-900">
-                  Minimal eksak: {formatRp(targetCalcResult.exactMinPriceRp)} • Margin aktual setelah pembulatan:{' '}
+                <p className="text-xs text-[var(--foreground-secondary)] tabular-nums">
+                  Minimal eksak: {formatRp(targetCalcResult.exactMinPriceRp)} • Margin aktual
+                  setelah pembulatan:{' '}
                   <strong>{formatPct(targetCalcResult.actualMarginAfterRoundingPct)}</strong>
                 </p>
 
-                <label className="mt-2 flex items-start gap-2 pt-2 text-xs text-slate-700">
+                <label className="mt-2 flex cursor-pointer items-start gap-2 pt-2 text-xs text-[var(--foreground-secondary)]">
                   <input
                     type="checkbox"
                     checked={confirmApplyPrice}
                     onChange={(e) => setConfirmApplyPrice(e.target.checked)}
                   />
                   <span>
-                    Saya mengonfirmasi penerapan harga jual baru untuk penjualan berikutnya (riwayat penjualan lama tetap utuh).
+                    Saya mengonfirmasi penerapan harga jual baru untuk penjualan berikutnya (riwayat
+                    penjualan lama tetap utuh).
                   </span>
                 </label>
 
@@ -785,6 +847,7 @@ export function ProductsPage() {
         )}
       </Modal>
 
+      {/* Delete Product Confirmation Modal */}
       <Modal
         open={Boolean(deleteTargetProduct)}
         onClose={() => setDeleteTargetProduct(null)}
@@ -792,9 +855,11 @@ export function ProductsPage() {
       >
         {deleteTargetProduct && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-700">
-              Tindakan ini akan menghapus produk <strong>{deleteTargetProduct.name}</strong> dari daftar aktif.
-              Riwayat penjualan lama dan catatan HPP sebelumnya tetap dipertahankan agar laporan keuangan tidak rusak.
+            <p className="text-sm leading-relaxed text-[var(--foreground-secondary)]">
+              Tindakan ini akan menghapus produk{' '}
+              <strong className="text-[var(--foreground)]">{deleteTargetProduct.name}</strong> dari
+              daftar aktif. Riwayat penjualan lama dan catatan HPP sebelumnya tetap dipertahankan
+              agar laporan keuangan tidak rusak.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setDeleteTargetProduct(null)}>

@@ -1,20 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RefreshCw, TrendingUp } from 'lucide-react';
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { RefreshCw, Search, Table2, TrendingUp } from 'lucide-react';
 import { useApp } from '../app/AppProvider';
-import {
-  fetchMarketHistory,
-  type ApiMarketMeta,
-} from '../services/apiClient';
+import { fetchMarketHistory, type ApiMarketMeta } from '../services/apiClient';
 import type { Observation } from '../domain/types';
 import { formatDateId, formatRp } from '../lib/format';
 import {
@@ -23,8 +11,15 @@ import {
   EmptyState,
   InlineAlert,
   PageHeader,
+  Skeleton,
   StatusBadge,
 } from '../components/ui';
+
+const MarketHistoryChart = lazy(() =>
+  import('../components/charts/MarketHistoryChart').then((m) => ({
+    default: m.MarketHistoryChart,
+  }))
+);
 
 export function MarketPage() {
   const {
@@ -40,6 +35,7 @@ export function MarketPage() {
   const navigate = useNavigate();
 
   const [filterScope, setFilterScope] = useState<'mapped' | 'all'>('mapped');
+  const [commodityQuery, setCommodityQuery] = useState('');
   const [selectedCommodityId, setSelectedCommodityId] = useState<string>('');
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [liveHistory, setLiveHistory] = useState<Observation[]>([]);
@@ -58,11 +54,19 @@ export function MarketPage() {
   }, [activeBusiness, activeIngredients]);
 
   const displayedCatalog = useMemo(() => {
-    if (filterScope === 'all' || mappedCommodityIds.size === 0) {
-      return state.catalogCache;
-    }
-    return state.catalogCache.filter((c) => mappedCommodityIds.has(c.externalId));
-  }, [filterScope, mappedCommodityIds, state.catalogCache]);
+    const base =
+      filterScope === 'all' || mappedCommodityIds.size === 0
+        ? state.catalogCache
+        : state.catalogCache.filter((c) => mappedCommodityIds.has(c.externalId));
+    const q = commodityQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (c) =>
+        c.label.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q) ||
+        c.externalId.toLowerCase().includes(q)
+    );
+  }, [filterScope, mappedCommodityIds, state.catalogCache, commodityQuery]);
 
   const effectiveCommodityId =
     selectedCommodityId && displayedCatalog.some((c) => c.externalId === selectedCommodityId)
@@ -71,7 +75,6 @@ export function MarketPage() {
 
   const selectedCommodity = state.catalogCache.find((c) => c.externalId === effectiveCommodityId);
 
-  // Fetch live history for selected commodity when region configured & viewing live/catalog
   useEffect(() => {
     if (!activeBusiness?.referenceRegion || !effectiveCommodityId) {
       setLiveHistory([]);
@@ -117,14 +120,12 @@ export function MarketPage() {
     .filter((o) => o.commodityId === effectiveCommodityId && o.provenance === 'demo_simulation')
     .sort((a, b) => a.observedDate.localeCompare(b.observedDate));
 
-  // In demo mode, show demo simulation series when present for mapped commodity; otherwise live series if fetched
-  const isShowingDemoSeries =
-    activeBusiness.mode === 'demo' && demoSeriesForSelected.length > 0;
+  const isShowingDemoSeries = activeBusiness.mode === 'demo' && demoSeriesForSelected.length > 0;
   const chartSeries = isShowingDemoSeries ? demoSeriesForSelected : liveHistory;
   const latestPoint = chartSeries.length > 0 ? chartSeries[chartSeries.length - 1] : null;
 
   return (
-    <div className="space-y-5">
+    <div className="mg-page-enter space-y-5">
       <PageHeader
         title="Harga Pangan (Acuan Pasar)"
         subtitle="Harga acuan pasar tradisional (PIHPS Bank Indonesia) — digunakan sebagai patokan pemantauan, bukan harga beli pemasok Anda."
@@ -135,8 +136,7 @@ export function MarketPage() {
                 size="sm"
                 data-testid="market-simulate-shock-btn"
                 onClick={() => {
-                  const targetCom =
-                    activeBusiness.demoKey === 'rani' ? 'com_21' : 'com_7';
+                  const targetCom = activeBusiness.demoKey === 'rani' ? 'com_21' : 'com_7';
                   simulateDemoShock(targetCom, 20);
                   navigate('/app/risiko');
                 }}
@@ -166,18 +166,29 @@ export function MarketPage() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="space-y-1">
-            <p className="text-slate-600">
+            <p className="text-[var(--foreground-muted)]">
               Wilayah Referensi Aktif:{' '}
-              <strong className="text-slate-900">
+              <strong className="text-[var(--foreground)]">
                 {activeBusiness.referenceRegion
                   ? `${activeBusiness.referenceRegion.name} (${activeBusiness.referenceRegion.level === 'province' ? 'Tingkat Provinsi' : 'Tingkat Kota/Kabupaten'})`
                   : 'Belum diatur (Mode manual penuh)'}
               </strong>
             </p>
-            <p className="text-slate-500">
-              Cakupan katalog acuan pasar: 21 komoditas pangan strategis. Bahan di luar katalog (mis. sawi, mi basah, kemasan) tetap dicatat manual.
+            <p className="text-[var(--foreground-muted)]">
+              Cakupan katalog acuan pasar: 21 komoditas pangan strategis. Bahan di luar katalog
+              (mis. sawi, mi basah, kemasan) tetap dicatat manual.
               {marketSync.lastSyncedAt && (
-                <> • Pembaruan terakhir: <strong>{new Date(marketSync.lastSyncedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB</strong></>
+                <>
+                  {' '}
+                  • Pembaruan terakhir:{' '}
+                  <strong className="text-[var(--foreground-secondary)]">
+                    {new Date(marketSync.lastSyncedAt).toLocaleTimeString('id-ID', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}{' '}
+                    WIB
+                  </strong>
+                </>
               )}
             </p>
           </div>
@@ -242,16 +253,18 @@ export function MarketPage() {
         />
       ) : (
         <div className="grid gap-5 lg:grid-cols-3">
-          {/* Commodity List */}
+          {/* Commodity List + Search */}
           <Card className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-900">Komoditas</h2>
-              <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs">
+              <h2 className="text-sm font-semibold text-[var(--foreground)]">Komoditas</h2>
+              <div className="flex rounded-[8px] border border-[var(--border)] bg-[var(--surface-muted)] p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setFilterScope('mapped')}
-                  className={`cursor-pointer rounded-md px-2 py-1 font-medium ${
-                    filterScope === 'mapped' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  className={`cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors ${
+                    filterScope === 'mapped'
+                      ? 'bg-[var(--surface)] text-[var(--foreground)] shadow-[var(--shadow-xs)]'
+                      : 'text-[var(--foreground-muted)]'
                   }`}
                 >
                   Terkait ({mappedCommodityIds.size})
@@ -259,8 +272,10 @@ export function MarketPage() {
                 <button
                   type="button"
                   onClick={() => setFilterScope('all')}
-                  className={`cursor-pointer rounded-md px-2 py-1 font-medium ${
-                    filterScope === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  className={`cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors ${
+                    filterScope === 'all'
+                      ? 'bg-[var(--surface)] text-[var(--foreground)] shadow-[var(--shadow-xs)]'
+                      : 'text-[var(--foreground-muted)]'
                   }`}
                 >
                   Semua ({state.catalogCache.length})
@@ -268,43 +283,64 @@ export function MarketPage() {
               </div>
             </div>
 
-            <ul className="max-h-[380px] space-y-1 overflow-y-auto">
-              {displayedCatalog.map((com) => {
-                const active = com.externalId === effectiveCommodityId;
-                const isLinked = mappedCommodityIds.has(com.externalId);
-                return (
-                  <li key={com.externalId}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCommodityId(com.externalId)}
-                      className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition-colors ${
-                        active
-                          ? 'bg-emerald-50 font-semibold text-emerald-900 ring-1 ring-emerald-200'
-                          : 'text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span>
-                        {com.label}
-                        <span className="block text-[11px] font-normal text-slate-500">
-                          {com.category} • Satuan: {com.referenceUnit} • {com.externalId}
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--foreground-subtle)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={commodityQuery}
+                onChange={(e) => setCommodityQuery(e.target.value)}
+                placeholder="Cari komoditas pangan..."
+                aria-label="Cari komoditas pangan"
+                className="mg-input py-1.5 pl-8 pr-3 text-xs"
+              />
+            </div>
+
+            {displayedCatalog.length === 0 ? (
+              <p className="rounded-[8px] border border-dashed border-[var(--border)] p-3 text-xs text-[var(--foreground-muted)]">
+                Komoditas tidak ditemukan pada katalog PIHPS.
+              </p>
+            ) : (
+              <ul className="max-h-[360px] space-y-1 overflow-y-auto pr-0.5">
+                {displayedCatalog.map((com) => {
+                  const active = com.externalId === effectiveCommodityId;
+                  const isLinked = mappedCommodityIds.has(com.externalId);
+                  return (
+                    <li key={com.externalId}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCommodityId(com.externalId)}
+                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border px-3 py-2 text-left text-xs transition-colors ${
+                          active
+                            ? 'border-[var(--primary-soft-border)] bg-[var(--primary-soft)] font-semibold text-[var(--primary-text)]'
+                            : 'border-transparent text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate">{com.label}</span>
+                          <span className="block truncate text-[11px] font-normal text-[var(--foreground-muted)]">
+                            {com.category} • Satuan: {com.referenceUnit}
+                          </span>
                         </span>
-                      </span>
-                      {isLinked && <StatusBadge tone="success">Terhubung</StatusBadge>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                        {isLinked && <StatusBadge tone="success">Terhubung</StatusBadge>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </Card>
 
           {/* Chart & Observation Metadata */}
           <Card className="space-y-4 lg:col-span-2">
-            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
               <div>
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-base font-semibold text-[var(--foreground)]">
                   {selectedCommodity?.label ?? effectiveCommodityId}
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-[var(--foreground-muted)]">
                   Harga pasar (referensi terbaru) • Pasar Tradisional • Satuan:{' '}
                   {latestPoint?.unit ?? selectedCommodity?.referenceUnit ?? 'kg'}
                 </p>
@@ -324,18 +360,19 @@ export function MarketPage() {
               </div>
             </div>
 
-            {/* Days selector */}
+            {/* Days selector (Master Reference Solid Active Pill) */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex gap-1.5">
+              <div className="inline-flex gap-1 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-1">
                 {([7, 30, 90] as const).map((d) => (
                   <button
                     key={d}
                     type="button"
+                    aria-pressed={days === d}
                     onClick={() => setDays(d)}
-                    className={`min-h-[34px] cursor-pointer rounded-lg px-3 text-xs font-medium ${
+                    className={`min-h-[32px] cursor-pointer rounded-[7px] px-3 text-xs font-medium transition-colors ${
                       days === d
-                        ? 'bg-emerald-700 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
+                        : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
                     }`}
                   >
                     {d} Hari
@@ -343,6 +380,7 @@ export function MarketPage() {
                 ))}
               </div>
               <Button size="sm" variant="ghost" onClick={() => setShowTable((v) => !v)}>
+                <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {showTable ? 'Sembunyikan Tabel' : 'Tabel Data'}
               </Button>
             </div>
@@ -357,8 +395,13 @@ export function MarketPage() {
             )}
 
             {loadingHist && !isShowingDemoSeries ? (
-              <div className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">
-                Memuat riwayat observasi harga pangan...
+              <div className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Skeleton className="h-16" />
+                  <Skeleton className="h-16" />
+                  <Skeleton className="h-16" />
+                </div>
+                <Skeleton className="h-64 w-full" />
               </div>
             ) : chartSeries.length === 0 ? (
               <EmptyState
@@ -368,68 +411,54 @@ export function MarketPage() {
             ) : (
               <>
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <p className="text-xs text-slate-500">Observasi Terakhir</p>
-                    <p className="mt-0.5 text-lg font-bold text-slate-900 tabular-nums">
+                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5">
+                    <p className="text-xs text-[var(--foreground-muted)]">Observasi Terakhir</p>
+                    <p className="mt-1 text-2xl font-semibold tracking-[-0.025em] text-[var(--foreground)] tabular-nums">
                       {latestPoint ? `${formatRp(latestPoint.priceRp)}/${latestPoint.unit}` : 'N/A'}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <p className="text-xs text-slate-500">Tanggal Observasi</p>
-                    <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                  <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                    <p className="text-xs text-[var(--foreground-muted)]">Tanggal Observasi</p>
+                    <p className="mt-0.5 text-sm font-semibold text-[var(--foreground)]">
                       {formatDateId(latestPoint?.observedDate)}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-3">
-                    <p className="text-xs text-slate-500">Sumber & Waktu Ambil</p>
-                    <p className="mt-0.5 text-xs font-medium text-slate-800">
+                  <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                    <p className="text-xs text-[var(--foreground-muted)]">Sumber &amp; Waktu Ambil</p>
+                    <p className="mt-0.5 text-xs font-medium text-[var(--foreground)]">
                       {isShowingDemoSeries
                         ? 'Simulasi Demo Sintetis'
                         : historyMeta?.source ?? 'PIHPS Bank Indonesia'}
                     </p>
-                    <p className="text-[11px] text-slate-500">
-                      Diambil: {latestPoint ? new Date(latestPoint.fetchedAt).toLocaleString('id-ID') : '—'}
+                    <p className="text-[11px] text-[var(--foreground-muted)]">
+                      Diambil:{' '}
+                      {latestPoint ? new Date(latestPoint.fetchedAt).toLocaleString('id-ID') : '—'}
                     </p>
                   </div>
                 </div>
 
-                <div className="h-64 w-full" aria-label="Grafik riwayat referensi harga komoditas">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={chartSeries} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="observedDate" tick={{ fontSize: 11 }} tickFormatter={(d: string) => d.slice(5)} />
-                      <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => `${Math.round(v / 1000)}rb`} />
-                      <Tooltip formatter={(v: number) => formatRp(v)} />
-                      <Line
-                        type="monotone"
-                        dataKey="priceRp"
-                        name="Harga Referensi (Rp)"
-                        stroke="#047857"
-                        strokeWidth={2}
-                        dot={{ r: 3 }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
+                <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+                  <MarketHistoryChart data={chartSeries} />
+                </Suspense>
 
                 {showTable && (
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto border-t border-[var(--border-subtle)] pt-3">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-200 text-slate-500">
+                      <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
                         <tr>
-                          <th className="py-1.5 pr-3">Tanggal Observasi</th>
-                          <th className="py-1.5 pr-3">Harga</th>
-                          <th className="py-1.5 pr-3">Satuan</th>
-                          <th className="py-1.5">Provenance</th>
+                          <th className="py-2 pr-3 font-medium">Tanggal Observasi</th>
+                          <th className="py-2 pr-3 font-medium">Harga</th>
+                          <th className="py-2 pr-3 font-medium">Satuan</th>
+                          <th className="py-2 font-medium">Sumber</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 tabular-nums">
+                      <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
                         {chartSeries.map((pt) => (
                           <tr key={pt.id}>
-                            <td className="py-1.5 pr-3">{pt.observedDate}</td>
-                            <td className="py-1.5 pr-3 font-medium">{formatRp(pt.priceRp)}</td>
-                            <td className="py-1.5 pr-3">{pt.unit}</td>
-                            <td className="py-1.5">{pt.provenance}</td>
+                            <td className="py-2 pr-3">{pt.observedDate}</td>
+                            <td className="py-2 pr-3 font-medium">{formatRp(pt.priceRp)}</td>
+                            <td className="py-2 pr-3">{pt.unit}</td>
+                            <td className="py-2 text-[var(--foreground-muted)]">{pt.provenance}</td>
                           </tr>
                         ))}
                       </tbody>

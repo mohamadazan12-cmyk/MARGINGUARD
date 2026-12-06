@@ -1,6 +1,6 @@
-# MarginGuard 2.0 — UI/UX Designer Handoff (Siap PHASE 2)
+# MarginGuard 2.0 — UI/UX Designer Handoff (Terimplementasi di PHASE 2)
 
-Dokumen ini menjadi panduan integrasi desain visual final (PHASE 2 — pasca **`PHASE 1 FEATURE FREEZE`**) tanpa merusak logika domain, integrasi live MarginGuard AI (Gemini), persistensi, keamanan, maupun **16 skenario Playwright E2E** dan **51 skenario Final UAT** yang sudah hijau. Lihat pula [docs/FEATURE_FREEZE.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/FEATURE_FREEZE.md), [docs/PHASE_2_READINESS.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_READINESS.md), dan [docs/FINAL_UAT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/FINAL_UAT_REPORT.md).
+Dokumen ini menjadi panduan integrasi desain visual final (PHASE 2 — Master Design Reference Visual Refinement di atas **`PHASE 1 FEATURE FREEZE`** `v2.0.0-phase1-freeze`) yang kini telah selesai diimplementasikan pada branch `phase-2/ui-redesign-and-theming` dengan tetap mempertahankan 100% logika domain, integrasi MarginGuard AI, persistensi, keamanan, serta seluruh skenario E2E & kontras WCAG AA. Lihat juga [docs/PHASE_2_VISUAL_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_VISUAL_REFINEMENT_REPORT.md), [docs/DESIGN_SYSTEM.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/DESIGN_SYSTEM.md), [docs/PHASE_2_IMPLEMENTATION_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_IMPLEMENTATION_REPORT.md), dan [docs/PHASE_2_TESTING_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_TESTING_REPORT.md).
 
 ## 1. Batas Aman Modifikasi
 
@@ -30,7 +30,8 @@ Dokumen ini menjadi panduan integrasi desain visual final (PHASE 2 — pasca **`
 | `/app/keuangan` | Keuangan | `btn-record-sale`, `sale-row-<id>`, `submit-sale`, `btn-record-expense`, `submit-expense` |
 | `/app/simulasi` | Decision Simulator | `btn-lock-baseline`, `confirm-relock-baseline-btn`, `baseline-operating-profit`, `scenario-result-0`, `btn-save-scenario`, `btn-delete-scenario-<id>`, `confirm-delete-scenario-btn`, `btn-ai-compare-scenario` |
 | `/app/asisten` | MarginGuard AI | `ai-suggested-questions`, `ai-more-questions-btn`, `ai-categorized-questions`, `ai-question-input`, `ai-input-error`, `ai-submit-btn`, `ai-loading-state`, `ai-cancel-btn`, `ai-chat-thread`, `ai-result-card`, `ai-mode-badge`, `ai-retry-btn`, `ai-history-persist-toggle`, `delete-chat-pair-<id>`, `confirm-delete-single-chat-btn`, `ai-clear-chat-btn`, `confirm-clear-chat-btn`, `ai-privacy-consent-checkbox` |
-| `/app/pengaturan` | Pengaturan & Status | `btn-reset-demo-putra`, `btn-reset-demo-rani`, `confirm-reset-demo-btn` |
+| `/app/pengaturan` | Pengaturan & Tampilan | `appearance-settings`, `theme-mode-light`, `theme-mode-dark`, `theme-mode-system`, `palette-card-<id>`, `btn-reset-appearance`, `btn-reset-demo-putra`, `btn-reset-demo-rani`, `confirm-reset-demo-btn` |
+| Shell (Global) | App Shell & Toast | `btn-toggle-sidebar`, `app-toast-stack`, `app-toast`, `demo-mode-banner` |
 
 ## 3. Microcopy & State Wajib (PRD Section 13.3)
 
@@ -45,11 +46,11 @@ Pastikan seluruh frasa transparansi berikut tetap terlihat jelas pada desain fin
 - Pemberitahuan privasi, persetujuan eksplisit profil lokal (`ai-privacy-consent-checkbox`), serta toggle riwayat percakapan opsional (`ai-history-persist-toggle`)
 - Bahasa UMKM sederhana (`Cara Memantau Harga`, `Catat Harga Sendiri`, `Pantau Harga Otomatis`, `Kondisi Awal`, `Perkiraan Margin Keuntungan`, `Minimal Penjualan agar Keuntungan Tetap Sama`) dan **tanpa** fitur arsip yang membingungkan pengguna
 
-## 4. Tambahan Requirement Visual Phase 2 & Checklist Sebelum Merge
+## 4. Status Checklist Phase 2 (Terpenuhi — Menunggu Visual Review Tim)
 
-1. **Light Mode, Dark Mode, dan System Mode**: Sediakan dukungan penuh tiga mode tema melalui CSS semantic tokens (`tokens.css`) dan opsi pemilihan tema di UI Pengaturan/Shell pada Phase 2, tanpa mengubah struktur data `marginguard:v2:state` dan memastikan kontras grafik, modal, tabel, serta badge tetap terbaca jelas di semua tema.
-2. **Posisi Toast Notifikasi**: Pindahkan posisi toast dari kanan-atas agar tidak menutupi tombol aksi header (catatan temuan visual Final UAT).
-3. Tidak ada overflow horizontal pada **360, 390, 768, 1024, 1280, dan 1440 px**.
-4. Mobile bottom nav tetap maksimum **5 item** dengan touch target minimal `44px`.
-5. Grafik tetap memiliki alternatif tabel data & status risiko tidak hanya mengandalkan warna (wajib teks + ikon).
-6. Seluruh perintah root (`npm run lint`, `npm run typecheck`, `npm run test`, `npm run test:e2e`, `npm run build`) lulus hijau pasca-integrasi visual.
+1. **Light Mode, Dark Mode, System Mode & 10 Palet Warna:** ✅ Terimplementasi penuh via [tokens.css](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/styles/tokens.css), [appearance.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/theme/appearance.ts), inline anti-flash script di `index.html`, dan menu **Tampilan** di `/app/pengaturan`. Default `Light Mode + Ink & Cobalt`, 20 kombinasi lolos kontras WCAG AA tanpa menyentuh `marginguard:v2:state`.
+2. **Posisi Toast Notifikasi:** ✅ Dipindahkan ke kanan-bawah desktop (`bottom-5 right-5`) dan di atas bottom nav mobile (`bottom-20`), diverifikasi tidak menutupi tombol aksi header.
+3. **Zero Overflow 6 Viewport:** ✅ Diverifikasi 0 overflow horizontal pada **360, 390, 768, 1280, 1440, dan 1920 px** (plus 1024 px pada suite Phase 1).
+4. **Mobile Bottom Nav & Safe Area:** ✅ Maksimum **5 item** (`Dashboard`, `Produk`, `Risiko`, `Keuangan`, `Lainnya`) dengan touch target `>= 44px` dan `env(safe-area-inset-bottom)`.
+5. **Aksesibilitas Grafik & Status:** ✅ Seluruh grafik memiliki toggle tabel data aksesibel dan seluruh status menggunakan kombinasi teks + ikon (bukan warna semata).
+6. **Verifikasi Otomatis Penuh:** ✅ Seluruh `npm run lint`, `npm run typecheck`, `npm run test` (62/62), `npm run test:e2e`, dan `npm run build` lulus hijau.

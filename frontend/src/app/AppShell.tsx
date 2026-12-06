@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Bot,
@@ -8,6 +8,8 @@ import {
   LayoutDashboard,
   MoreHorizontal,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCcw,
   Settings,
   TrendingUp,
@@ -15,403 +17,549 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from './AppProvider';
-import { Button, StatusBadge } from '../components/ui';
+import { InlineAlert, StatusBadge } from '../components/ui';
 
 interface NavItem {
   to: string;
   label: string;
+  shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
-  group: 'Ringkasan' | 'Operasional' | 'Analisis' | 'Pengaturan';
-  badge?: number;
+  section: 'primary' | 'operational' | 'footer';
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { to: '/app', label: 'Dashboard', shortLabel: 'Dashboard', icon: LayoutDashboard, section: 'primary' },
+  { to: '/app/risiko', label: 'Profit Risk Radar', shortLabel: 'Risiko', icon: AlertTriangle, section: 'primary' },
+  { to: '/app/simulasi', label: 'Decision Simulator', shortLabel: 'Simulasi', icon: Calculator, section: 'primary' },
+  { to: '/app/asisten', label: 'MarginGuard AI', shortLabel: 'AI', icon: Bot, section: 'primary' },
+  { to: '/app/bahan', label: 'Bahan & Pembelian', shortLabel: 'Bahan', icon: Package, section: 'operational' },
+  { to: '/app/produk', label: 'Produk & Resep', shortLabel: 'Produk', icon: ChefHat, section: 'operational' },
+  { to: '/app/keuangan', label: 'Keuangan', shortLabel: 'Keuangan', icon: Wallet, section: 'operational' },
+  { to: '/app/pasar', label: 'Harga Pangan', shortLabel: 'Pasar', icon: TrendingUp, section: 'operational' },
+  { to: '/app/pengaturan', label: 'Pengaturan', shortLabel: 'Pengaturan', icon: Settings, section: 'footer' },
+];
+
+// Max 5 bottom navigation items on mobile
+const MOBILE_PRIMARY_TABS = [
+  NAV_ITEMS[0]!, // Dashboard
+  NAV_ITEMS[5]!, // Produk
+  NAV_ITEMS[1]!, // Risiko
+  NAV_ITEMS[6]!, // Keuangan
+];
+
+const SIDEBAR_STORAGE_KEY = 'marginguard:v2:sidebar_collapsed';
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function formatBusinessOptionLabel(name: string, mode: 'demo' | 'local'): string {
+  if (mode === 'demo') {
+    return name.toLowerCase().includes('(demo)') ? name : `${name} (Demo)`;
+  }
+  return `${name} (Lokal)`;
+}
+
+function getInitials(name: string): string {
+  const words = name
+    .replace(/\(demo\)/i, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return 'MG';
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return `${words[0]![0]}${words[1]![0]}`.toUpperCase();
 }
 
 export function AppShell() {
   const {
-    activeBusiness,
     state,
-    unreadAlertsCount,
+    activeBusiness,
+    activeAlerts,
     selectBusiness,
+    toasts,
+    dismissToast,
     quarantinedNotice,
     dismissQuarantineNotice,
     storageConflictNotice,
     dismissStorageConflict,
-    toasts,
-    dismissToast,
   } = useApp();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
   const navigate = useNavigate();
   const location = useLocation();
-  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+
+  const unreadAlertCount = activeAlerts.filter((a) => a.status === 'unread').length;
+
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen]);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
 
   if (!activeBusiness) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-        <div className="max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xs">
-          <h1 className="text-lg font-bold text-slate-900">Belum ada profil usaha aktif</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Pilih profil demo atau buat usaha baru untuk mulai menghitung HPP dan memantau risiko margin.
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <Button onClick={() => navigate('/onboarding')}>Setup Usaha Baru</Button>
-            <Button variant="secondary" onClick={() => navigate('/')}>
-              Ke Beranda / Demo
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
+    return null;
   }
 
-  const navItems: NavItem[] = [
-    { to: '/app', label: 'Dashboard', icon: LayoutDashboard, group: 'Ringkasan' },
-    { to: '/app/bahan', label: 'Bahan & Pembelian', icon: Package, group: 'Operasional' },
-    { to: '/app/produk', label: 'Produk & Resep', icon: ChefHat, group: 'Operasional' },
-    { to: '/app/keuangan', label: 'Keuangan', icon: Wallet, group: 'Operasional' },
-    { to: '/app/pasar', label: 'Harga Pangan', icon: TrendingUp, group: 'Analisis' },
-    {
-      to: '/app/risiko',
-      label: 'Profit Risk Radar',
-      icon: AlertTriangle,
-      group: 'Analisis',
-      badge: unreadAlertsCount > 0 ? unreadAlertsCount : undefined,
-    },
-    { to: '/app/simulasi', label: 'Decision Simulator', icon: Calculator, group: 'Analisis' },
-    { to: '/app/asisten', label: 'AI Analyst', icon: Bot, group: 'Analisis' },
-    { to: '/app/pengaturan', label: 'Pengaturan', icon: Settings, group: 'Pengaturan' },
-  ];
-
-  const groups: NavItem['group'][] = ['Ringkasan', 'Operasional', 'Analisis', 'Pengaturan'];
+  const renderDesktopNavLink = (item: NavItem) => {
+    const Icon = item.icon;
+    const showBadge = item.to === '/app/risiko' && unreadAlertCount > 0;
+    return (
+      <li key={item.to}>
+        <NavLink
+          to={item.to}
+          end={item.to === '/app'}
+          title={sidebarCollapsed ? item.label : undefined}
+          aria-label={sidebarCollapsed ? item.label : undefined}
+          className={({ isActive }) =>
+            `relative flex min-h-[38px] items-center rounded-[10px] text-[13.5px] transition-colors duration-150 ${
+              sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+            } ${
+              isActive
+                ? 'bg-[var(--nav-active-bg)] font-semibold text-[var(--nav-active-fg)] shadow-[var(--shadow-xs)]'
+                : 'font-medium text-[var(--foreground-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]'
+            }`
+          }
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Icon className="h-[17px] w-[17px] shrink-0 opacity-90" aria-hidden="true" />
+            {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+          </span>
+          {!sidebarCollapsed && showBadge && (
+            <span className="rounded-full bg-[var(--danger)] px-1.5 py-0.5 text-[10.5px] font-semibold text-white tabular-nums">
+              {unreadAlertCount}
+            </span>
+          )}
+          {sidebarCollapsed && showBadge && (
+            <span
+              aria-label={`${unreadAlertCount} risiko baru`}
+              className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--danger)]"
+            />
+          )}
+        </NavLink>
+      </li>
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 lg:flex lg:pb-0">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
-        <div className="border-b border-slate-200 p-4">
-          <Link to="/" className="flex items-center gap-2 text-emerald-800">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-700 text-sm font-bold text-white">
+    <div className="flex min-h-dvh flex-col bg-transparent text-[var(--foreground)] lg:flex-row">
+      {/* Compact Editorial Desktop Sidebar (Master Reference Proportions: 232px / 68px) */}
+      <aside
+        aria-label="Navigasi utama"
+        data-collapsed={sidebarCollapsed ? 'true' : 'false'}
+        className={`hidden shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] transition-[width] duration-200 lg:sticky lg:top-0 lg:flex lg:h-dvh ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[232px]'
+        }`}
+      >
+        {/* Brand Masthead */}
+        <div
+          className={`flex h-15 items-center ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            title="MarginGuard 2.0 — Beranda"
+            className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[var(--primary)] text-xs font-bold tracking-tight text-[var(--primary-foreground)] shadow-[var(--shadow-xs)]">
               MG
             </span>
-            <div>
-              <p className="text-sm font-bold leading-tight">MarginGuard 2.0</p>
-              <p className="text-[11px] text-slate-500">Proteksi Margin UMKM</p>
-            </div>
-          </Link>
+            {!sidebarCollapsed && (
+              <span className="truncate text-[15px] font-semibold tracking-[-0.02em] text-[var(--foreground)]">
+                MarginGuard
+              </span>
+            )}
+          </button>
 
-          {/* Profile switcher */}
-          <div className="mt-3">
-            <label htmlFor="desktop-profile-switcher" className="block text-[11px] font-medium text-slate-500">
-              Profil Usaha Aktif
-            </label>
-            <select
-              id="desktop-profile-switcher"
-              value={activeBusiness.id}
-              onChange={(e) => {
-                if (e.target.value === '__new__') {
-                  navigate('/onboarding');
-                  return;
-                }
-                selectBusiness(e.target.value);
-              }}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800"
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Ciutkan sidebar"
+              title="Ciutkan sidebar"
+              data-testid="btn-toggle-sidebar"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--foreground-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]"
             >
-              {state.businesses.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.mode === 'demo' && b.name.includes('(Demo)')
-                    ? b.name
-                    : `${b.name} ${b.mode === 'demo' ? '(Demo)' : '(Lokal)'}`}
-                </option>
-              ))}
-              <option value="__new__">+ Buat Profil Usaha Baru...</option>
-            </select>
-          </div>
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto p-3" aria-label="Navigasi utama">
-          {groups.map((grp) => (
-            <div key={grp}>
-              <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                {grp}
+        {/* Expand button when collapsed */}
+        {sidebarCollapsed && (
+          <div className="flex justify-center pb-2">
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Perluas sidebar"
+              title="Perluas sidebar"
+              data-testid="btn-toggle-sidebar"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] text-[var(--foreground-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]"
+            >
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {/* Primary & Operational Navigation */}
+        <nav
+          className={`flex-1 overflow-y-auto py-2 ${
+            sidebarCollapsed ? 'space-y-3 px-2' : 'space-y-5 px-3'
+          }`}
+        >
+          <ul className="space-y-1">
+            {NAV_ITEMS.filter((n) => n.section === 'primary').map(renderDesktopNavLink)}
+          </ul>
+
+          <div>
+            {!sidebarCollapsed && (
+              <p className="mb-1.5 px-3 text-[11px] font-medium tracking-wide text-[var(--foreground-subtle)]">
+                Operasional
               </p>
-              <ul className="mt-1.5 space-y-0.5">
-                {navItems
-                  .filter((item) => item.group === grp)
-                  .map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <li key={item.to}>
-                        <NavLink
-                          to={item.to}
-                          end={item.to === '/app'}
-                          className={({ isActive }) =>
-                            `flex min-h-[40px] items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
-                              isActive
-                                ? 'bg-emerald-50 text-emerald-800'
-                                : 'text-slate-700 hover:bg-slate-100'
-                            }`
-                          }
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>{item.label}</span>
-                          </span>
-                          {item.badge !== undefined && (
-                            <span
-                              data-testid="sidebar-risk-badge"
-                              className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white"
-                            >
-                              {item.badge}
-                            </span>
-                          )}
-                        </NavLink>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </div>
-          ))}
+            )}
+            <ul className="space-y-1">
+              {NAV_ITEMS.filter((n) => n.section === 'operational').map(renderDesktopNavLink)}
+            </ul>
+          </div>
         </nav>
 
-        <div className="border-t border-slate-200 p-3 text-[11px] text-slate-500">
-          Penyimpanan lokal browser. Data tidak tersinkron antar perangkat.
+        {/* Bottom-Docked Utility & Active Profile Switcher (Master Reference Footer Anchor) */}
+        <div className="border-t border-[var(--border-subtle)] p-3">
+          <ul className="space-y-1">
+            {NAV_ITEMS.filter((n) => n.section === 'footer').map(renderDesktopNavLink)}
+          </ul>
+
+          {!sidebarCollapsed ? (
+            <div className="mt-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-2.5 shadow-[var(--shadow-xs)]">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[11px] font-semibold text-[var(--primary-text)]">
+                  {getInitials(activeBusiness.name)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <label
+                    htmlFor="desktop-profile-switcher"
+                    className="block text-[10.5px] font-medium text-[var(--foreground-muted)]"
+                  >
+                    Profil Usaha Aktif
+                  </label>
+                  <select
+                    id="desktop-profile-switcher"
+                    value={activeBusiness.id}
+                    onChange={(e) => selectBusiness(e.target.value)}
+                    className="mt-0.5 w-full cursor-pointer truncate bg-transparent text-xs font-semibold text-[var(--foreground)] focus:outline-none"
+                  >
+                    {state.businesses.map((b) => (
+                      <option
+                        key={b.id}
+                        value={b.id}
+                        className="bg-[var(--surface)] text-[var(--foreground)]"
+                      >
+                        {formatBusinessOptionLabel(b.name, b.mode)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <p className="mt-1.5 truncate border-t border-[var(--border-subtle)] pt-1.5 text-[10.5px] text-[var(--foreground-subtle)]">
+                {activeBusiness.type} • Tersimpan lokal
+              </p>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate('/app/pengaturan')}
+              title={`Profil aktif: ${activeBusiness.name}`}
+              aria-label={`Profil aktif: ${activeBusiness.name}`}
+              className="mx-auto mt-2.5 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[11px] font-semibold text-[var(--primary-text)] shadow-[var(--shadow-xs)]"
+            >
+              {getInitials(activeBusiness.name)}
+            </button>
+          )}
         </div>
       </aside>
 
-      {/* Main content area */}
+      {/* Main Column — Full-Width Responsive Utilization */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Persistent Demo Banner (F01.1) */}
+        {/* Compact Demo Mode Banner */}
         {activeBusiness.mode === 'demo' && (
           <div
             data-testid="demo-mode-banner"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-violet-200 bg-violet-50 px-4 py-2 text-xs text-violet-900"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--demo-border)] bg-[var(--demo-bg)] px-4 py-2 text-xs text-[var(--demo-text)] sm:px-6 lg:px-8"
           >
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge tone="demo">Mode Demo — Data Simulasi</StatusBadge>
-              <span>
-                Anda sedang melihat profil <strong>{activeBusiness.name}</strong> (data sintetis, bukan transaksi nyata).
+              <span className="hidden sm:inline">
+                Profil aktif: <strong>{activeBusiness.name}</strong> (data sintetis, bukan transaksi
+                nyata).
+              </span>
+              <span className="sm:hidden">
+                Data sintetis <strong>{activeBusiness.name}</strong>.
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <Link
-                to="/app/pengaturan"
-                className="inline-flex items-center gap-1 font-medium text-violet-800 underline hover:text-violet-950"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Reset / Ganti Profil
-              </Link>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/app/pengaturan')}
+              className="inline-flex cursor-pointer items-center gap-1 font-semibold underline decoration-current/50 underline-offset-2 hover:opacity-80"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reset / Ganti Profil
+            </button>
           </div>
         )}
 
-        {/* Mobile Top Header */}
-        <header className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 lg:hidden">
-          <Link to="/app" className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-700 text-xs font-bold text-white">
-              MG
-            </span>
-            <span className="truncate text-sm font-bold text-slate-900">
-              {activeBusiness.name}
-            </span>
-          </Link>
+        {/* Compact Mobile Top Header */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3.5 lg:hidden">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            aria-label="Ke halaman beranda MarginGuard"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-[var(--primary)] text-xs font-bold text-[var(--primary-foreground)]"
+          >
+            MG
+          </button>
           <select
             aria-label="Ganti profil usaha"
             value={activeBusiness.id}
-            onChange={(e) => {
-              if (e.target.value === '__new__') {
-                navigate('/onboarding');
-                return;
-              }
-              selectBusiness(e.target.value);
-            }}
-            className="max-w-[160px] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-800"
+            onChange={(e) => selectBusiness(e.target.value)}
+            className="mg-select min-h-[38px] max-w-[240px] flex-1 px-2.5 py-1.5 text-xs font-medium"
           >
             {state.businesses.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.name}
+                {formatBusinessOptionLabel(b.name, b.mode)}
               </option>
             ))}
-            <option value="__new__">+ Usaha Baru</option>
           </select>
+          <button
+            type="button"
+            onClick={() => navigate('/app/pengaturan')}
+            aria-label="Buka Pengaturan dan Tampilan"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[9px] text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]"
+          >
+            <Settings className="h-[18px] w-[18px]" aria-hidden="true" />
+          </button>
         </header>
 
-        {/* System notices (corrupt quarantine / multi-tab conflict) */}
-        {quarantinedNotice && (
-          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
-              <span>{quarantinedNotice}</span>
-              <button
-                type="button"
-                onClick={dismissQuarantineNotice}
-                className="font-semibold underline"
-              >
-                Tutup
-              </button>
-            </div>
+        {/* Relocated Toast Stack (Desktop bottom-right, Mobile above bottom nav) */}
+        {toasts.length > 0 && (
+          <div
+            aria-live="polite"
+            data-testid="app-toast-stack"
+            className="pointer-events-none fixed bottom-20 left-3.5 right-3.5 z-50 flex flex-col gap-2 sm:left-auto sm:right-5 sm:w-full sm:max-w-md lg:bottom-5"
+          >
+            {toasts.map((t) => {
+              const toneBorder =
+                t.tone === 'error'
+                  ? 'border-l-[var(--danger)]'
+                  : t.tone === 'warning'
+                    ? 'border-l-[var(--warning)]'
+                    : t.tone === 'success'
+                      ? 'border-l-[var(--success)]'
+                      : 'border-l-[var(--primary)]';
+              return (
+                <div
+                  key={t.id}
+                  role="status"
+                  data-testid="app-toast"
+                  className={`pointer-events-auto flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border-strong)] border-l-[4px] bg-[var(--surface-elevated)] px-4 py-3 text-sm text-[var(--foreground)] shadow-[var(--shadow-md)] ${toneBorder}`}
+                >
+                  <span className="leading-snug">{t.message}</span>
+                  <button
+                    type="button"
+                    onClick={() => dismissToast(t.id)}
+                    aria-label="Tutup notifikasi"
+                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[var(--foreground-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
 
-        {storageConflictNotice && (
-          <div className="border-b border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-900">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
-              <span>{storageConflictNotice}</span>
-              <button
-                type="button"
-                onClick={dismissStorageConflict}
-                className="font-semibold underline"
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-        )}
-
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
+        {/* Full-Width Proportional Workspace Container */}
+        <main className="mx-auto w-full max-w-[1680px] flex-1 space-y-5 px-4 py-5 pb-24 sm:px-6 lg:px-7 lg:py-6 lg:pb-10 xl:px-9">
+          {quarantinedNotice && (
+            <InlineAlert
+              tone="warning"
+              title="Pemulihan Penyimpanan Lokal"
+              action={
+                <button
+                  type="button"
+                  onClick={dismissQuarantineNotice}
+                  className="cursor-pointer text-xs font-semibold underline"
+                >
+                  Tutup
+                </button>
+              }
+            >
+              {quarantinedNotice}
+            </InlineAlert>
+          )}
+          {storageConflictNotice && (
+            <InlineAlert
+              tone="info"
+              title="Pembaruan dari Tab Lain"
+              action={
+                <button
+                  type="button"
+                  onClick={dismissStorageConflict}
+                  className="cursor-pointer text-xs font-semibold underline"
+                >
+                  Tutup
+                </button>
+              }
+            >
+              {storageConflictNotice}
+            </InlineAlert>
+          )}
           <Outlet />
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation (max 5 items per PRD Section 5) */}
+      {/* Mobile Bottom Navigation — max 5 items with safe-area padding */}
       <nav
-        aria-label="Navigasi seluler"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white lg:hidden"
+        aria-label="Navigasi bawah mobile"
+        className="mg-safe-bottom fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--surface)] lg:hidden"
       >
-        <NavLink
-          to="/app"
-          end
-          className={({ isActive }) =>
-            `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              isActive ? 'text-emerald-700' : 'text-slate-600'
-            }`
-          }
-        >
-          <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
-          <span>Dashboard</span>
-        </NavLink>
-        <NavLink
-          to="/app/produk"
-          className={({ isActive }) =>
-            `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              isActive || location.pathname === '/app/bahan' ? 'text-emerald-700' : 'text-slate-600'
-            }`
-          }
-        >
-          <ChefHat className="h-5 w-5" aria-hidden="true" />
-          <span>Produk</span>
-        </NavLink>
-        <NavLink
-          to="/app/risiko"
-          className={({ isActive }) =>
-            `relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              isActive ? 'text-emerald-700' : 'text-slate-600'
-            }`
-          }
-        >
-          <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-          <span>Risiko</span>
-          {unreadAlertsCount > 0 && (
-            <span className="absolute right-3 top-1.5 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">
-              {unreadAlertsCount}
-            </span>
-          )}
-        </NavLink>
-        <NavLink
-          to="/app/keuangan"
-          className={({ isActive }) =>
-            `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              isActive ? 'text-emerald-700' : 'text-slate-600'
-            }`
-          }
-        >
-          <Wallet className="h-5 w-5" aria-hidden="true" />
-          <span>Keuangan</span>
-        </NavLink>
+        {MOBILE_PRIMARY_TABS.map((item) => {
+          const Icon = item.icon;
+          const showDot = item.to === '/app/risiko' && unreadAlertCount > 0;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/app'}
+              className={({ isActive }) =>
+                `relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition-colors ${
+                  isActive
+                    ? 'font-semibold text-[var(--primary-text)]'
+                    : 'text-[var(--foreground-muted)]'
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-4 top-0 h-[2.5px] rounded-full bg-[var(--primary)]"
+                    />
+                  )}
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  <span className="truncate">{item.shortLabel}</span>
+                  {showDot && (
+                    <span className="absolute right-3 top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[10px] font-bold text-white tabular-nums">
+                      {unreadAlertCount}
+                    </span>
+                  )}
+                </>
+              )}
+            </NavLink>
+          );
+        })}
         <button
           type="button"
-          onClick={() => setMobileMoreOpen(true)}
-          className="flex min-h-[56px] cursor-pointer flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-600"
+          onClick={() => setMoreOpen(true)}
+          aria-expanded={moreOpen}
+          aria-label="Menu navigasi lainnya"
+          className={`flex min-h-[56px] cursor-pointer flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium ${
+            moreOpen ? 'font-semibold text-[var(--primary-text)]' : 'text-[var(--foreground-muted)]'
+          }`}
         >
           <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
           <span>Lainnya</span>
         </button>
       </nav>
 
-      {/* Mobile "Lainnya" Sheet */}
-      {mobileMoreOpen && (
+      {/* Mobile "Lainnya" Bottom Sheet */}
+      {moreOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-end bg-slate-900/40 lg:hidden"
+          className="fixed inset-0 z-50 flex items-end bg-[var(--backdrop)] lg:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Menu lainnya"
+          aria-label="Menu navigasi lainnya"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setMoreOpen(false);
+          }}
         >
-          <div className="w-full rounded-t-2xl bg-white p-4 pb-6 shadow-xl">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">Menu Lainnya</h2>
+          <div className="mg-safe-bottom w-full rounded-t-[18px] border-t border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-modal)]">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+              <p className="text-sm font-semibold text-[var(--foreground)]">Menu MarginGuard</p>
               <button
                 type="button"
-                onClick={() => setMobileMoreOpen(false)}
+                onClick={() => setMoreOpen(false)}
                 aria-label="Tutup menu"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[9px] text-[var(--foreground-muted)] hover:bg-[var(--surface-muted)]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { to: '/app/bahan', label: 'Bahan & Pembelian', icon: Package },
-                { to: '/app/pasar', label: 'Harga Pangan', icon: TrendingUp },
-                { to: '/app/simulasi', label: 'Decision Simulator', icon: Calculator },
-                { to: '/app/asisten', label: 'AI Analyst', icon: Bot },
-                { to: '/app/pengaturan', label: 'Pengaturan', icon: Settings },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.to}
-                    type="button"
-                    onClick={() => {
-                      setMobileMoreOpen(false);
-                      navigate(item.to);
-                    }}
-                    className="flex min-h-[48px] items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm font-medium text-slate-800 hover:bg-slate-50"
-                  >
-                    <Icon className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <ul className="space-y-1">
+              {[NAV_ITEMS[4]!, NAV_ITEMS[7]!, NAV_ITEMS[2]!, NAV_ITEMS[3]!, NAV_ITEMS[8]!].map(
+                (item) => {
+                  const Icon = item.icon;
+                  return (
+                    <li key={item.to}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          navigate(item.to);
+                        }}
+                        className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 text-left text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                      >
+                        <Icon
+                          className="h-4 w-4 text-[var(--foreground-muted)]"
+                          aria-hidden="true"
+                        />
+                        <span>{item.label}</span>
+                      </button>
+                    </li>
+                  );
+                }
+              )}
+              <li className="border-t border-[var(--border-subtle)] pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    navigate('/onboarding');
+                  }}
+                  className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 text-left text-sm font-semibold text-[var(--primary-text)] hover:bg-[var(--primary-soft)]"
+                >
+                  + Buat Profil Usaha Baru
+                </button>
+              </li>
+            </ul>
           </div>
         </div>
       )}
-
-      {/* Toast Container (aria-live polite) */}
-      <div
-        aria-live="polite"
-        className="pointer-events-none fixed right-4 top-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
-      >
-        {toasts.map((t) => {
-          const toneCls = {
-            success: 'border-emerald-300 bg-emerald-50 text-emerald-900',
-            error: 'border-red-300 bg-red-50 text-red-900',
-            warning: 'border-amber-300 bg-amber-50 text-amber-900',
-            info: 'border-blue-300 bg-blue-50 text-blue-900',
-          }[t.tone];
-          return (
-            <div
-              key={t.id}
-              className={`pointer-events-auto flex items-start justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium shadow-md ${toneCls}`}
-            >
-              <span>{t.message}</span>
-              <button
-                type="button"
-                onClick={() => dismissToast(t.id)}
-                aria-label="Tutup notifikasi"
-                className="shrink-0 opacity-70 hover:opacity-100"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 }

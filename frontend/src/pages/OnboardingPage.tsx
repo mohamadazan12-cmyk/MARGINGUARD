@@ -113,7 +113,6 @@ export function OnboardingPage() {
         };
       }
     } else if (regionMode === 'city' && selectedProvince && !selectedCityKey) {
-      // Explicit province fallback if user did not find their city
       referenceRegion = {
         key: `province:${selectedProvince}`,
         level: 'province',
@@ -137,11 +136,11 @@ export function OnboardingPage() {
   };
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8">
+    <main className="mg-page-enter min-h-dvh bg-transparent px-4 py-8 text-[var(--foreground)]">
       <div className="mx-auto max-w-2xl space-y-5">
         <PageHeader
           title="Setup Profil Usaha Baru"
-          subtitle="Profil lokal dimulai kosong tanpa data simulasi. Seluruh data tersimpan di browser perangkat ini."
+          subtitle="Profil lokal dimulai kosong tanpa data simulasi. Seluruh data tersimpan lokal di browser perangkat ini."
           actions={
             <Button variant="secondary" size="sm" onClick={() => navigate('/')}>
               Kembali
@@ -154,8 +153,11 @@ export function OnboardingPage() {
             {formError && <InlineAlert tone="danger">{formError}</InlineAlert>}
 
             <div>
-              <label htmlFor="biz-name" className="block text-sm font-medium text-slate-800">
-                Nama Usaha <span className="text-red-600">*</span>
+              <label
+                htmlFor="biz-name"
+                className="block text-sm font-medium text-[var(--foreground)]"
+              >
+                Nama Usaha <span className="text-[var(--danger-text)]">*</span>
               </label>
               <input
                 id="biz-name"
@@ -165,20 +167,23 @@ export function OnboardingPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: Warung Ayam Geprek Barokah"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                className="mg-input mt-1.5 px-3 py-2.5"
               />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="biz-type" className="block text-sm font-medium text-slate-800">
+                <label
+                  htmlFor="biz-type"
+                  className="block text-sm font-medium text-[var(--foreground)]"
+                >
                   Jenis Usaha
                 </label>
                 <select
                   id="biz-type"
                   value={type}
                   onChange={(e) => setType(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  className="mg-select mt-1.5 px-3 py-2.5"
                 >
                   {BUSINESS_TYPES.map((t) => (
                     <option key={t} value={t}>
@@ -188,7 +193,10 @@ export function OnboardingPage() {
                 </select>
               </div>
               <div>
-                <label htmlFor="biz-location" className="block text-sm font-medium text-slate-800">
+                <label
+                  htmlFor="biz-location"
+                  className="block text-sm font-medium text-[var(--foreground)]"
+                >
                   Lokasi Usaha (opsional)
                 </label>
                 <input
@@ -198,21 +206,21 @@ export function OnboardingPage() {
                   value={locationText}
                   onChange={(e) => setLocationText(e.target.value)}
                   placeholder="Contoh: Ciputat, Tangerang Selatan"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                  className="mg-input mt-1.5 px-3 py-2.5"
                 />
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-[var(--foreground-muted)]">
                   Lokasi usaha dapat berbeda dari wilayah referensi harga belanja.
                 </p>
               </div>
             </div>
 
-            {/* Reference Region (F01.3) */}
-            <fieldset className="space-y-3 rounded-lg border border-slate-200 p-4">
-              <legend className="px-1 text-sm font-semibold text-slate-900">
+            {/* Reference Region */}
+            <fieldset className="space-y-3 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+              <legend className="px-1 text-sm font-semibold text-[var(--foreground)]">
                 Wilayah Referensi Harga Pasar (PIHPS)
               </legend>
-              <div className="flex flex-wrap gap-3 text-sm">
-                <label className="flex items-center gap-2">
+              <div className="flex flex-wrap gap-3.5 text-sm text-[var(--foreground-secondary)]">
+                <label className="flex cursor-pointer items-center gap-2">
                   <input
                     type="radio"
                     name="regionMode"
@@ -221,7 +229,7 @@ export function OnboardingPage() {
                   />
                   Referensi Provinsi
                 </label>
-                <label className="flex items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-2">
                   <input
                     type="radio"
                     name="regionMode"
@@ -230,7 +238,7 @@ export function OnboardingPage() {
                   />
                   Kabupaten / Kota
                 </label>
-                <label className="flex items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-2">
                   <input
                     type="radio"
                     name="regionMode"
@@ -246,7 +254,10 @@ export function OnboardingPage() {
               {regionMode !== 'none' && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="ref-province" className="block text-xs font-medium text-slate-700">
+                    <label
+                      htmlFor="ref-province"
+                      className="block text-xs font-medium text-[var(--foreground-secondary)]"
+                    >
                       Provinsi
                     </label>
                     <select
@@ -254,7 +265,7 @@ export function OnboardingPage() {
                       value={selectedProvince}
                       disabled={loadingRegions}
                       onChange={(e) => setSelectedProvince(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      className="mg-select mt-1 px-3 py-2"
                     >
                       <option value="">
                         {loadingRegions ? 'Memuat provinsi...' : '-- Pilih Provinsi --'}
@@ -269,7 +280,10 @@ export function OnboardingPage() {
 
                   {regionMode === 'city' && (
                     <div>
-                      <label htmlFor="ref-city" className="block text-xs font-medium text-slate-700">
+                      <label
+                        htmlFor="ref-city"
+                        className="block text-xs font-medium text-[var(--foreground-secondary)]"
+                      >
                         Kabupaten / Kota (yang tersedia di PIHPS)
                       </label>
                       <select
@@ -277,7 +291,7 @@ export function OnboardingPage() {
                         value={selectedCityKey}
                         disabled={!selectedProvince}
                         onChange={(e) => setSelectedCityKey(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                        className="mg-select mt-1 px-3 py-2"
                       >
                         <option value="">
                           {selectedProvince
@@ -291,8 +305,10 @@ export function OnboardingPage() {
                         ))}
                       </select>
                       {selectedProvince && !selectedCityKey && (
-                        <p className="mt-1 text-xs text-amber-700">
-                          Jika kota Anda tidak ada di daftar (mis. Tangerang Selatan), profil akan menggunakan referensi tingkat provinsi ({selectedProvince}) secara eksplisit.
+                        <p className="mt-1 text-xs text-[var(--warning-text)]">
+                          Jika kota Anda tidak ada di daftar (mis. Tangerang Selatan), profil akan
+                          menggunakan referensi tingkat provinsi ({selectedProvince}) secara
+                          eksplisit.
                         </p>
                       )}
                     </div>
@@ -301,12 +317,12 @@ export function OnboardingPage() {
               )}
             </fieldset>
 
-            {/* Optional Target Margin (F01.2) */}
-            <fieldset className="space-y-3 rounded-lg border border-slate-200 p-4">
-              <legend className="px-1 text-sm font-semibold text-slate-900">
+            {/* Optional Target Margin */}
+            <fieldset className="space-y-3 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+              <legend className="px-1 text-sm font-semibold text-[var(--foreground)]">
                 Target Margin Kotor (opsional)
               </legend>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--foreground-secondary)]">
                 <input
                   type="checkbox"
                   checked={useTargetMargin}
@@ -317,7 +333,7 @@ export function OnboardingPage() {
 
               {useTargetMargin && (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <input
                       aria-label="Target margin persen"
                       type="number"
@@ -329,9 +345,9 @@ export function OnboardingPage() {
                         setTargetMarginInput(e.target.value);
                         setTargetIsExample(false);
                       }}
-                      className="w-32 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="mg-input w-28 px-3 py-2"
                     />
-                    <span className="text-sm font-medium text-slate-700">%</span>
+                    <span className="text-sm font-medium text-[var(--foreground-secondary)]">%</span>
                     <Button
                       size="sm"
                       variant="secondary"
@@ -343,7 +359,7 @@ export function OnboardingPage() {
                       Pakai Angka Contoh (40%)
                     </Button>
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[var(--foreground-muted)]">
                     {targetIsExample
                       ? 'Status: Angka contoh 40% (bukan standar industri — sesuaikan dengan usaha Anda).'
                       : 'Status: Ditetapkan oleh pengguna.'}
@@ -356,18 +372,16 @@ export function OnboardingPage() {
               <Button type="submit" data-testid="submit-onboarding">
                 Buat Profil Usaha
               </Button>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    selectDemoProfile('putra');
-                    navigate('/app');
-                  }}
-                >
-                  Atau Coba Demo Putra
-                </Button>
-              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  selectDemoProfile('putra');
+                  navigate('/app');
+                }}
+              >
+                Atau Coba Demo Putra
+              </Button>
             </div>
           </form>
         </Card>

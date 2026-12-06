@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, useApp } from './AppProvider';
 import { AppShell } from './AppShell';
 import type { AppStateRepository } from '../repositories/types';
+import { subscribeAppearanceSync } from '../theme/appearance';
 
 import { LandingPage } from '../pages/LandingPage';
 
@@ -45,7 +46,7 @@ const NotFoundPage = lazy(() =>
 function RouteLoadingFallback() {
   return (
     <div
-      className="flex min-h-[240px] items-center justify-center p-6 text-sm text-slate-600"
+      className="flex min-h-[240px] items-center justify-center p-6 text-sm text-[var(--foreground-muted)]"
       role="status"
       aria-live="polite"
     >
@@ -86,6 +87,10 @@ export function AppRoutes() {
 }
 
 export function App({ repository }: { repository?: AppStateRepository }) {
+  useEffect(() => {
+    return subscribeAppearanceSync();
+  }, []);
+
   return (
     <AppProvider repository={repository}>
       <BrowserRouter>

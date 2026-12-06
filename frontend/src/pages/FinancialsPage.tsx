@@ -55,7 +55,6 @@ export function FinancialsPage() {
   const [customEnd, setCustomEnd] = useState(today);
   const [search, setSearch] = useState('');
 
-  // Sale modal
   const [saleModalOpen, setSaleModalOpen] = useState(false);
   const [saleProdId, setSaleProdId] = useState('');
   const [saleDate, setSaleDate] = useState(today);
@@ -67,7 +66,6 @@ export function FinancialsPage() {
   const [saleErr, setSaleErr] = useState<string | null>(null);
   const saleIdempRef = useRef(generateId('idemp-sale'));
 
-  // Edit Sale modal
   const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [editQty, setEditQty] = useState('');
   const [editSell, setEditSell] = useState('');
@@ -75,7 +73,6 @@ export function FinancialsPage() {
   const [editReason, setEditReason] = useState('');
   const [editErr, setEditErr] = useState<string | null>(null);
 
-  // Purchase modal
   const [purModalOpen, setPurModalOpen] = useState(false);
   const [purIngId, setPurIngId] = useState('');
   const [purDate, setPurDate] = useState(today);
@@ -88,7 +85,6 @@ export function FinancialsPage() {
   const [purErr, setPurErr] = useState<string | null>(null);
   const purIdempRef = useRef(generateId('idemp-pur'));
 
-  // Expense modal
   const [expModalOpen, setExpModalOpen] = useState(false);
   const [expDate, setExpDate] = useState(today);
   const [expType, setExpType] = useState<ExpenseType>('operating');
@@ -98,7 +94,6 @@ export function FinancialsPage() {
   const [expErr, setExpErr] = useState<string | null>(null);
   const expIdempRef = useRef(generateId('idemp-exp'));
 
-  // Cash adjustment modal
   const [adjModalOpen, setAdjModalOpen] = useState(false);
   const [adjDate, setAdjDate] = useState(today);
   const [adjDir, setAdjDir] = useState<'in' | 'out'>('in');
@@ -108,7 +103,6 @@ export function FinancialsPage() {
   const [adjErr, setAdjErr] = useState<string | null>(null);
   const adjIdempRef = useRef(generateId('idemp-adj'));
 
-  // Confirm delete modal
   const [deleteTarget, setDeleteTarget] = useState<{
     kind: FinTab;
     id: string;
@@ -186,7 +180,9 @@ export function FinancialsPage() {
     .filter(
       (e) =>
         isDateInRangeInclusive(e.date, range.startDate, range.endDate) &&
-        (!q || e.category.toLowerCase().includes(q) || (e.note?.toLowerCase().includes(q) ?? false))
+        (!q ||
+          e.category.toLowerCase().includes(q) ||
+          (e.note?.toLowerCase().includes(q) ?? false))
     )
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 
@@ -349,10 +345,10 @@ export function FinancialsPage() {
   const selectedPurIng = usableIngredients.find((i) => i.id === purIngId);
 
   return (
-    <div className="space-y-5">
+    <div className="mg-page-enter space-y-5">
       <PageHeader
         title="Keuangan (Penjualan, Pembelian & Arus Kas)"
-        subtitle="Satu pencatatan sederhana tanpa double-counting. HPP penjualan dikunci sebagai snapshot pada saat dicatat."
+        subtitle="Satu pencatatan sederhana tanpa double-counting. Estimasi laba operasional dipisahkan jelas dari arus kas bersih, dengan HPP penjualan dikunci sebagai snapshot."
         actions={
           <>
             <Button
@@ -402,37 +398,42 @@ export function FinancialsPage() {
         }
       />
 
-      {/* Period & Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ['today', 'Hari ini'],
-              ['7d', '7 Hari'],
-              ['30d', '30 Hari'],
-              ['this_month', 'Bulan ini'],
-              ['custom', 'Kustom'],
-            ] as Array<[PeriodPreset, string]>
-          ).map(([v, label]) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setPreset(v)}
-              className={`min-h-[34px] cursor-pointer rounded-lg px-2.5 text-xs font-medium ${
-                preset === v ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+      {/* Period & Search Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[11px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]">
+            {(
+              [
+                ['today', 'Hari ini'],
+                ['7d', '7 Hari'],
+                ['30d', '30 Hari'],
+                ['this_month', 'Bulan ini'],
+                ['custom', 'Kustom'],
+              ] as Array<[PeriodPreset, string]>
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={preset === v}
+                onClick={() => setPreset(v)}
+                className={`min-h-[34px] cursor-pointer rounded-[8px] px-2.5 text-xs font-medium transition-colors ${
+                  preset === v
+                    ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
+                    : 'text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {preset === 'custom' && (
-            <div className="flex items-center gap-1 text-xs">
+            <div className="flex items-center gap-1.5 text-xs text-[var(--foreground-muted)]">
               <input
                 aria-label="Mulai"
                 type="date"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
-                className="rounded border border-slate-300 px-2 py-1"
+                className="mg-input w-auto px-2 py-1.5 text-xs"
               />
               <span>–</span>
               <input
@@ -440,20 +441,24 @@ export function FinancialsPage() {
                 type="date"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="rounded border border-slate-300 px-2 py-1"
+                className="mg-input w-auto px-2 py-1.5 text-xs"
               />
             </div>
           )}
         </div>
-        <div className="relative min-w-[200px]">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+
+        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <Search
+            className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--foreground-subtle)]"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari transaksi..."
             aria-label="Cari catatan keuangan"
-            className="w-full rounded-lg border border-slate-300 py-1.5 pl-8 pr-3 text-xs"
+            className="mg-input py-2 pl-9 pr-3 text-xs"
           />
         </div>
       </div>
@@ -465,7 +470,13 @@ export function FinancialsPage() {
           label="Laba Operasional (Estimasi)"
           value={formatRp(summary.estimatedOperatingProfitRp)}
           sublabel={`Laba kotor ${formatRp(summary.grossProfitRp)} − Biaya ops ${formatRp(summary.operatingExpensesRp)}`}
-          tone={summary.estimatedOperatingProfitRp < 0 ? 'danger' : 'positive'}
+          tone={
+            summary.estimatedOperatingProfitRp < 0
+              ? 'danger'
+              : summary.estimatedOperatingProfitRp > 0
+                ? 'positive'
+                : 'neutral'
+          }
         />
         <KpiCard
           label="Pembelian Stok Dibayar"
@@ -476,12 +487,22 @@ export function FinancialsPage() {
           label="Kas Bersih Periode"
           value={formatRp(summary.netCashflowRp)}
           sublabel={`Masuk ${formatRp(summary.totalCashInRp)} − Keluar ${formatRp(summary.totalCashOutRp)}`}
-          tone={summary.netCashflowRp < 0 ? 'danger' : 'positive'}
+          tone={
+            summary.netCashflowRp < 0
+              ? 'danger'
+              : summary.netCashflowRp > 0
+                ? 'positive'
+                : 'neutral'
+          }
         />
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      {/* Ledger Category Tabs (Master Reference Solid Active Pill) */}
+      <div
+        role="group"
+        aria-label="Kategori catatan keuangan"
+        className="flex flex-wrap gap-1.5 border-b border-[var(--border)] pb-3"
+      >
         {(
           [
             ['sales', `Penjualan (${filteredSales.length})`],
@@ -493,11 +514,12 @@ export function FinancialsPage() {
           <button
             key={key}
             type="button"
+            aria-pressed={tab === key}
             onClick={() => setTab(key)}
-            className={`min-h-[38px] cursor-pointer rounded-lg px-3.5 text-xs font-semibold ${
+            className={`min-h-[38px] cursor-pointer rounded-[10px] border px-3.5 text-xs font-semibold transition-colors ${
               tab === key
-                ? 'bg-emerald-700 text-white'
-                : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                ? 'border-[var(--nav-active-bg)] bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[var(--shadow-xs)]'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
             }`}
           >
             {label}
@@ -516,28 +538,30 @@ export function FinancialsPage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 text-slate-500">
+                <table className="w-full min-w-[680px] text-left text-xs">
+                  <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
                     <tr>
-                      <th className="py-2 pr-3">Tanggal</th>
-                      <th className="py-2 pr-3">Produk</th>
-                      <th className="py-2 pr-3">Qty</th>
-                      <th className="py-2 pr-3">Harga Jual</th>
-                      <th className="py-2 pr-3">HPP Snapshot</th>
-                      <th className="py-2 pr-3">Omzet</th>
-                      <th className="py-2 pr-3">Laba Kotor</th>
-                      <th className="py-2 text-right">Aksi</th>
+                      <th className="py-2 pr-3 font-medium">Tanggal</th>
+                      <th className="py-2 pr-3 font-medium">Produk</th>
+                      <th className="py-2 pr-3 font-medium">Qty</th>
+                      <th className="py-2 pr-3 font-medium">Harga Jual</th>
+                      <th className="py-2 pr-3 font-medium">HPP Snapshot</th>
+                      <th className="py-2 pr-3 font-medium">Omzet</th>
+                      <th className="py-2 pr-3 font-medium">Laba Kotor</th>
+                      <th className="py-2 text-right font-medium">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                  <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
                     {filteredSales.map((s) => {
                       const rev = s.quantity * s.sellPriceRpSnapshot;
                       const gp = rev - s.quantity * s.hppRpSnapshot;
                       return (
                         <tr key={s.id} data-testid={`sale-row-${s.id}`}>
-                          <td className="py-2.5 pr-3">{formatDateId(s.date)}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                            {formatDateId(s.date)}
+                          </td>
                           <td className="py-2.5 pr-3">
-                            <span className="font-semibold text-slate-900">
+                            <span className="font-semibold text-[var(--foreground)]">
                               {s.productNameSnapshot}
                             </span>
                             {s.editedAt && (
@@ -550,16 +574,30 @@ export function FinancialsPage() {
                                 HPP Manual
                               </StatusBadge>
                             )}
-                            {s.note && <p className="text-[11px] text-slate-500">{s.note}</p>}
+                            {s.note && (
+                              <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                                {s.note}
+                              </p>
+                            )}
                           </td>
                           <td className="py-2.5 pr-3">{s.quantity}</td>
-                          <td className="py-2.5 pr-3">{formatRp(s.sellPriceRpSnapshot)}</td>
-                          <td className="py-2.5 pr-3 font-medium">{formatRp(s.hppRpSnapshot)}</td>
-                          <td className="py-2.5 pr-3 font-semibold">{formatRp(rev)}</td>
-                          <td className="py-2.5 pr-3 font-semibold text-emerald-700">
+                          <td className="whitespace-nowrap py-2.5 pr-3">
+                            {formatRp(s.sellPriceRpSnapshot)}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pr-3 font-medium">
+                            {formatRp(s.hppRpSnapshot)}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pr-3 font-semibold">
+                            {formatRp(rev)}
+                          </td>
+                          <td
+                            className={`whitespace-nowrap py-2.5 pr-3 font-semibold ${
+                              gp < 0 ? 'text-[var(--danger-text)]' : 'text-[var(--success-text)]'
+                            }`}
+                          >
                             {formatRp(gp)}
                           </td>
-                          <td className="py-2.5 text-right">
+                          <td className="whitespace-nowrap py-2.5 text-right">
                             <div className="inline-flex gap-1">
                               <button
                                 type="button"
@@ -571,7 +609,7 @@ export function FinancialsPage() {
                                   setEditHpp(String(s.hppRpSnapshot));
                                   setEditReason('');
                                 }}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
                               >
                                 <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                                 Edit
@@ -586,7 +624,7 @@ export function FinancialsPage() {
                                     label: `Penjualan ${s.quantity}× ${s.productNameSnapshot} (${s.date})`,
                                   })
                                 }
-                                className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 Hapus
@@ -612,34 +650,34 @@ export function FinancialsPage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 text-slate-500">
+                <table className="w-full min-w-[600px] text-left text-xs">
+                  <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
                     <tr>
-                      <th className="py-2 pr-3">Tanggal</th>
-                      <th className="py-2 pr-3">Bahan</th>
-                      <th className="py-2 pr-3">Jumlah</th>
-                      <th className="py-2 pr-3">Total Kas Keluar</th>
-                      <th className="py-2 pr-3">Pemasok / Bayar</th>
-                      <th className="py-2 text-right">Aksi</th>
+                      <th className="py-2 pr-3 font-medium">Tanggal</th>
+                      <th className="py-2 pr-3 font-medium">Bahan</th>
+                      <th className="py-2 pr-3 font-medium">Jumlah</th>
+                      <th className="py-2 pr-3 font-medium">Total Kas Keluar</th>
+                      <th className="py-2 pr-3 font-medium">Pemasok / Bayar</th>
+                      <th className="py-2 text-right font-medium">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                  <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
                     {filteredPurchases.map((p) => (
                       <tr key={p.id}>
-                        <td className="py-2.5 pr-3">{formatDateId(p.date)}</td>
-                        <td className="py-2.5 pr-3 font-semibold text-slate-900">
-                          {p.ingredientNameSnapshot}
+                        <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                          {formatDateId(p.date)}
                         </td>
-                        <td className="py-2.5 pr-3">
+                        <td className="py-2.5 pr-3 font-semibold">{p.ingredientNameSnapshot}</td>
+                        <td className="whitespace-nowrap py-2.5 pr-3">
                           {formatNumberId(p.quantity)} {p.unit}
                         </td>
-                        <td className="py-2.5 pr-3 font-semibold text-red-700">
+                        <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-[var(--danger-text)]">
                           -{formatRp(p.totalRp)}
                         </td>
-                        <td className="py-2.5 pr-3 text-slate-600">
+                        <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
                           {p.supplier || '—'} • {p.paymentMethod === 'cash' ? 'Tunai' : 'Transfer'}
                         </td>
-                        <td className="py-2.5 text-right">
+                        <td className="whitespace-nowrap py-2.5 text-right">
                           <button
                             type="button"
                             aria-label={`Hapus pembelian ${p.ingredientNameSnapshot}`}
@@ -650,7 +688,7 @@ export function FinancialsPage() {
                                 label: `Pembelian ${p.ingredientNameSnapshot} (${formatRp(p.totalRp)})`,
                               })
                             }
-                            className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             Hapus
@@ -674,23 +712,29 @@ export function FinancialsPage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 text-slate-500">
+                <table className="w-full min-w-[600px] text-left text-xs">
+                  <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
                     <tr>
-                      <th className="py-2 pr-3">Tanggal</th>
-                      <th className="py-2 pr-3">Kategori</th>
-                      <th className="py-2 pr-3">Jenis</th>
-                      <th className="py-2 pr-3">Nominal</th>
-                      <th className="py-2 text-right">Aksi</th>
+                      <th className="py-2 pr-3 font-medium">Tanggal</th>
+                      <th className="py-2 pr-3 font-medium">Kategori</th>
+                      <th className="py-2 pr-3 font-medium">Jenis</th>
+                      <th className="py-2 pr-3 font-medium">Nominal</th>
+                      <th className="py-2 text-right font-medium">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                  <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
                     {filteredExpenses.map((ex) => (
                       <tr key={ex.id}>
-                        <td className="py-2.5 pr-3">{formatDateId(ex.date)}</td>
-                        <td className="py-2.5 pr-3 font-semibold text-slate-900">
+                        <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                          {formatDateId(ex.date)}
+                        </td>
+                        <td className="py-2.5 pr-3 font-semibold">
                           {ex.category}
-                          {ex.note && <p className="font-normal text-slate-500">{ex.note}</p>}
+                          {ex.note && (
+                            <p className="mt-0.5 font-normal text-[var(--foreground-muted)]">
+                              {ex.note}
+                            </p>
+                          )}
                         </td>
                         <td className="py-2.5 pr-3">
                           <StatusBadge tone={ex.type === 'operating' ? 'warning' : 'info'}>
@@ -699,10 +743,10 @@ export function FinancialsPage() {
                               : 'Kas Produksi HPP (kas saja, tidak kurangi laba ganda)'}
                           </StatusBadge>
                         </td>
-                        <td className="py-2.5 pr-3 font-semibold text-red-700">
+                        <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-[var(--danger-text)]">
                           -{formatRp(ex.amountRp)}
                         </td>
-                        <td className="py-2.5 text-right">
+                        <td className="whitespace-nowrap py-2.5 text-right">
                           <button
                             type="button"
                             aria-label={`Hapus pengeluaran ${ex.category}`}
@@ -713,7 +757,7 @@ export function FinancialsPage() {
                                 label: `Pengeluaran ${ex.category} (${formatRp(ex.amountRp)})`,
                               })
                             }
-                            className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             Hapus
@@ -737,20 +781,22 @@ export function FinancialsPage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 text-slate-500">
+                <table className="w-full min-w-[580px] text-left text-xs">
+                  <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
                     <tr>
-                      <th className="py-2 pr-3">Tanggal</th>
-                      <th className="py-2 pr-3">Jenis</th>
-                      <th className="py-2 pr-3">Nominal</th>
-                      <th className="py-2 pr-3">Catatan</th>
-                      <th className="py-2 text-right">Aksi</th>
+                      <th className="py-2 pr-3 font-medium">Tanggal</th>
+                      <th className="py-2 pr-3 font-medium">Jenis</th>
+                      <th className="py-2 pr-3 font-medium">Nominal</th>
+                      <th className="py-2 pr-3 font-medium">Catatan</th>
+                      <th className="py-2 text-right font-medium">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                  <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
                     {filteredAdjustments.map((adj) => (
                       <tr key={adj.id}>
-                        <td className="py-2.5 pr-3">{formatDateId(adj.date)}</td>
+                        <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                          {formatDateId(adj.date)}
+                        </td>
                         <td className="py-2.5 pr-3">
                           <StatusBadge tone={adj.direction === 'in' ? 'success' : 'warning'}>
                             {adj.reason === 'capital'
@@ -763,15 +809,19 @@ export function FinancialsPage() {
                           </StatusBadge>
                         </td>
                         <td
-                          className={`py-2.5 pr-3 font-semibold ${
-                            adj.direction === 'in' ? 'text-emerald-700' : 'text-red-700'
+                          className={`whitespace-nowrap py-2.5 pr-3 font-semibold ${
+                            adj.direction === 'in'
+                              ? 'text-[var(--success-text)]'
+                              : 'text-[var(--danger-text)]'
                           }`}
                         >
                           {adj.direction === 'in' ? '+' : '-'}
                           {formatRp(adj.amountRp)}
                         </td>
-                        <td className="py-2.5 pr-3 text-slate-600">{adj.note || '—'}</td>
-                        <td className="py-2.5 text-right">
+                        <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
+                          {adj.note || '—'}
+                        </td>
+                        <td className="whitespace-nowrap py-2.5 text-right">
                           <button
                             type="button"
                             aria-label="Hapus catatan arus kas"
@@ -782,7 +832,7 @@ export function FinancialsPage() {
                                 label: `Arus kas ${formatRp(adj.amountRp)}`,
                               })
                             }
-                            className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             Hapus
@@ -799,12 +849,19 @@ export function FinancialsPage() {
       </Card>
 
       {/* Record Sale Modal */}
-      <Modal open={saleModalOpen} title="Catat Penjualan Produk" onClose={() => setSaleModalOpen(false)}>
+      <Modal
+        open={saleModalOpen}
+        title="Catat Penjualan Produk"
+        onClose={() => setSaleModalOpen(false)}
+      >
         <form onSubmit={handleSaleSubmit} className="space-y-4">
           {saleErr && <InlineAlert tone="danger">{saleErr}</InlineAlert>}
 
           <div>
-            <label htmlFor="sale-prod" className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="sale-prod"
+              className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+            >
               Produk *
             </label>
             <select
@@ -815,7 +872,7 @@ export function FinancialsPage() {
                 const p = usableProducts.find((x) => x.id === e.target.value);
                 if (p) setSalePriceOverride(String(p.sellingPriceRp));
               }}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="mg-select mt-1 px-3 py-2"
             >
               {usableProducts.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -825,9 +882,12 @@ export function FinancialsPage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2.5">
             <div>
-              <label htmlFor="sale-date" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="sale-date"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Tanggal *
               </label>
               <input
@@ -835,12 +895,15 @@ export function FinancialsPage() {
                 type="date"
                 value={saleDate}
                 onChange={(e) => setSaleDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                className="mg-input mt-1 px-2.5 py-2"
                 required
               />
             </div>
             <div>
-              <label htmlFor="sale-qty" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="sale-qty"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Qty Terjual *
               </label>
               <input
@@ -850,12 +913,15 @@ export function FinancialsPage() {
                 step="1"
                 value={saleQty}
                 onChange={(e) => setSaleQty(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                className="mg-input mt-1 px-2.5 py-2"
                 required
               />
             </div>
             <div>
-              <label htmlFor="sale-price" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="sale-price"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Harga Jual (Rp)
               </label>
               <input
@@ -865,28 +931,30 @@ export function FinancialsPage() {
                 step="1"
                 value={salePriceOverride}
                 onChange={(e) => setSalePriceOverride(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                className="mg-input mt-1 px-2.5 py-2"
               />
             </div>
           </div>
 
-          {/* Snapshot HPP Preview */}
           {salePreviewHpp && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+            <div className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-xs text-[var(--foreground-secondary)]">
               {salePreviewHpp.status === 'complete' ? (
                 <p>
                   HPP Snapshot yang akan dikunci untuk tanggal {saleDate}:{' '}
-                  <strong className="text-slate-900">
+                  <strong className="text-[var(--foreground)] tabular-nums">
                     {formatRp(salePreviewHpp.hppPerPortionRp)}/porsi
                   </strong>{' '}
                   (tidak berubah bila harga bahan berubah di kemudian hari).
                 </p>
               ) : (
                 <div className="space-y-2">
-                  <p className="font-semibold text-red-700">
+                  <p className="font-semibold text-[var(--danger-text)]">
                     HPP belum lengkap untuk tanggal {saleDate}: {salePreviewHpp.incompleteReasons[0]}
                   </p>
-                  <label htmlFor="sale-manual-hpp" className="block font-medium text-slate-700">
+                  <label
+                    htmlFor="sale-manual-hpp"
+                    className="block font-medium text-[var(--foreground-secondary)]"
+                  >
                     Atau masukkan HPP Snapshot Manual (Rp/porsi) secara eksplisit:
                   </label>
                   <input
@@ -897,7 +965,7 @@ export function FinancialsPage() {
                     value={saleManualHpp}
                     onChange={(e) => setSaleManualHpp(e.target.value)}
                     placeholder="Contoh: 6500"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                    className="mg-input px-3 py-1.5"
                   />
                 </div>
               )}
@@ -906,21 +974,27 @@ export function FinancialsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="sale-pay" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="sale-pay"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Pembayaran Langsung
               </label>
               <select
                 id="sale-pay"
                 value={salePay}
                 onChange={(e) => setSalePay(e.target.value as PaymentMethod)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="mg-select mt-1 px-3 py-2"
               >
                 <option value="cash">Tunai</option>
                 <option value="transfer">Transfer</option>
               </select>
             </div>
             <div>
-              <label htmlFor="sale-note" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="sale-note"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Catatan (opsional)
               </label>
               <input
@@ -928,7 +1002,7 @@ export function FinancialsPage() {
                 type="text"
                 value={saleNote}
                 onChange={(e) => setSaleNote(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
               />
             </div>
           </div>
@@ -944,7 +1018,7 @@ export function FinancialsPage() {
         </form>
       </Modal>
 
-      {/* Edit Sale Modal with explicit reason audit trail (F06.6, BR20) */}
+      {/* Edit Sale Modal */}
       <Modal
         open={Boolean(editingSale)}
         title={`Koreksi Penjualan — ${editingSale?.productNameSnapshot ?? ''}`}
@@ -987,53 +1061,73 @@ export function FinancialsPage() {
             noValidate
           >
             {editErr && <InlineAlert tone="danger">{editErr}</InlineAlert>}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label htmlFor="corr-qty" className="block text-xs font-semibold text-slate-700">Qty</label>
+                <label
+                  htmlFor="corr-qty"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
+                  Qty
+                </label>
                 <input
                   id="corr-qty"
                   type="number"
                   min="1"
                   value={editQty}
                   onChange={(e) => setEditQty(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="mg-input mt-1 px-2.5 py-2"
                   required
                 />
               </div>
               <div>
-                <label htmlFor="corr-sell" className="block text-xs font-semibold text-slate-700">Harga Jual</label>
+                <label
+                  htmlFor="corr-sell"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
+                  Harga Jual
+                </label>
                 <input
                   id="corr-sell"
                   type="number"
                   min="1"
                   value={editSell}
                   onChange={(e) => setEditSell(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="mg-input mt-1 px-2.5 py-2"
                   required
                 />
               </div>
               <div>
-                <label htmlFor="corr-hpp" className="block text-xs font-semibold text-slate-700">HPP Snapshot</label>
+                <label
+                  htmlFor="corr-hpp"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
+                  HPP Snapshot
+                </label>
                 <input
                   id="corr-hpp"
                   type="number"
                   min="0"
                   value={editHpp}
                   onChange={(e) => setEditHpp(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="mg-input mt-1 px-2.5 py-2"
                   required
                 />
               </div>
             </div>
             <div>
-              <label htmlFor="corr-reason" className="block text-xs font-semibold text-slate-700">Alasan Koreksi *</label>
+              <label
+                htmlFor="corr-reason"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
+                Alasan Koreksi *
+              </label>
               <input
                 id="corr-reason"
                 type="text"
                 value={editReason}
                 onChange={(e) => setEditReason(e.target.value)}
                 placeholder="Contoh: Salah ketik jumlah porsi terjual"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
                 required
               />
             </div>
@@ -1048,11 +1142,18 @@ export function FinancialsPage() {
       </Modal>
 
       {/* Record Purchase Modal */}
-      <Modal open={purModalOpen} title="Catat Pembelian Bahan Aktual" onClose={() => setPurModalOpen(false)}>
+      <Modal
+        open={purModalOpen}
+        title="Catat Pembelian Bahan Aktual"
+        onClose={() => setPurModalOpen(false)}
+      >
         <form onSubmit={handlePurchaseSubmit} className="space-y-4">
           {purErr && <InlineAlert tone="danger">{purErr}</InlineAlert>}
           <div>
-            <label htmlFor="pur-ing" className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="pur-ing"
+              className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+            >
               Bahan Baku *
             </label>
             <select
@@ -1063,7 +1164,7 @@ export function FinancialsPage() {
                 const found = usableIngredients.find((i) => i.id === e.target.value);
                 if (found) setPurUnit(found.baseUnit);
               }}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="mg-select mt-1 px-3 py-2"
             >
               {usableIngredients.map((i) => (
                 <option key={i.id} value={i.id}>
@@ -1073,9 +1174,12 @@ export function FinancialsPage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2.5">
             <div>
-              <label htmlFor="pur-qty" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="pur-qty"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Jumlah *
               </label>
               <input
@@ -1085,19 +1189,22 @@ export function FinancialsPage() {
                 min="0.001"
                 value={purQty}
                 onChange={(e) => setPurQty(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                className="mg-input mt-1 px-2.5 py-2"
                 required
               />
             </div>
             <div>
-              <label htmlFor="pur-unit" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="pur-unit"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Satuan *
               </label>
               <select
                 id="pur-unit"
                 value={purUnit}
                 onChange={(e) => setPurUnit(e.target.value as Unit)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
+                className="mg-select mt-1 px-2.5 py-2"
               >
                 {ALL_UNITS.filter((u) =>
                   selectedPurIng ? areUnitsCompatible(u, selectedPurIng.baseUnit) : true
@@ -1109,7 +1216,10 @@ export function FinancialsPage() {
               </select>
             </div>
             <div>
-              <label htmlFor="pur-total" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="pur-total"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Total (Rp) *
               </label>
               <input
@@ -1118,7 +1228,7 @@ export function FinancialsPage() {
                 min="1"
                 value={purTotal}
                 onChange={(e) => setPurTotal(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                className="mg-input mt-1 px-2.5 py-2"
                 required
               />
             </div>
@@ -1126,7 +1236,10 @@ export function FinancialsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="pur-date" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="pur-date"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Tanggal Belanja
               </label>
               <input
@@ -1134,18 +1247,21 @@ export function FinancialsPage() {
                 type="date"
                 value={purDate}
                 onChange={(e) => setPurDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
               />
             </div>
             <div>
-              <label htmlFor="pur-pay" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="pur-pay"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Metode Bayar
               </label>
               <select
                 id="pur-pay"
                 value={purPay}
                 onChange={(e) => setPurPay(e.target.value as PaymentMethod)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="mg-select mt-1 px-3 py-2"
               >
                 <option value="cash">Tunai</option>
                 <option value="transfer">Transfer</option>
@@ -1160,7 +1276,7 @@ export function FinancialsPage() {
               placeholder="Pemasok (opsional)"
               value={purSup}
               onChange={(e) => setPurSup(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mg-input px-3 py-2"
             />
             <input
               aria-label="Catatan pembelian"
@@ -1168,7 +1284,7 @@ export function FinancialsPage() {
               placeholder="Catatan (opsional)"
               value={purNote}
               onChange={(e) => setPurNote(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mg-input px-3 py-2"
             />
           </div>
 
@@ -1182,36 +1298,51 @@ export function FinancialsPage() {
       </Modal>
 
       {/* Record Expense Modal */}
-      <Modal open={expModalOpen} title="Catat Biaya Pengeluaran" onClose={() => setExpModalOpen(false)}>
+      <Modal
+        open={expModalOpen}
+        title="Catat Biaya Pengeluaran"
+        onClose={() => setExpModalOpen(false)}
+      >
         <form onSubmit={handleExpenseSubmit} className="space-y-4">
           {expErr && <InlineAlert tone="danger">{expErr}</InlineAlert>}
-          <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
-            <p className="font-semibold text-slate-800">Jenis Pengeluaran (mencegah double-counting)</p>
-            <label className="flex items-start gap-2">
+          <div className="space-y-2 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-xs text-[var(--foreground-secondary)]">
+            <p className="font-semibold text-[var(--foreground)]">
+              Jenis Pengeluaran (mencegah double-counting)
+            </p>
+            <label className="flex cursor-pointer items-start gap-2">
               <input
                 type="radio"
                 checked={expType === 'operating'}
                 onChange={() => setExpType('operating')}
               />
               <span>
-                <strong>Biaya Operasional Tambahan</strong> — belum masuk HPP (mis. sewa lapak, listrik, gaji harian). Mengurangi laba operasional dan kas.
+                <strong className="text-[var(--foreground)]">Biaya Operasional Tambahan</strong> —
+                belum masuk HPP (mis. sewa lapak, listrik, gaji harian). Mengurangi laba operasional
+                dan kas.
               </span>
             </label>
-            <label className="flex items-start gap-2">
+            <label className="flex cursor-pointer items-start gap-2">
               <input
                 type="radio"
                 checked={expType === 'productionCashPayment'}
                 onChange={() => setExpType('productionCashPayment')}
               />
               <span>
-                <strong>Pembayaran Kas Produksi (sudah dialokasikan di HPP)</strong> — mis. beli tabung gas yang sudah masuk Rp500/porsi di HPP. Mengurangi kas saja, tidak mengurangi laba dua kali.
+                <strong className="text-[var(--foreground)]">
+                  Pembayaran Kas Produksi (sudah dialokasikan di HPP)
+                </strong>{' '}
+                — mis. beli tabung gas yang sudah masuk Rp500/porsi di HPP. Mengurangi kas saja,
+                tidak mengurangi laba dua kali.
               </span>
             </label>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="exp-date" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="exp-date"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Tanggal
               </label>
               <input
@@ -1219,11 +1350,14 @@ export function FinancialsPage() {
                 type="date"
                 value={expDate}
                 onChange={(e) => setExpDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
               />
             </div>
             <div>
-              <label htmlFor="exp-amt" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="exp-amt"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Nominal (Rp) *
               </label>
               <input
@@ -1232,14 +1366,17 @@ export function FinancialsPage() {
                 min="1"
                 value={expAmt}
                 onChange={(e) => setExpAmt(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
                 required
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="exp-cat" className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="exp-cat"
+              className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+            >
               Kategori *
             </label>
             <input
@@ -1248,13 +1385,16 @@ export function FinancialsPage() {
               value={expCat}
               onChange={(e) => setExpCat(e.target.value)}
               placeholder="Contoh: Sewa lapak, Listrik, Kebersihan"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mg-input mt-1 px-3 py-2"
               required
             />
           </div>
 
           <div>
-            <label htmlFor="exp-note" className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="exp-note"
+              className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+            >
               Catatan (opsional)
             </label>
             <input
@@ -1262,7 +1402,7 @@ export function FinancialsPage() {
               type="text"
               value={expNote}
               onChange={(e) => setExpNote(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mg-input mt-1 px-3 py-2"
             />
           </div>
 
@@ -1277,7 +1417,7 @@ export function FinancialsPage() {
         </form>
       </Modal>
 
-      {/* Cash Adjustment Modal (Capital / Draw) */}
+      {/* Cash Adjustment Modal */}
       <Modal
         open={adjModalOpen}
         title="Catat Modal Pemilik / Pengambilan Pribadi"
@@ -1285,13 +1425,17 @@ export function FinancialsPage() {
       >
         <form onSubmit={handleAdjSubmit} className="space-y-4">
           <InlineAlert tone="info">
-            Arus kas pemilik (setoran modal / prive) hanya memengaruhi kas bersih dan TIDAK dihitung sebagai omzet atau biaya operasional (BR09).
+            Arus kas pemilik (setoran modal / prive) hanya memengaruhi kas bersih dan TIDAK dihitung
+            sebagai omzet atau biaya operasional (BR09).
           </InlineAlert>
           {adjErr && <InlineAlert tone="danger">{adjErr}</InlineAlert>}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="adj-reason" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="adj-reason"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Jenis
               </label>
               <select
@@ -1303,7 +1447,7 @@ export function FinancialsPage() {
                   if (r === 'capital') setAdjDir('in');
                   if (r === 'draw') setAdjDir('out');
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="mg-select mt-1 px-3 py-2"
               >
                 <option value="capital">Setoran Modal Pemilik (Kas Masuk)</option>
                 <option value="draw">Pengambilan Pribadi / Prive (Kas Keluar)</option>
@@ -1311,14 +1455,17 @@ export function FinancialsPage() {
               </select>
             </div>
             <div>
-              <label htmlFor="adj-dir" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="adj-dir"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Arah Kas
               </label>
               <select
                 id="adj-dir"
                 value={adjDir}
                 onChange={(e) => setAdjDir(e.target.value as 'in' | 'out')}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="mg-select mt-1 px-3 py-2"
               >
                 <option value="in">Kas Masuk (+)</option>
                 <option value="out">Kas Keluar (−)</option>
@@ -1328,7 +1475,10 @@ export function FinancialsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="adj-date" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="adj-date"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Tanggal
               </label>
               <input
@@ -1336,11 +1486,14 @@ export function FinancialsPage() {
                 type="date"
                 value={adjDate}
                 onChange={(e) => setAdjDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
               />
             </div>
             <div>
-              <label htmlFor="adj-amt" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="adj-amt"
+                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+              >
                 Nominal (Rp) *
               </label>
               <input
@@ -1349,7 +1502,7 @@ export function FinancialsPage() {
                 min="1"
                 value={adjAmt}
                 onChange={(e) => setAdjAmt(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mg-input mt-1 px-3 py-2"
                 required
               />
             </div>
@@ -1361,7 +1514,7 @@ export function FinancialsPage() {
             placeholder="Catatan (opsional)"
             value={adjNote}
             onChange={(e) => setAdjNote(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="mg-input px-3 py-2"
           />
 
           <div className="flex justify-end gap-2">
@@ -1381,8 +1534,9 @@ export function FinancialsPage() {
       >
         {deleteTarget && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-700">
-              Apakah Anda yakin ingin menghapus <strong>{deleteTarget.label}</strong>?
+            <p className="text-sm leading-relaxed text-[var(--foreground-secondary)]">
+              Apakah Anda yakin ingin menghapus{' '}
+              <strong className="text-[var(--foreground)]">{deleteTarget.label}</strong>?
               {deleteTarget.kind === 'purchases' &&
                 ' Harga bahan terbaru akan dihitung ulang dari riwayat pembelian tersisa.'}
             </p>
