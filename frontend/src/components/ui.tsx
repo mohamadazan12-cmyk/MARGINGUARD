@@ -524,11 +524,13 @@ export function Modal({
   title,
   onClose,
   children,
+  maxWidthClass = 'max-w-xl',
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  maxWidthClass?: string;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -599,7 +601,7 @@ export function Modal({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[22px] border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-[var(--shadow-modal)] outline-none sm:rounded-[20px]"
+        className={`flex max-h-[90dvh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-t-[22px] border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-[var(--shadow-modal)] outline-none sm:rounded-[20px]`}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-4">
           <h2 className="text-base font-semibold tracking-tight text-[var(--foreground)]">

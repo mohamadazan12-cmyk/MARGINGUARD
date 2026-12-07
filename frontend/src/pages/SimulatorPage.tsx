@@ -1031,7 +1031,7 @@ export function SimulatorPage() {
               )}
 
               {/* Profit vs Volume Sensitivity Chart + Accessible Table */}
-              <Card>
+              <Card className="min-w-0">
                 <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">

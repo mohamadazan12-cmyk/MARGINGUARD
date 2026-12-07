@@ -60,6 +60,7 @@ import {
   type AiAnalyzeRequestPayload,
   type AiAnalyzeResponseDto,
   type ApiMarketMeta,
+  type UserDailyQuotaDto,
 } from '../services/apiClient';
 import { getJakartaToday } from '../domain/pricing';
 import { PUTRA_BUSINESS_ID, RANI_BUSINESS_ID } from '../repositories/demoSeeds';
@@ -92,6 +93,15 @@ export interface AiChatEntry {
   createdAt: string;
 }
 
+export interface AiChatSession {
+  id: string;
+  businessId: string;
+  title: string;
+  entries: AiChatEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AiAnalysisSessionState {
   loading: boolean;
   error: string | null;
@@ -102,30 +112,72 @@ export interface AiAnalysisSessionState {
 const AI_CONSENT_STORAGE_KEY = 'marginguard:v2:ai_external_consent';
 const AI_HISTORY_OPTIN_KEY = 'marginguard:v2:ai_history_persist';
 const AI_HISTORY_PREFIX = 'marginguard:v2:ai_history:';
+const AI_SESSIONS_PREFIX = 'marginguard:v2:ai_sessions:';
 const MARKET_AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes while tab active (Section 7.1)
-const MAX_CHAT_ENTRIES_PER_PROFILE = 12; // 6 user+assistant exchanges max
+const MAX_CHAT_ENTRIES_PER_SESSION = 20; // 10 user+assistant exchanges per session
+const MAX_CHAT_SESSIONS_PER_PROFILE = 15;
 
-function loadPersistedChatForBusiness(businessId: string): AiChatEntry[] {
+function deriveChatSessionTitle(firstQuestion: string): string {
+  const cleaned = firstQuestion.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return 'Percakapan Usaha';
+  return cleaned.length > 56 ? `${cleaned.slice(0, 56).trim()}…` : cleaned;
+}
+
+function loadPersistedSessionsForBusiness(businessId: string): AiChatSession[] {
   try {
-    const raw = window.localStorage.getItem(`${AI_HISTORY_PREFIX}${businessId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return (parsed as AiChatEntry[]).slice(-MAX_CHAT_ENTRIES_PER_PROFILE);
+    const rawSessions = window.localStorage.getItem(`${AI_SESSIONS_PREFIX}${businessId}`);
+    if (rawSessions) {
+      const parsed = JSON.parse(rawSessions) as unknown;
+      if (Array.isArray(parsed)) {
+        return (parsed as AiChatSession[])
+          .filter((s) => s && typeof s.id === 'string' && Array.isArray(s.entries))
+          .slice(0, MAX_CHAT_SESSIONS_PER_PROFILE)
+          .map((s) => ({
+            ...s,
+            businessId,
+            entries: s.entries.slice(-MAX_CHAT_ENTRIES_PER_SESSION),
+          }));
+      }
+    }
+    // Backward compatibility: migrate legacy single-thread chat history if present
+    const rawLegacy = window.localStorage.getItem(`${AI_HISTORY_PREFIX}${businessId}`);
+    if (!rawLegacy) return [];
+    const parsedLegacy = JSON.parse(rawLegacy) as unknown;
+    if (!Array.isArray(parsedLegacy) || parsedLegacy.length === 0) return [];
+    const entries = (parsedLegacy as AiChatEntry[]).slice(-MAX_CHAT_ENTRIES_PER_SESSION);
+    const firstUser = entries.find((e) => e.role === 'user');
+    const createdAt = entries[0]?.createdAt ?? new Date().toISOString();
+    const updatedAt = entries[entries.length - 1]?.createdAt ?? createdAt;
+    return [
+      {
+        id: `sess-legacy-${businessId}`,
+        businessId,
+        title: deriveChatSessionTitle(firstUser?.content ?? 'Percakapan Sebelumnya'),
+        entries,
+        createdAt,
+        updatedAt,
+      },
+    ];
   } catch {
     return [];
   }
 }
 
-function savePersistedChatForBusiness(businessId: string, entries: AiChatEntry[]) {
+function savePersistedSessionsForBusiness(businessId: string, sessions: AiChatSession[]) {
   try {
-    if (entries.length === 0) {
+    const nonEmpty = sessions
+      .filter((s) => s.entries.length > 0)
+      .slice(0, MAX_CHAT_SESSIONS_PER_PROFILE)
+      .map((s) => ({
+        ...s,
+        entries: s.entries.slice(-MAX_CHAT_ENTRIES_PER_SESSION),
+      }));
+    if (nonEmpty.length === 0) {
+      window.localStorage.removeItem(`${AI_SESSIONS_PREFIX}${businessId}`);
       window.localStorage.removeItem(`${AI_HISTORY_PREFIX}${businessId}`);
     } else {
-      window.localStorage.setItem(
-        `${AI_HISTORY_PREFIX}${businessId}`,
-        JSON.stringify(entries.slice(-MAX_CHAT_ENTRIES_PER_PROFILE))
-      );
+      window.localStorage.setItem(`${AI_SESSIONS_PREFIX}${businessId}`, JSON.stringify(nonEmpty));
+      window.localStorage.removeItem(`${AI_HISTORY_PREFIX}${businessId}`);
     }
   } catch {
     // Ignore restricted storage
@@ -134,6 +186,7 @@ function savePersistedChatForBusiness(businessId: string, entries: AiChatEntry[]
 
 function clearPersistedChatForBusiness(businessId: string) {
   try {
+    window.localStorage.removeItem(`${AI_SESSIONS_PREFIX}${businessId}`);
     window.localStorage.removeItem(`${AI_HISTORY_PREFIX}${businessId}`);
   } catch {
     // Ignore restricted storage
@@ -164,7 +217,11 @@ export interface AppContextValue {
   dismissToast: (id: string) => void;
   marketSync: MarketSyncStatus;
   aiSession: AiAnalysisSessionState;
+  aiUserQuota: UserDailyQuotaDto | null;
+  setAiUserQuota: (quota: UserDailyQuotaDto | null) => void;
   activeAiChatHistory: AiChatEntry[];
+  activeAiChatSessions: AiChatSession[];
+  activeAiChatSessionId: string | null;
   aiExternalConsent: boolean;
   setAiExternalConsent: (granted: boolean) => void;
   aiHistoryPersistEnabled: boolean;
@@ -173,6 +230,9 @@ export interface AppContextValue {
   clearAiSession: () => void;
   cancelAiAnalysis: () => void;
   clearActiveAiChat: () => void;
+  startNewAiChatSession: () => void;
+  selectAiChatSession: (sessionId: string) => void;
+  deleteAiChatSession: (sessionId: string) => void;
   deleteAiChatPair: (pairIdOrEntryId: string) => void;
   appendLocalAiChatPair: (input: {
     question: string;
@@ -365,6 +425,7 @@ export function AppProvider({
     result: null,
     lastRequestPayload: null,
   });
+  const [aiUserQuota, setAiUserQuota] = useState<UserDailyQuotaDto | null>(null);
   const [aiHistoryPersistEnabled, setAiHistoryPersistEnabledState] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(AI_HISTORY_OPTIN_KEY) === 'true';
@@ -372,21 +433,38 @@ export function AppProvider({
       return false;
     }
   });
-  const [aiChatsByBusinessId, setAiChatsByBusinessId] = useState<Record<string, AiChatEntry[]>>(
-    () => {
-      try {
-        if (window.localStorage.getItem(AI_HISTORY_OPTIN_KEY) !== 'true') return {};
-        const init: Record<string, AiChatEntry[]> = {};
-        for (const b of initialLoad.state.businesses) {
-          const loaded = loadPersistedChatForBusiness(b.id);
-          if (loaded.length > 0) init[b.id] = loaded;
-        }
-        return init;
-      } catch {
-        return {};
+  const [aiSessionsByBusinessId, setAiSessionsByBusinessId] = useState<
+    Record<string, AiChatSession[]>
+  >(() => {
+    try {
+      if (window.localStorage.getItem(AI_HISTORY_OPTIN_KEY) !== 'true') return {};
+      const init: Record<string, AiChatSession[]> = {};
+      for (const b of initialLoad.state.businesses) {
+        const loaded = loadPersistedSessionsForBusiness(b.id);
+        if (loaded.length > 0) init[b.id] = loaded;
       }
+      return init;
+    } catch {
+      return {};
     }
-  );
+  });
+  const [activeAiSessionIdByBusiness, setActiveAiSessionIdByBusiness] = useState<
+    Record<string, string | null>
+  >(() => {
+    try {
+      if (window.localStorage.getItem(AI_HISTORY_OPTIN_KEY) !== 'true') return {};
+      const init: Record<string, string | null> = {};
+      for (const b of initialLoad.state.businesses) {
+        const loaded = loadPersistedSessionsForBusiness(b.id);
+        if (loaded.length > 0) init[b.id] = loaded[0]!.id;
+      }
+      return init;
+    } catch {
+      return {};
+    }
+  });
+  const activeAiSessionIdRef = useRef(activeAiSessionIdByBusiness);
+  activeAiSessionIdRef.current = activeAiSessionIdByBusiness;
   const [aiExternalConsent, setAiExternalConsentState] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem(AI_CONSENT_STORAGE_KEY);
@@ -423,9 +501,9 @@ export function AppProvider({
       } else {
         const bid = stateRef.current.activeBusinessId;
         if (bid) {
-          setAiChatsByBusinessId((prev) => {
+          setAiSessionsByBusinessId((prev) => {
             const current = prev[bid] ?? [];
-            savePersistedChatForBusiness(bid, current);
+            savePersistedSessionsForBusiness(bid, current);
             return prev;
           });
         }
@@ -718,7 +796,7 @@ export function AppProvider({
       try {
         const next = updateBusinessProfileState(stateRef.current, bid, patch);
         if (!commitState(next)) return false;
-        pushToast('success', 'Pengaturan profil usaha tersimpan.');
+        pushToast('success', 'Pengaturan berhasil disimpan.');
         return true;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal memperbarui profil.');
@@ -733,7 +811,9 @@ export function AppProvider({
       try {
         abortInflightForProfileSwitch();
         const targetId = demoKey === 'putra' ? PUTRA_BUSINESS_ID : RANI_BUSINESS_ID;
-        setAiChatsByBusinessId((prev) => ({ ...prev, [targetId]: [] }));
+        setAiSessionsByBusinessId((prev) => ({ ...prev, [targetId]: [] }));
+        setActiveAiSessionIdByBusiness((prev) => ({ ...prev, [targetId]: null }));
+        clearPersistedChatForBusiness(targetId);
         const next = resetDemoProfileState(stateRef.current, demoKey, getJakartaToday());
         if (!commitState(next)) return false;
         pushToast(
@@ -1141,7 +1221,14 @@ export function AppProvider({
         );
         if (deduplicated) return adjustment;
         if (!commitState(nextState)) return null;
-        pushToast('success', 'Arus kas tambahan tercatat (terpisah dari laba operasional).');
+        pushToast(
+          'success',
+          input.reason === 'capital'
+            ? 'Tambah Modal Usaha berhasil dicatat. Arus kas bertambah tanpa mengubah estimasi laba usaha.'
+            : input.reason === 'draw'
+              ? 'Ambil Uang untuk Keperluan Pribadi berhasil dicatat. Arus kas berkurang tanpa mengubah estimasi laba usaha.'
+              : 'Penyesuaian arus kas berhasil dicatat (terpisah dari estimasi laba usaha).'
+        );
         return adjustment;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal mencatat arus kas tambahan.');
@@ -1509,9 +1596,78 @@ export function AppProvider({
     [commitState, pushToast]
   );
 
-  const activeAiChatHistory = useMemo(
-    () => (activeBusinessId ? (aiChatsByBusinessId[activeBusinessId] ?? []) : []),
-    [aiChatsByBusinessId, activeBusinessId]
+  const activeAiChatSessions = useMemo(
+    () => (activeBusinessId ? (aiSessionsByBusinessId[activeBusinessId] ?? []) : []),
+    [aiSessionsByBusinessId, activeBusinessId]
+  );
+
+  const activeAiChatSessionId = useMemo(() => {
+    if (!activeBusinessId) return null;
+    if (Object.prototype.hasOwnProperty.call(activeAiSessionIdByBusiness, activeBusinessId)) {
+      return activeAiSessionIdByBusiness[activeBusinessId] ?? null;
+    }
+    return activeAiChatSessions[0]?.id ?? null;
+  }, [activeBusinessId, activeAiSessionIdByBusiness, activeAiChatSessions]);
+
+  const activeAiChatHistory = useMemo(() => {
+    if (!activeAiChatSessionId) return [];
+    const found = activeAiChatSessions.find((s) => s.id === activeAiChatSessionId);
+    return found?.entries ?? [];
+  }, [activeAiChatSessions, activeAiChatSessionId]);
+
+  const appendPairToBusinessSession = useCallback(
+    (targetBizId: string, userEntry: AiChatEntry, assistantEntry: AiChatEntry) => {
+      const nowIso = assistantEntry.createdAt || userEntry.createdAt;
+      const existingActiveId = activeAiSessionIdRef.current[targetBizId] ?? null;
+      const resolvedId =
+        existingActiveId ?? `sess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+      setAiSessionsByBusinessId((prev) => {
+        const existingSessions = prev[targetBizId] ?? [];
+        const targetSession = existingActiveId
+          ? existingSessions.find((s) => s.id === existingActiveId)
+          : undefined;
+
+        let nextSessions: AiChatSession[];
+        if (targetSession) {
+          const updated: AiChatSession = {
+            ...targetSession,
+            entries: [...targetSession.entries, userEntry, assistantEntry].slice(
+              -MAX_CHAT_ENTRIES_PER_SESSION
+            ),
+            updatedAt: nowIso,
+          };
+          nextSessions = [
+            updated,
+            ...existingSessions.filter((s) => s.id !== targetSession.id),
+          ].slice(0, MAX_CHAT_SESSIONS_PER_PROFILE);
+        } else {
+          const freshSession: AiChatSession = {
+            id: resolvedId,
+            businessId: targetBizId,
+            title: deriveChatSessionTitle(userEntry.content),
+            entries: [userEntry, assistantEntry],
+            createdAt: userEntry.createdAt,
+            updatedAt: nowIso,
+          };
+          nextSessions = [freshSession, ...existingSessions].slice(
+            0,
+            MAX_CHAT_SESSIONS_PER_PROFILE
+          );
+        }
+
+        if (aiHistoryPersistRef.current) {
+          savePersistedSessionsForBusiness(targetBizId, nextSessions);
+        }
+        return { ...prev, [targetBizId]: nextSessions };
+      });
+
+      setActiveAiSessionIdByBusiness((prev) => {
+        if (prev[targetBizId] === resolvedId) return prev;
+        return { ...prev, [targetBizId]: resolvedId };
+      });
+    },
+    []
   );
 
   const clearAiSession = useCallback(() => {
@@ -1533,35 +1689,90 @@ export function AppProvider({
     }));
   }, []);
 
-  const clearActiveAiChat = useCallback(() => {
+  const startNewAiChatSession = useCallback(() => {
     const bid = stateRef.current.activeBusinessId;
     if (!bid) return;
-    setAiChatsByBusinessId((prev) => ({ ...prev, [bid]: [] }));
-    clearPersistedChatForBusiness(bid);
+    setActiveAiSessionIdByBusiness((prev) => ({ ...prev, [bid]: null }));
     clearAiSession();
   }, [clearAiSession]);
 
-  const deleteAiChatPair = useCallback((pairIdOrEntryId: string) => {
+  const selectAiChatSession = useCallback(
+    (sessionId: string) => {
+      const bid = stateRef.current.activeBusinessId;
+      if (!bid) return;
+      setActiveAiSessionIdByBusiness((prev) => ({ ...prev, [bid]: sessionId }));
+      clearAiSession();
+    },
+    [clearAiSession]
+  );
+
+  const deleteAiChatSession = useCallback(
+    (sessionId: string) => {
+      const bid = stateRef.current.activeBusinessId;
+      if (!bid) return;
+      let nextActiveId: string | null = activeAiSessionIdRef.current[bid] ?? null;
+      setAiSessionsByBusinessId((prev) => {
+        const existing = prev[bid] ?? [];
+        const nextSessions = existing.filter((s) => s.id !== sessionId);
+        if (nextActiveId === sessionId) {
+          nextActiveId = nextSessions[0]?.id ?? null;
+        }
+        if (aiHistoryPersistRef.current) {
+          savePersistedSessionsForBusiness(bid, nextSessions);
+        }
+        return { ...prev, [bid]: nextSessions };
+      });
+      setActiveAiSessionIdByBusiness((prev) => ({
+        ...prev,
+        [bid]: prev[bid] === sessionId ? nextActiveId : prev[bid] ?? null,
+      }));
+      pushToast('info', 'Riwayat percakapan berhasil dihapus.');
+    },
+    [pushToast]
+  );
+
+  const clearActiveAiChat = useCallback(() => {
     const bid = stateRef.current.activeBusinessId;
     if (!bid) return;
-    setAiChatsByBusinessId((prev) => {
-      const existing = prev[bid] ?? [];
-      const matched = existing.find(
-        (e) => e.pairId === pairIdOrEntryId || e.id === pairIdOrEntryId
-      );
-      const resolvedPairId = matched?.pairId ?? pairIdOrEntryId;
-      const nextList = existing.filter(
-        (entry) =>
-          entry.pairId !== resolvedPairId &&
-          entry.pairId !== pairIdOrEntryId &&
-          entry.id !== pairIdOrEntryId
-      );
-      if (aiHistoryPersistRef.current) {
-        savePersistedChatForBusiness(bid, nextList);
-      }
-      return { ...prev, [bid]: nextList };
-    });
-  }, []);
+    setAiSessionsByBusinessId((prev) => ({ ...prev, [bid]: [] }));
+    setActiveAiSessionIdByBusiness((prev) => ({ ...prev, [bid]: null }));
+    clearPersistedChatForBusiness(bid);
+    clearAiSession();
+    pushToast('info', 'Seluruh riwayat percakapan AI berhasil dihapus.');
+  }, [clearAiSession, pushToast]);
+
+  const deleteAiChatPair = useCallback(
+    (pairIdOrEntryId: string) => {
+      const bid = stateRef.current.activeBusinessId;
+      if (!bid) return;
+      const targetSessionId = activeAiSessionIdRef.current[bid];
+      setAiSessionsByBusinessId((prev) => {
+        const existingSessions = prev[bid] ?? [];
+        const updatedSessions = existingSessions
+          .map((sess) => {
+            if (targetSessionId && sess.id !== targetSessionId) return sess;
+            const matched = sess.entries.find(
+              (e) => e.pairId === pairIdOrEntryId || e.id === pairIdOrEntryId
+            );
+            const resolvedPairId = matched?.pairId ?? pairIdOrEntryId;
+            const nextEntries = sess.entries.filter(
+              (entry) =>
+                entry.pairId !== resolvedPairId &&
+                entry.pairId !== pairIdOrEntryId &&
+                entry.id !== pairIdOrEntryId
+            );
+            return { ...sess, entries: nextEntries };
+          })
+          .filter((sess) => sess.entries.length > 0);
+        if (aiHistoryPersistRef.current) {
+          savePersistedSessionsForBusiness(bid, updatedSessions);
+        }
+        return { ...prev, [bid]: updatedSessions };
+      });
+      pushToast('info', 'Percakapan berhasil dihapus.');
+    },
+    [pushToast]
+  );
 
   const appendLocalAiChatPair = useCallback(
     (input: {
@@ -1592,16 +1803,7 @@ export function AppProvider({
         dataFingerprint: fp,
         createdAt: input.response.generatedAt || nowIso,
       };
-      setAiChatsByBusinessId((prev) => {
-        const existing = prev[bid] ?? [];
-        const nextList = [...existing, userEntry, assistantEntry].slice(
-          -MAX_CHAT_ENTRIES_PER_PROFILE
-        );
-        if (aiHistoryPersistRef.current) {
-          savePersistedChatForBusiness(bid, nextList);
-        }
-        return { ...prev, [bid]: nextList };
-      });
+      appendPairToBusinessSession(bid, userEntry, assistantEntry);
       setAiSession({
         loading: false,
         error: null,
@@ -1609,7 +1811,7 @@ export function AppProvider({
         lastRequestPayload: input.requestPayload ?? null,
       });
     },
-    []
+    [appendPairToBusinessSession]
   );
 
   const runAiAnalysis = useCallback(
@@ -1638,6 +1840,9 @@ export function AppProvider({
           return null;
         }
         aiInflightRef.current = false;
+        if (result.userQuota) {
+          setAiUserQuota(result.userQuota);
+        }
         setAiSession({
           loading: false,
           error: null,
@@ -1667,16 +1872,7 @@ export function AppProvider({
             dataFingerprint: fp,
             createdAt: result.generatedAt || nowIso,
           };
-          setAiChatsByBusinessId((prev) => {
-            const existing = prev[targetBizId] ?? [];
-            const nextList = [...existing, userEntry, assistantEntry].slice(
-              -MAX_CHAT_ENTRIES_PER_PROFILE
-            );
-            if (aiHistoryPersistRef.current) {
-              savePersistedChatForBusiness(targetBizId, nextList);
-            }
-            return { ...prev, [targetBizId]: nextList };
-          });
+          appendPairToBusinessSession(targetBizId, userEntry, assistantEntry);
         }
 
         return result;
@@ -1688,7 +1884,7 @@ export function AppProvider({
         const msg =
           err instanceof Error
             ? err.message
-            : 'Analisis AI tidak dapat dihubungi. Seluruh perhitungan angka aplikasi tetap berfungsi.';
+            : 'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.';
         setAiSession({
           loading: false,
           error: msg,
@@ -1698,7 +1894,7 @@ export function AppProvider({
         return null;
       }
     },
-    []
+    [appendPairToBusinessSession]
   );
 
   const value: AppContextValue = {
@@ -1728,7 +1924,11 @@ export function AppProvider({
     dismissToast,
     marketSync,
     aiSession,
+    aiUserQuota,
+    setAiUserQuota,
     activeAiChatHistory,
+    activeAiChatSessions,
+    activeAiChatSessionId,
     aiExternalConsent,
     setAiExternalConsent,
     aiHistoryPersistEnabled,
@@ -1737,6 +1937,9 @@ export function AppProvider({
     clearAiSession,
     cancelAiAnalysis,
     clearActiveAiChat,
+    startNewAiChatSession,
+    selectAiChatSession,
+    deleteAiChatSession,
     deleteAiChatPair,
     appendLocalAiChatPair,
     runAiAnalysis,

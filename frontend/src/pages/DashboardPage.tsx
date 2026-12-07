@@ -5,12 +5,12 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   Bot,
   Calculator,
   CheckCircle2,
   ChevronRight,
   Clock,
-  Loader2,
   Plus,
   ShoppingCart,
   Sparkles,
@@ -28,7 +28,6 @@ import {
 } from '../domain/finance';
 import { calculateProductHpp } from '../domain/hpp';
 import { getJakartaToday } from '../domain/pricing';
-import { buildBusinessAiContext } from '../domain/aiContextBuilder';
 import { formatDateId, formatPct, formatRp } from '../lib/format';
 import {
   Button,
@@ -40,7 +39,7 @@ import {
   SplitTickBar,
   TickMeter,
 } from '../components/ui';
-import { AiAnalysisResultView } from '../components/AiExplainDrawer';
+import { QuickGuideModal } from '../components/QuickGuideModal';
 
 // Lazy-load Recharts bundle below initial KPIs (fixed h-56 skeleton fallback guarantees 0 CLS)
 const DashboardTrendChart = lazy(() =>
@@ -62,12 +61,6 @@ export function DashboardPage() {
     activeCashAdjustments,
     activeAlerts,
     activeScenarios,
-    activeObservations,
-    aiSession,
-    aiExternalConsent,
-    activeDataFingerprint,
-    cancelAiAnalysis,
-    runAiAnalysis,
     simulateDemoShock,
   } = useApp();
   const navigate = useNavigate();
@@ -77,6 +70,7 @@ export function DashboardPage() {
   const [customStart, setCustomStart] = useState(today);
   const [customEnd, setCustomEnd] = useState(today);
   const [showChartTable, setShowChartTable] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const chartSlotRef = useRef<HTMLDivElement | null>(null);
   const [chartVisible, setChartVisible] = useState(
     () => typeof IntersectionObserver === 'undefined'
@@ -236,28 +230,14 @@ export function DashboardPage() {
   ).length;
 
   const handleAiHealth = () => {
-    if (activeBusiness.mode === 'local' && !aiExternalConsent) {
-      navigate('/app/asisten');
-      return;
-    }
-    const context = buildBusinessAiContext({
-      kind: 'health_analysis',
-      business: activeBusiness,
-      dataFingerprint: activeDataFingerprint,
-      period: { label: range.label, startDate: range.startDate, endDate: range.endDate },
-      summary,
-      productCalcs,
-      ingredients: activeIngredients,
-      priceEntries: activePriceEntries,
-      alerts: activeAlerts,
-      observations: activeObservations,
-      savedScenarios: activeScenarios,
-    });
-    void runAiAnalysis({
-      kind: 'health_analysis',
-      question:
-        'Jelaskan kondisi omzet, laba operasional, margin kotor, dan arus kas bersih periode ini.',
-      context,
+    navigate('/app/asisten', {
+      state: {
+        autoAsk: {
+          kind: 'health_analysis' as const,
+          question:
+            'Jelaskan kondisi omzet, laba operasional, margin kotor, dan arus kas bersih periode ini.',
+        },
+      },
     });
   };
 
@@ -283,6 +263,16 @@ export function DashboardPage() {
             <h1 className="truncate text-[1.35rem] font-semibold tracking-[-0.03em] text-[var(--foreground)] sm:text-[1.6rem] sm:leading-tight">
               Ringkasan — {activeBusiness.name}
             </h1>
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              aria-label="Panduan Penggunaan"
+              title="Panduan Penggunaan"
+              data-testid="btn-open-quick-guide"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground-secondary)] shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--primary-soft-border)] hover:bg-[var(--primary-soft)] hover:text-[var(--primary-text)]"
+            >
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+            </button>
             <span className="mg-context-chip hidden sm:inline-flex">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" aria-hidden="true" />
               {activeBusiness.type}
@@ -293,6 +283,9 @@ export function DashboardPage() {
               Data terakhir: {formatDateId(summary.lastActivityDate)}
             </span>
           </div>
+          <p className="hidden text-xs text-[var(--foreground-muted)] sm:block">
+            Pantau penjualan, estimasi laba usaha, arus kas, dan risiko kenaikan harga bahan dalam satu layar.
+          </p>
           <p className="truncate text-xs text-[var(--foreground-muted)] sm:hidden">
             {activeBusiness.type} • {range.label} (WIB) • {formatDateId(summary.lastActivityDate)}
           </p>
@@ -819,7 +812,7 @@ export function DashboardPage() {
               </div>
             ) : (
               <>
-                <div ref={chartSlotRef} className="min-h-[224px] w-full">
+                <div ref={chartSlotRef} className="min-h-[224px] w-full min-w-0">
                   {chartVisible ? (
                     <Suspense fallback={<Skeleton className="h-56 w-full" />}>
                       <DashboardTrendChart data={trend} />
@@ -1350,30 +1343,23 @@ export function DashboardPage() {
                   );
                 })}
 
-                {/* On-Demand MarginGuard AI Trigger Row (NEVER auto-called) */}
+                {/* Direct Navigation to MarginGuard AI Assistant (NEVER renders answer inline on Dashboard) */}
                 <li>
                   <button
                     type="button"
                     onClick={handleAiHealth}
-                    disabled={aiSession.loading}
                     data-testid="dashboard-ai-health-btn"
-                    className="mg-pill-row group flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mg-pill-row group flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left"
                   >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]">
-                      {aiSession.loading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Bot className="h-4 w-4" aria-hidden="true" />
-                      )}
+                      <Bot className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-semibold text-[var(--foreground)]">
-                        {aiSession.loading
-                          ? 'Menganalisis Kesehatan Usaha...'
-                          : 'Analisis Kesehatan Usaha dengan AI'}
+                        Analisis Kesehatan Usaha dengan AI
                       </span>
                       <span className="mt-0.5 block text-xs text-[var(--foreground-muted)]">
-                        Opsional • Menjelaskan angka mesin periode ini tanpa ubah data
+                        Buka Asisten AI untuk menjelaskan angka usaha periode ini tanpa ubah data
                       </span>
                     </span>
                     <ChevronRight
@@ -1460,19 +1446,8 @@ export function DashboardPage() {
         </section>
       </div>
 
-      {/* On-Demand MarginGuard AI Result Drawer (only appears when user triggers analysis) */}
-      {(aiSession.loading || aiSession.error || aiSession.result) && (
-        <section aria-label="Hasil analisis MarginGuard AI">
-          <AiAnalysisResultView
-            result={aiSession.result}
-            requestPayload={aiSession.lastRequestPayload}
-            loading={aiSession.loading}
-            error={aiSession.error}
-            onCancel={cancelAiAnalysis}
-            onRetry={handleAiHealth}
-          />
-        </section>
-      )}
+      {/* Quick Guide Popup (placed exclusively on Dashboard) */}
+      <QuickGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 }

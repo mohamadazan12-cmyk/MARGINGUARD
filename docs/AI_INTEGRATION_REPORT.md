@@ -313,6 +313,23 @@ Perbandingan sebelum vs sesudah Final AI Integration:
 
 ## 22. Readiness Status
 
-**STATUS: READY FOR PHASE 2 (Desain Visual UI/UX Final)**
+**STATUS: PHASE 2.4 REFINED — READY FOR PHASE 3: DATABASE, AUTHENTICATION & SECURITY**
 
-Seluruh integrasi AI backend & frontend, validasi fakta bisnis, keamanan secret, privasi, fallback resiliensi, automated testing (14 backend + 28 frontend + 10 E2E), live smoke tests (6/6 `ai_live`), dan inspeksi browser desktop (1440px) & mobile (390px) telah lulus tanpa blocker.
+Seluruh integrasi AI backend & frontend, validasi fakta bisnis, keamanan secret, privasi, fallback resiliensi, automated testing, dan inspeksi browser telah lulus tanpa blocker.
+
+---
+
+## 23. Pembaruan Phase 2.4 (`REV-17`, `REV-18`, `REV-20` — 7 Desember 2026)
+
+1. **Kebijakan Privasi, Ketentuan AI & Guard Gemini Free Tier (`REV-17`)**:
+   - Akses modal **Kebijakan Privasi** & **Ketentuan Penggunaan Asisten AI** tersedia dari Pengaturan, footer Landing Page, dan halaman Asisten AI tanpa klaim keamanan tak terbukti.
+   - Server menegakkan `AI_ALLOW_LOCAL_LIVE=false` secara bawaan (`backend/src/config/env.ts` & `backend/src/routes/ai.ts`) agar konteks usaha nyata (`mode: 'local'`) **tidak dikirim ke Gemini Free Tier** (`0` panggilan upstream, `0` kuota harian terpotong).
+   - Klien `apiClient.ts` menambahkan sanitasi redaksi untuk kunci rahasia tak disengaja (`AIza...`, `sk-...`, `Bearer ...`) sebelum request dikirim.
+2. **Penyederhanaan Jargon & Abstraksi Kuota Berbasis Akun (`REV-18`)**:
+   - Seluruh jargon teknis (`Fallback`, `provider`, `API request`, `rate limit`, `device-based quota`) dihilangkan dari tampilan pengguna; pesan ketidaksediaan disederhanakan menjadi *"Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard."*
+   - `resolveQuotaSubject(req, resolveAuthenticatedUserId?)` di `backend/src/routes/ai.ts` & `AiDailyUserQuotaTracker` di `backend/src/services/aiCache.ts` telah mendukung `scope: 'authenticated_account'` sebagai titik sambung langsung autentikasi Phase 3, sembari tetap melaporkan sesi lokal sementara secara jujur sebelum login aktif.
+   - `aiUserQuota` disinkronkan terpusat di `AppProvider.tsx` pada seluruh 4 titik integrasi AI (bertahan saat reload, hapus riwayat, dan ganti tema; tidak berkurang saat gagal/otomatis).
+3. **Pengalaman Chatbot Modern & Riwayat Sesi (`REV-20`)**:
+   - Percakapan berjalan dalam container bergulir khusus berurutan natural (lama di atas, terbaru di bawah) dengan smart auto-scroll internal + tombol **"Lihat Pesan Terbaru"** saat pengguna membaca riwayat lama.
+   - Modal **"Riwayat Chat"** mendukung multi-sesi terisolasi per profil (*Percakapan Baru*, buka sesi lama, hapus sesi satuan, hapus semua dengan konfirmasi) dan tetap 100% in-memory saat penyimpanan lokal dinonaktifkan.
+   - Pengujian backend AI meningkat menjadi **14/14 tests PASS** (`backend/src/tests/ai.test.ts`), ditambah E2E `phase24-ux-privacy.spec.ts` desktop & mobile. Detail lengkap di [docs/UX_PRIVACY_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_PRIVACY_REFINEMENT_REPORT.md).

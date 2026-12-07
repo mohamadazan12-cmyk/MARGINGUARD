@@ -45,6 +45,11 @@ const AiEnvSchema = z.object({
   AI_RATE_LIMIT_RPM: z.coerce.number().int().min(1).max(1000).default(10),
   AI_RATE_LIMIT_RPD: z.coerce.number().int().min(1).max(100000).default(400),
   AI_DAILY_USER_QUOTA: z.coerce.number().int().min(1).max(1000).default(20),
+  // Privacy guard (Phase 2.4 REV-17): restrict live Gemini Free Tier calls to synthetic demo data by default
+  AI_ALLOW_LOCAL_LIVE: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
   // Gemini configuration (single key only — no multi-key rotation)
   GEMINI_API_KEY: z.string().trim().default(''),
   GEMINI_MODEL: z.string().trim().default('gemini-3.5-flash-lite'),
@@ -64,6 +69,7 @@ export interface AppEnv {
   AI_RATE_LIMIT_RPM: number;
   AI_RATE_LIMIT_RPD: number;
   AI_DAILY_USER_QUOTA: number;
+  AI_ALLOW_LOCAL_LIVE: boolean;
   GEMINI_API_KEY: string;
   GEMINI_MODEL: string;
   AI_CONFIG_ERROR: string | null;
@@ -96,6 +102,7 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
     AI_RATE_LIMIT_RPM: get('AI_RATE_LIMIT_RPM'),
     AI_RATE_LIMIT_RPD: get('AI_RATE_LIMIT_RPD'),
     AI_DAILY_USER_QUOTA: get('AI_DAILY_USER_QUOTA'),
+    AI_ALLOW_LOCAL_LIVE: get('AI_ALLOW_LOCAL_LIVE'),
     GEMINI_API_KEY: get('GEMINI_API_KEY'),
     GEMINI_MODEL: get('GEMINI_MODEL'),
   });
@@ -123,6 +130,7 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
     AI_RATE_LIMIT_RPM: 10,
     AI_RATE_LIMIT_RPD: 400,
     AI_DAILY_USER_QUOTA: 20,
+    AI_ALLOW_LOCAL_LIVE: false,
     GEMINI_API_KEY: '',
     GEMINI_MODEL: 'gemini-3.5-flash-lite',
     AI_CONFIG_ERROR: `Konfigurasi AI tidak valid (${issueMsg}).`,

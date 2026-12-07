@@ -11,7 +11,7 @@ import { OpenAiCompatibleAdapter } from './adapters/openAiCompatibleAdapter.js';
 import { GeminiAdapter } from './adapters/geminiAdapter.js';
 import { createHealthRouter } from './routes/health.js';
 import { createMarketRouter } from './routes/market.js';
-import { createAiRouter } from './routes/ai.js';
+import { createAiRouter, type AuthenticatedUserIdResolver } from './routes/ai.js';
 import {
   AiDailyUserQuotaTracker,
   AiQuotaLimiter,
@@ -35,6 +35,8 @@ export interface CreateAppOptions {
   aiDeduplicator?: AiRequestDeduplicator;
   aiQuotaLimiter?: AiQuotaLimiter;
   aiUserQuotaTracker?: AiDailyUserQuotaTracker;
+  allowLocalLiveAi?: boolean;
+  resolveAuthenticatedUserId?: AuthenticatedUserIdResolver;
   aiRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
   aiMaxConcurrency?: number;
   marketRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
@@ -153,6 +155,8 @@ export function createApp(options: CreateAppOptions = {}) {
       deduplicator: aiDeduplicator,
       quotaLimiter: aiQuotaLimiter,
       userQuotaTracker: aiUserQuotaTracker,
+      allowLocalLiveAi: options.allowLocalLiveAi ?? env.AI_ALLOW_LOCAL_LIVE,
+      resolveAuthenticatedUserId: options.resolveAuthenticatedUserId,
     })
   );
 

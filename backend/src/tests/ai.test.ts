@@ -1092,4 +1092,72 @@ describe('Phase 1 Final Refinement — Section 19 Fact Validator, Gemini Adapter
     expect(hNextDay.body.userQuota.used).toBe(0);
     expect(hNextDay.body.userQuota.remaining).toBe(2);
   });
+
+  it('REV-17 & REV-18: blocks confidential local-mode context from Gemini Free Tier by default (0 outbound calls, 0 quota deducted) and supports Phase 3 authenticated_account quota resolver', async () => {
+    const fetchSpy = vi.fn(async () => geminiOkResponse(JSON.stringify(VALID_AI_JSON)));
+    const tracker = new AiDailyUserQuotaTracker({ dailyLimit: 5 });
+    const adapter = new GeminiAdapter({
+      apiKey: 'AIza-secret-free-tier-guard',
+      model: 'gemini-3.5-flash-lite',
+      enabled: true,
+      providerMode: 'gemini',
+      timeoutMs: 5000,
+      fetchFn: fetchSpy,
+    });
+
+    // Default env has AI_ALLOW_LOCAL_LIVE = false
+    expect(loadEnv({}).AI_ALLOW_LOCAL_LIVE).toBe(false);
+
+    // 1. Default app blocks mode='local' on Gemini Free Tier -> 0 outbound calls, 0 quota deducted!
+    const { app } = createApp({
+      aiAdapter: adapter,
+      aiUserQuotaTracker: tracker,
+      resolveAuthenticatedUserId: (req) => req.header('x-test-verified-account') ?? null,
+    });
+
+    const localReq: AiAnalyzeRequest = {
+      ...SAMPLE_PUTRA_RISK_REQUEST,
+      context: {
+        ...SAMPLE_PUTRA_RISK_REQUEST.context,
+        businessId: 'local-warung-rahasia',
+        businessName: 'Warung Rahasia Lokal',
+        mode: 'local',
+      },
+    };
+
+    const blockedLocal = await request(app)
+      .post('/api/ai/analyze')
+      .set('X-MG-Client-Id', 'mg_local_priv_01')
+      .send(localReq);
+
+    expect(blockedLocal.status).toBe(200);
+    expect(blockedLocal.body.mode).toBe('rule_fallback');
+    expect(blockedLocal.body.localPrivacyRestricted).toBe(true);
+    expect(blockedLocal.body.upstreamAttempts).toBe(0);
+    expect(blockedLocal.body.userQuota.used).toBe(0);
+    expect(blockedLocal.body.userQuota.remaining).toBe(5);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // 2. Synthetic demo profile ('mode: demo') is allowed and uses account-based quota when resolver returns verified account ID
+    const acctRes = await request(app)
+      .post('/api/ai/analyze')
+      .set('x-test-verified-account', 'user_acct_1001')
+      .send({ ...SAMPLE_PUTRA_RISK_REQUEST, question: 'Analisa demo akun terverifikasi' });
+
+    expect(acctRes.status).toBe(200);
+    expect(acctRes.body.mode).toBe('ai_live');
+    expect(acctRes.body.userQuota.scope).toBe('authenticated_account');
+    expect(acctRes.body.userQuota.used).toBe(1);
+    expect(acctRes.body.userQuota.remaining).toBe(4);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // 3. Different verified account ID has completely isolated daily quota (0/5)
+    const acct2Health = await request(app)
+      .get('/api/ai/health')
+      .set('x-test-verified-account', 'user_acct_2002');
+    expect(acct2Health.status).toBe(200);
+    expect(acct2Health.body.userQuota.scope).toBe('authenticated_account');
+    expect(acct2Health.body.userQuota.used).toBe(0);
+    expect(acct2Health.body.userQuota.remaining).toBe(5);
+  });
 });

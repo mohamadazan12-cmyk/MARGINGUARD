@@ -227,7 +227,7 @@ export class AiQuotaLimiter {
         scope: 'rpd',
         retryAfterSec: 3600,
         reason:
-          'Layanan AI telah mencapai batas penggunaan harian yang dikonfigurasi. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'Asisten AI telah mencapai batas penggunaan harian layanan. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
       };
     }
 
@@ -239,7 +239,7 @@ export class AiQuotaLimiter {
         scope: 'rpm',
         retryAfterSec,
         reason:
-          'Layanan AI sedang sibuk karena batas penggunaan sementara tercapai. Silakan coba beberapa saat lagi.',
+          'Asisten AI sedang sibuk karena batas penggunaan sementara tercapai. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
       };
     }
 
@@ -274,6 +274,13 @@ export class AiQuotaLimiter {
   }
 }
 
+export type UserQuotaScope = 'per_device' | 'authenticated_account';
+
+export interface QuotaSubject {
+  key: string;
+  scope: UserQuotaScope;
+}
+
 export interface UserDailyQuotaSnapshot {
   used: number;
   limit: number;
@@ -281,7 +288,7 @@ export interface UserDailyQuotaSnapshot {
   resetAtLabel: string;
   timezone: 'Asia/Jakarta';
   dayKey: string;
-  scope: 'per_device';
+  scope: UserQuotaScope;
   scopeNote: string;
 }
 
@@ -357,7 +364,7 @@ export class AiDailyUserQuotaTracker {
     return fresh;
   }
 
-  getSnapshot(clientKey: string): UserDailyQuotaSnapshot {
+  getSnapshot(clientKey: string, scope: UserQuotaScope = 'per_device'): UserDailyQuotaSnapshot {
     const bucket = this.getOrCreateBucket(clientKey);
     const remaining = Math.max(0, this.dailyLimit - bucket.used);
     return {
@@ -367,22 +374,25 @@ export class AiDailyUserQuotaTracker {
       resetAtLabel: '00.00 WIB',
       timezone: 'Asia/Jakarta',
       dayKey: bucket.dayKey,
-      scope: 'per_device',
-      scopeNote: 'Kuota berlaku per perangkat pada sesi server aktif.',
+      scope,
+      scopeNote:
+        scope === 'authenticated_account'
+          ? 'Kuota harian berlaku untuk akun terverifikasi Anda.'
+          : 'Kuota aktif pada sesi lokal saat ini (tanpa login). Kuota per akun lintas perangkat akan diaktifkan saat autentikasi tersedia.',
     };
   }
 
-  reserve(clientKey: string): UserQuotaReservation {
+  reserve(clientKey: string, scope: UserQuotaScope = 'per_device'): UserQuotaReservation {
     const bucket = this.getOrCreateBucket(clientKey);
     const reservedDayKey = bucket.dayKey;
 
     if (bucket.used + bucket.pending >= this.dailyLimit) {
-      const snap = this.getSnapshot(clientKey);
+      const snap = this.getSnapshot(clientKey, scope);
       return {
         allowed: false,
         snapshot: snap,
-        commit: () => this.getSnapshot(clientKey),
-        release: () => this.getSnapshot(clientKey),
+        commit: () => this.getSnapshot(clientKey, scope),
+        release: () => this.getSnapshot(clientKey, scope),
       };
     }
 
@@ -391,7 +401,7 @@ export class AiDailyUserQuotaTracker {
 
     return {
       allowed: true,
-      snapshot: this.getSnapshot(clientKey),
+      snapshot: this.getSnapshot(clientKey, scope),
       commit: () => {
         if (!settled) {
           settled = true;
@@ -401,7 +411,7 @@ export class AiDailyUserQuotaTracker {
             current.used = Math.min(this.dailyLimit, current.used + 1);
           }
         }
-        return this.getSnapshot(clientKey);
+        return this.getSnapshot(clientKey, scope);
       },
       release: () => {
         if (!settled) {
@@ -411,7 +421,7 @@ export class AiDailyUserQuotaTracker {
             current.pending = Math.max(0, current.pending - 1);
           }
         }
-        return this.getSnapshot(clientKey);
+        return this.getSnapshot(clientKey, scope);
       },
     };
   }

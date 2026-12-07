@@ -9,15 +9,29 @@ import {
   AiRequestDeduplicator,
   AiResponseCache,
   computeAiCacheKey,
+  type QuotaSubject,
 } from '../services/aiCache.js';
 import { buildRuleFallbackAnalysis } from '../services/aiFallback.js';
 import { AI_PROMPT_VERSION } from '../services/aiPrompts.js';
+
+export type AuthenticatedUserIdResolver = (req: Request) => string | null | undefined;
 
 export interface CreateAiRouterOptions {
   cache?: AiResponseCache;
   deduplicator?: AiRequestDeduplicator;
   quotaLimiter?: AiQuotaLimiter;
   userQuotaTracker?: AiDailyUserQuotaTracker;
+  /**
+   * Privacy guard (REV-17): While using Gemini Free Tier, live AI calls are restricted to
+   * synthetic demo profiles unless explicitly allowed via AI_ALLOW_LOCAL_LIVE=true (Phase 3 paid tier).
+   */
+  allowLocalLiveAi?: boolean;
+  /**
+   * Phase 3 Authentication plug-in point (REV-18):
+   * Return a backend-verified authenticated user ID when auth middleware is enabled so daily quota
+   * switches automatically from local session (`per_device`) to `authenticated_account`.
+   */
+  resolveAuthenticatedUserId?: AuthenticatedUserIdResolver;
 }
 
 const ClearCacheBodySchema = z.object({
@@ -25,14 +39,31 @@ const ClearCacheBodySchema = z.object({
 });
 
 const CLIENT_ID_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
+const ACCOUNT_ID_PATTERN = /^[a-zA-Z0-9_.:-]{3,128}$/;
 
-function resolveClientQuotaKey(req: Request): string {
+export function resolveQuotaSubject(
+  req: Request,
+  resolveAuthenticatedUserId?: AuthenticatedUserIdResolver
+): QuotaSubject {
+  const verifiedAccountId = resolveAuthenticatedUserId?.(req)?.trim();
+  if (verifiedAccountId && ACCOUNT_ID_PATTERN.test(verifiedAccountId)) {
+    return {
+      key: `account:${verifiedAccountId}`,
+      scope: 'authenticated_account',
+    };
+  }
   const headerVal = req.header('x-mg-client-id')?.trim();
   if (headerVal && CLIENT_ID_PATTERN.test(headerVal)) {
-    return `client:${headerVal}`;
+    return {
+      key: `client:${headerVal}`,
+      scope: 'per_device',
+    };
   }
   const ip = (req.ip || req.socket.remoteAddress || 'unknown').trim();
-  return `ip:${ip}`;
+  return {
+    key: `ip:${ip}`,
+    scope: 'per_device',
+  };
 }
 
 export function createAiRouter(
@@ -44,15 +75,17 @@ export function createAiRouter(
   const deduplicator = options.deduplicator ?? new AiRequestDeduplicator();
   const quotaLimiter = options.quotaLimiter;
   const userQuotaTracker = options.userQuotaTracker ?? new AiDailyUserQuotaTracker();
+  const allowLocalLiveAi = options.allowLocalLiveAi ?? false;
+  const resolveAuthenticatedUserId = options.resolveAuthenticatedUserId;
 
-  // Reports local/cached health & real per-device daily quota without wasting external AI quota
+  // Reports local/cached health & real daily quota without wasting external AI quota
   router.get('/health', (req, res) => {
     const base = aiAdapter.getHealthStatus();
-    const clientKey = resolveClientQuotaKey(req);
+    const subject = resolveQuotaSubject(req, resolveAuthenticatedUserId);
     res.json({
       ...base,
       quota: quotaLimiter ? quotaLimiter.getSnapshot() : undefined,
-      userQuota: userQuotaTracker.getSnapshot(clientKey),
+      userQuota: userQuotaTracker.getSnapshot(subject.key, subject.scope),
       cacheEntries: cache.size(),
     });
   });
@@ -101,8 +134,29 @@ export function createAiRouter(
       }
 
       const payload = parsed.data;
-      const clientKey = resolveClientQuotaKey(req);
+      const subject = resolveQuotaSubject(req, resolveAuthenticatedUserId);
       const health = aiAdapter.getHealthStatus();
+
+      // 0. Privacy protection (REV-17): NEVER dispatch real local business data to Gemini Free Tier
+      if (
+        payload.context.mode === 'local' &&
+        health.providerMode === 'gemini' &&
+        !allowLocalLiveAi
+      ) {
+        const privacyFallback = buildRuleFallbackAnalysis(
+          payload,
+          'Untuk menjaga privasi data usaha nyata, pengiriman konteks profil lokal ke layanan AI eksternal dibatasi selama tahap uji coba ini. Anda masih dapat menggunakan analisis otomatis MarginGuard atau mencoba Asisten AI pada profil demo.'
+        );
+        res.status(200).json({
+          ...privacyFallback,
+          localPrivacyRestricted: true,
+          cacheHit: false,
+          upstreamAttempts: 0,
+          userQuota: userQuotaTracker.getSnapshot(subject.key, subject.scope),
+        });
+        return;
+      }
+
       const cacheKey = computeAiCacheKey(payload, {
         promptVersion: AI_PROMPT_VERSION,
         providerMode: health.providerMode,
@@ -121,13 +175,13 @@ export function createAiRouter(
         }
         res.status(200).json({
           ...cached,
-          userQuota: userQuotaTracker.getSnapshot(clientKey),
+          userQuota: userQuotaTracker.getSnapshot(subject.key, subject.scope),
         });
         return;
       }
 
       // 2. Enforce real daily user quota BEFORE dispatching external AI request (concurrency-safe reservation)
-      const reservation = userQuotaTracker.reserve(clientKey);
+      const reservation = userQuotaTracker.reserve(subject.key, subject.scope);
       if (!reservation.allowed) {
         const exhaustedFallback = buildRuleFallbackAnalysis(
           payload,

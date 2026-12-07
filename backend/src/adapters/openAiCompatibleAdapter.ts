@@ -103,17 +103,21 @@ export class OpenAiCompatibleAdapter implements AiProviderAdapter {
   getHealthStatus(): AiHealthSnapshot {
     let message: string;
     if (this.configError) {
-      message = this.configError;
+      message =
+        'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.';
     } else if (!this.enabled) {
-      message = 'Layanan AI dinonaktifkan (AI_ENABLED=false). Analisis berbasis aturan aktif.';
+      message =
+        'Asisten AI sedang tidak aktif. Anda masih dapat menggunakan analisis otomatis MarginGuard.';
     } else if (!this.isConfigured()) {
-      message = 'Konfigurasi AI belum lengkap (API key/base URL/model). Analisis berbasis aturan aktif.';
+      message =
+        'Asisten AI belum siap digunakan. Anda masih dapat menggunakan analisis otomatis MarginGuard.';
     } else if (this.status === 'available') {
-      message = `Koneksi AI terakhir berhasil diverifikasi (${this.lastLatencyMs ?? 0} ms).`;
+      message = 'Asisten AI MarginGuard aktif dan siap membantu analisis usaha Anda.';
     } else if (this.status === 'provider_unavailable' || this.status === 'fallback_active') {
-      message = `Konfigurasi AI tersedia, namun permintaan terakhir beralih ke fallback (${this.lastErrorCode ?? 'gangguan sementara'}).`;
+      message =
+        'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.';
     } else {
-      message = 'Konfigurasi AI tersedia (belum ada permintaan live yang diverifikasi sejak server dimulai).';
+      message = 'Asisten AI MarginGuard siap digunakan.';
     }
 
     return {

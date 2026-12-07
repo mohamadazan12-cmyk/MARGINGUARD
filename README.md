@@ -8,9 +8,9 @@ AI-Powered Profit Protection & Business Decision Intelligence for Indonesian Cul
 
 ## Status Saat Ini
 
-- **PHASE 1 FINAL REFINEMENT (Business Logic + UMKM UX + Gemini AI + Full QA)**: **SELESAI & TERVERIFIKASI** (`0 npm vulnerabilities`, `lint`/`typecheck`/`build` hijau, **55 unit & integration tests** — 18 backend + 37 frontend dengan seluruh modul finansial/HPP/Risk/Simulator ≥ 90% branch coverage, **16/16 Playwright E2E** desktop + mobile termasuk Skenario Kompetisi Mi Ayam Putra & Kedai Kopi Nusantara, secret scan 0 hits, serta **Live Food Price API & Live Gemini AI terverifikasi**).
-- **MarginGuard AI (`F09` / `T34`)**: Terintegrasi live secara server-side melalui `AiProviderAdapter` + `GeminiAdapter` (`AI_PROVIDER_MODE=gemini`, single `GEMINI_API_KEY` — tanpa rotasi multi-key), dilengkapi context engine minimum (`aiContextBuilder.ts`), validasi faktual & semantik (`aiFactValidator.ts` termasuk perbaikan nominal `Rp1.000`/`Rp27.500` Decision Simulator), pre-router chatbot lokal 0 kuota, cache terisolasi per profil + request deduplication + limiter RPM/RPD terkonfigurasi (`aiCache.ts`), riwayat percakapan opsional, branding bersih **`MarginGuard AI`** (tanpa menampilkan nama model di UI pengguna), serta `Analisis Otomatis Sederhana` fallback yang jujur.
-- **PHASE 2 (Desain Visual UI/UX Final)**: **`READY FOR PHASE 2`** — lihat [docs/PHASE_2_READINESS.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_READINESS.md) dan [docs/UX_HANDOFF.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_HANDOFF.md).
+- **PHASE 2.4 — FINAL UX, FUNCTIONAL & PRIVACY REFINEMENT (`branch: fixfitur`)**: **SELESAI & TERVERIFIKASI** (`0 npm vulnerabilities`, `lint` 0 error / 0 warning, `typecheck` & `build` hijau, **74 unit & integration tests** — 20 backend + 54 frontend, **39/39 Playwright E2E** desktop + mobile + 5 viewport `1440/1280/768/390/360px` + 20 kombinasi tema, `DIST_SECRET_HITS=0`, live PIHPS 30d chart terverifikasi, serta proteksi backend `AI_ALLOW_LOCAL_LIVE=false` yang memblokir pengiriman data usaha lokal nyata ke Gemini Free Tier).
+- **Penyempurnaan Utama Phase 2.4 (`REV-15`–`REV-22`)**: Quick Guide **Panduan MarginGuard** via ikon buku header tanpa menu sidebar baru, **Kebijakan Privasi** & **Ketentuan Penggunaan AI** yang transparan, penghapusan global search (pencarian lokal tetap utuh), penyederhanaan jargon AI + abstraksi account-based quota siap Phase 3, pengalaman chatbot modern (auto-scroll container + *Lihat Pesan Terbaru* + drawer **Riwayat Chat**), penyederhanaan **Tambah Modal Usaha** & **Ambil Uang untuk Keperluan Pribadi** (BR09 utuh), serta perbaikan root cause grafik **Harga Pangan** & pengerasan seluruh visualisasi.
+- **Status Kesiapan**: **READY FOR PHASE 3: DATABASE, AUTHENTICATION & SECURITY** *(belum dinyatakan production-ready publik sebelum autentikasi, RLS, isolasi akun, dan evaluasi layanan AI berbayar Phase 3 selesai)* — lihat [docs/UX_PRIVACY_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_PRIVACY_REFINEMENT_REPORT.md).
 
 ## Prasyarat & Instalasi
 
@@ -42,6 +42,8 @@ npm audit             # Audit keamanan dependency (0 vulnerabilities)
 ## Dokumentasi Proyek
 
 - [Master PRD](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PRD.md)
+- [Phase 2.4 UX, Functional & Privacy Refinement Report](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_PRIVACY_REFINEMENT_REPORT.md)
+- [FigCraft Functional Fix & UX Refinement Report](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/FIGCRAFT_REFINEMENT_REPORT.md)
 - [Phase 1 Final Refinement Report](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_1_FINAL_REFINEMENT.md)
 - [AI Architecture & Operations Guide](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/AI_ARCHITECTURE.md)
 - [Phase 1 Final Test Report](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_1_FINAL_TEST_REPORT.md)

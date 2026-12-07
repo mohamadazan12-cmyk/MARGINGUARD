@@ -118,3 +118,20 @@ Status: **PASS** (terverifikasi otomatis/aktual) | **PARTIAL** (sebagian terveri
 - **PASS**: **42 / 45** (100% seluruh test case P0 aktif + live AI `T34` terverifikasi!)
 - **DEFERRED**: **3 / 45** (`T39` deployment publik, `T43` fitur P1 opsional, `T45` wawancara lapangan UMKM)
 - **FAIL / BLOCKED**: **0 / 45**
+
+---
+
+## 5. Pembaruan Pengujian Phase 2.4 (7 Desember 2026 — Branch `fixfitur`)
+
+| Perintah | Hasil | Output Aktual Phase 2.4 |
+|---|---|---|
+| `npm run typecheck` | **PASS** | `0 errors` (`backend` & `frontend`) |
+| `npm run lint` | **PASS** | `0 errors, 0 warnings` (`backend` & `frontend`) |
+| `npm run test --workspace backend` | **PASS** | **20/20 passed** (`ai.test.ts`: 14 termasuk REV-17 Gemini Free Tier local block & REV-18 `authenticated_account` quota resolver; `market.test.ts`: 6) |
+| `npm run test --workspace frontend` | **PASS** | **54/54 passed** across 8 test files (termasuk `phase24-ux-privacy.test.tsx` untuk `REV-16`, `REV-17`, `REV-19`, `REV-21`, `REV-22`) |
+| `npm run build` | **PASS** | `backend/dist/` & `frontend/dist/` sukses (`DIST_SECRET_HITS=0`) |
+| `npm run test:e2e` | **PASS** | **39/39 active Playwright tests passed** (0 failed, 3 multi-viewport sweeps dijalankan sekali di `desktop-chromium`), meliputi `marginguard.spec.ts`, `phase2-ui-and-theming.spec.ts`, `figcraft-refinement.spec.ts`, dan `phase24-ux-privacy.spec.ts` pada 5 viewport (`1440×900`, `1280×720`, `768×1024`, `390×844`, `360×800`) + Light/Dark + 10 palet |
+| `npm audit` & `npm audit --omit=dev` | **PASS** | **`found 0 vulnerabilities`** |
+| Live Compiled Backend Smoke (`localhost:3124`) | **PASS** | PIHPS 30d (`com_7`, Banten): **20 titik observasi nyata** (`live_fresh`); `mode='local'` pada Gemini Free Tier: `localPrivacyRestricted=true`, `upstreamAttempts=0`, `userQuota.used=0` |
+
+Laporan lengkap & 9 screenshot bukti visual tersedia di [docs/UX_PRIVACY_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_PRIVACY_REFINEMENT_REPORT.md).

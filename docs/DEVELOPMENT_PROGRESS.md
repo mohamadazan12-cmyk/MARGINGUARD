@@ -1,8 +1,8 @@
 # MarginGuard 2.0 — Development Progress
 
-**Tanggal Pembaruan:** 6 Desember 2026  
+**Tanggal Pembaruan:** 7 Desember 2026  
 **Tim:** MUDAY (TECHCOMFEST 2027)  
-**Status Fase:** **`PHASE 2 VISUAL REFINEMENT COMPLETE — READY FOR VISUAL REVIEW`** *(Master Design Reference Redesign, 10-Palette Appearance System, Responsive Adaptation & Performance Optimization — Branch `phase-2/ui-redesign-and-theming`)*
+**Status Fase:** **`PHASE 2.4 UX & PRIVACY REFINEMENT COMPLETE — READY FOR PHASE 3: DATABASE, AUTHENTICATION & SECURITY`** *(Branch `fixfitur`)*
 
 ---
 
@@ -48,7 +48,15 @@
 - **Kuota AI Harian Nyata (FR-14):** Implementasi `AiDailyUserQuotaTracker` di backend (`AI_DAILY_USER_QUOTA=20`, reset `00.00 WIB` zona `Asia/Jakarta`, reservasi aman-konkurensi per perangkat, tidak terpotong oleh fallback/gagal/cache/lokal, tahan refresh & hapus riwayat) beserta kartu kuota pada `Asisten AI MarginGuard`.
 - **Laporan Lengkap:** [docs/FIGCRAFT_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/FIGCRAFT_REFINEMENT_REPORT.md).
 
-## 5. Item Tahap Berikutnya (Menunggu Review & Persetujuan Manual UAT)
+## 5. Pencapaian Phase 2.4 — Final UX, Functional & Privacy Refinement (`branch: fixfitur`, `REV-15`–`REV-22`)
 
-1. **Manual UAT & Persetujuan Merge pada branch `figcraft`:** Review langsung oleh pemilik proyek sebelum commit/merge.
-2. **Phase 3 — Public Deployment (`T39`), Usability Testing UMKM (`T45`), Backup P1 (`T43`) & Video Demo:** Dilaksanakan setelah review & persetujuan tim.
+- **HCI, Feedback & Closure (`REV-15`) & Quick Guide (`REV-16`)**: Penambahan penjelasan ringkas & empty state ber-CTA, feedback toast konsisten pada perubahan tema/palet/pengaturan/hapus riwayat AI/modal & dana pribadi, serta modal **Panduan MarginGuard** (`BookOpen` di header tanpa menu sidebar tambahan) dengan navigasi langsung ke seluruh 9 fitur.
+- **Privasi, Ketentuan AI & Proteksi Gemini Free Tier (`REV-17`)**: Modal **Kebijakan Privasi** & **Ketentuan Penggunaan Asisten AI** di Pengaturan, footer Landing Page, dan Asisten AI; consent & simpan riwayat nonaktif bawaan; guard backend `AI_ALLOW_LOCAL_LIVE=false` menahan konteks profil lokal (`0` panggilan Gemini, `0` kuota terpotong); serta redaksi accidental API key di klien.
+- **Penyederhanaan Jargon AI, Kuota Siap Akun & Hapus Global Search (`REV-18` & `REV-19`)**: Pembersihan istilah teknis (`Fallback`, `provider`, `pihps_aggregator`, `unchecked`), sinkronisasi kuota aktual 20 pesan/hari (reset `00.00 WIB`) lintas 4 integrasi AI, abstraksi `resolveQuotaSubject` siap autentikasi Phase 3, dan penghapusan penuh pencarian global di `AppShell.tsx` tanpa mengganggu pencarian lokal.
+- **Chatbot Modern, Istilah Keuangan UMKM & Perbaikan Grafik (`REV-20`–`REV-22`)**: Viewport percakapan bergulir dengan smart auto-scroll + *Lihat Pesan Terbaru* + drawer **Riwayat Chat** multi-sesi; penggantian `Modal / Prive` menjadi **Tambah Modal Usaha** & **Ambil Uang untuk Keperluan Pribadi** (BR09 utuh); serta perbaikan root cause grafik **Harga Pangan** (`MarketPage.tsx` memprioritaskan data PIHPS aktual dengan switcher eksplisit Demo) & pengerasan seluruh 3 grafik Recharts (`chartUtils.ts`, `min-w-0`, domain Y adaptif, empty state jujur).
+- **Verifikasi & Laporan Lengkap**: `lint` (0 error, 0 warning), `typecheck`, **74/74 Vitest** (20 backend + 54 frontend), **39/39 Playwright E2E** (desktop + mobile + 5 viewport + 20 kombinasi tema), `npm audit` (0 vulns), dan 9 bukti screenshot di `docs/phase-2.4-screenshots/`. Detail di [docs/UX_PRIVACY_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_PRIVACY_REFINEMENT_REPORT.md).
+
+## 6. Item Tahap Berikutnya (Menunggu Review & Persetujuan Sebelum Phase 3)
+
+1. **Manual Review & Persetujuan Commit/Merge pada branch `fixfitur`:** Belum dilakukan commit/push/merge/deploy otomatis.
+2. **Phase 3 — Database, Authentication & Security:** Autentikasi pengguna, migrasi Supabase + RLS, kuota AI per akun persisten lintas perangkat, evaluasi penyedia AI berbayar sebelum mengaktifkan live AI untuk data usaha nyata, dan persiapan rilis publik (`T39`, `T45`).

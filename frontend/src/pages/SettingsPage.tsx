@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RefreshCw, RotateCcw, Shield } from 'lucide-react';
+import { FileText, RefreshCw, RotateCcw, Shield } from 'lucide-react';
 import { useApp } from '../app/AppProvider';
 import {
   fetchAiHealth,
@@ -19,6 +19,26 @@ import {
   StatusBadge,
 } from '../components/ui';
 import { AppearanceSettingsPanel } from '../components/AppearanceSettingsPanel';
+import { AiTermsModal, PrivacyPolicyModal } from '../components/LegalModals';
+
+function formatEndpointStatusId(raw?: string): string {
+  switch (raw) {
+    case 'ok':
+    case 'ready':
+    case 'live_fresh':
+    case 'cached_fresh':
+      return 'Tersedia';
+    case 'stale':
+    case 'degraded':
+      return 'Terbatas';
+    case 'error':
+    case 'unavailable':
+    case 'down':
+      return 'Gangguan';
+    default:
+      return 'Siap';
+  }
+}
 
 export function SettingsPage() {
   const {
@@ -31,6 +51,7 @@ export function SettingsPage() {
     setAiExternalConsent,
     aiHistoryPersistEnabled,
     setAiHistoryPersistEnabled,
+    pushToast,
   } = useApp();
   const navigate = useNavigate();
 
@@ -62,6 +83,8 @@ export function SettingsPage() {
   const [aiHealth, setAiHealth] = useState<AiHealthStatus | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [resetModalKey, setResetModalKey] = useState<DemoKey | null>(null);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [aiTermsOpen, setAiTermsOpen] = useState(false);
 
   useEffect(() => {
     if (!activeBusiness) return;
@@ -169,7 +192,7 @@ export function SettingsPage() {
       />
 
       {/* Appearance System (Phase 2 Sections 5 & 6 — Light/Dark/System + 10 Palettes) */}
-      <AppearanceSettingsPanel />
+      <AppearanceSettingsPanel onFeedback={(msg) => pushToast('success', msg)} />
 
       {/* Profile Settings */}
       <Card>
@@ -402,27 +425,27 @@ export function SettingsPage() {
         <div className="grid gap-3 text-xs sm:grid-cols-2">
           <div className="rounded-[16px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
             <p className="font-semibold text-[var(--foreground)]">
-              Sumber Harga Pangan (PIHPS Agregator)
+              Sumber Harga Pangan (PIHPS)
             </p>
             <p className="mt-1 text-[var(--foreground-muted)]">
-              Layanan: {health?.market.provider ?? 'pihps_aggregator'}
+              Sumber data: Harga Pangan Pasar Tradisional (PIHPS)
             </p>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               <StatusBadge tone="info">
-                Katalog: {health?.market.endpoints.catalog ?? 'unchecked'}
+                Katalog: {formatEndpointStatusId(health?.market.endpoints.catalog)}
               </StatusBadge>
               <StatusBadge tone="info">
-                Terbaru: {health?.market.endpoints.latest ?? 'unchecked'}
+                Harga Terbaru: {formatEndpointStatusId(health?.market.endpoints.latest)}
               </StatusBadge>
               <StatusBadge tone="info">
-                Historis: {health?.market.endpoints.history ?? 'unchecked'}
+                Grafik Riwayat: {formatEndpointStatusId(health?.market.endpoints.history)}
               </StatusBadge>
             </div>
           </div>
 
           <div className="rounded-[16px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
             <p className="font-semibold text-[var(--foreground)]">
-              MarginGuard AI (Asisten Bisnis)
+              Asisten AI MarginGuard
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <StatusBadge
@@ -435,22 +458,19 @@ export function SettingsPage() {
                 }
               >
                 {aiHealth?.status === 'available'
-                  ? 'MarginGuard AI Aktif'
+                  ? 'Aktif'
                   : aiHealth?.status === 'configured_unverified'
-                    ? 'MarginGuard AI Siap Digunakan'
-                    : aiHealth?.status === 'disabled'
-                      ? 'Belum Diaktifkan (Analisis Otomatis Sederhana)'
-                      : aiHealth?.status === 'missing_config'
-                        ? 'Konfigurasi Server Belum Lengkap'
-                        : 'Analisis Otomatis Sederhana Aktif'}
+                    ? 'Siap Digunakan'
+                    : 'Analisis Otomatis Aktif'}
               </StatusBadge>
             </div>
             <p className="mt-2 text-[var(--foreground-muted)]">
-              {aiHealth?.message ?? 'Status layanan MarginGuard AI belum tersedia.'}
+              {aiHealth?.message ??
+                'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.'}
             </p>
             {aiHealth?.lastVerifiedAt && (
               <p className="mt-1 text-[11px] text-[var(--foreground-subtle)]">
-                Verifikasi terakhir: {new Date(aiHealth.lastVerifiedAt).toLocaleString('id-ID')}
+                Pembaruan status terakhir: {new Date(aiHealth.lastVerifiedAt).toLocaleString('id-ID')}
               </p>
             )}
             <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-2.5 text-[11px] text-[var(--foreground-secondary)]">
@@ -462,7 +482,7 @@ export function SettingsPage() {
                 />
                 <span>
                   Izinkan pengiriman ringkasan angka usaha profil lokal ke layanan AI eksternal
-                  (fitur non-AI tetap bekerja penuh tanpa izin ini).
+                  (nonaktif secara bawaan; seluruh fitur utama tetap bekerja penuh tanpa izin ini).
                 </span>
               </label>
               <label className="flex items-start gap-2">
@@ -472,7 +492,8 @@ export function SettingsPage() {
                   onChange={(e) => setAiHistoryPersistEnabled(e.target.checked)}
                 />
                 <span>
-                  Simpan riwayat percakapan MarginGuard AI secara lokal (terpisah per profil usaha).
+                  Simpan riwayat percakapan Asisten AI di browser perangkat ini (terpisah per profil
+                  usaha).
                 </span>
               </label>
             </div>
@@ -480,27 +501,50 @@ export function SettingsPage() {
         </div>
       </Card>
 
-      {/* Privacy & Disclaimer */}
-      <Card className="text-xs leading-relaxed text-[var(--foreground-muted)]">
+      {/* Privacy Policy & AI Terms Access (REV-17) */}
+      <Card className="space-y-3 text-xs leading-relaxed text-[var(--foreground-muted)]">
         <div className="flex items-start gap-3">
           <Shield
             className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-text)]"
             aria-hidden="true"
           />
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <p className="font-semibold text-[var(--foreground)]">
-              Privasi, Penyimpanan Lokal &amp; Disclaimer Estimasi (Versi{' '}
+              Privasi, Penyimpanan Lokal &amp; Ketentuan Penggunaan AI (Versi{' '}
               {health?.appVersion ?? '2.0.0'})
             </p>
             <p>
-              Data usaha disimpan secara lokal di browser perangkat ini (LocalStorage) dan tidak
-              tersinkron antar perangkat. Jangan memasukkan data pribadi/rekening sensitif pada
-              tautan demo publik. Estimasi HPP memakai metode harga beli terakhir (bukan valuasi
-              persediaan FIFO atau pembukuan pajak resmi).
+              Data usaha Anda disimpan secara lokal di browser perangkat ini (LocalStorage) dan
+              belum tersinkron otomatis antar perangkat. Estimasi HPP memakai metode harga beli
+              terakhir (bukan valuasi stok FIFO atau pembukuan pajak resmi). Baca rincian
+              transparansi data dan ketentuan AI berikut sebelum menggunakan fitur AI.
             </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setPrivacyOpen(true)}
+                data-testid="btn-open-privacy-policy"
+              >
+                <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                Kebijakan Privasi
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setAiTermsOpen(true)}
+                data-testid="btn-open-ai-terms"
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                Ketentuan Penggunaan AI
+              </Button>
+            </div>
           </div>
         </div>
       </Card>
+
+      <PrivacyPolicyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      <AiTermsModal open={aiTermsOpen} onClose={() => setAiTermsOpen(false)} />
 
       {/* Confirm Reset Selected Demo Modal */}
       <Modal

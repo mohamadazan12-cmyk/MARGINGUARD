@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -13,7 +13,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
-  Search,
   Settings,
   TrendingUp,
   Wallet,
@@ -82,8 +81,6 @@ export function AppShell() {
   const {
     state,
     activeBusiness,
-    activeIngredients,
-    activeProducts,
     activeAlerts,
     selectBusiness,
     toasts,
@@ -94,8 +91,6 @@ export function AppShell() {
     dismissStorageConflict,
   } = useApp();
   const [moreOpen, setMoreOpen] = useState(false);
-  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
-  const [quickQuery, setQuickQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
   const navigate = useNavigate();
   const location = useLocation();
@@ -104,61 +99,27 @@ export function AppShell() {
 
   useEffect(() => {
     setMoreOpen(false);
-    setQuickJumpOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
+    if (!moreOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setQuickJumpOpen((prev) => !prev);
-        setQuickQuery('');
-      } else if (e.key === 'Escape') {
+      if (e.key === 'Escape') {
         setMoreOpen(false);
-        setQuickJumpOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [moreOpen]);
 
   useEffect(() => {
-    if (!moreOpen && !quickJumpOpen) return;
+    if (!moreOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
     };
-  }, [moreOpen, quickJumpOpen]);
-
-  const quickResults = useMemo(() => {
-    const q = quickQuery.trim().toLowerCase();
-    const pages = NAV_ITEMS.filter((n) => !q || n.label.toLowerCase().includes(q)).map((n) => ({
-      key: `page-${n.to}`,
-      label: n.label,
-      category: 'Halaman',
-      to: n.to,
-    }));
-    const products = activeProducts
-      .filter((p) => !p.archivedAt && (!q || p.name.toLowerCase().includes(q)))
-      .slice(0, 4)
-      .map((p) => ({
-        key: `prod-${p.id}`,
-        label: p.name,
-        category: 'Produk & Resep',
-        to: '/app/produk',
-      }));
-    const ingredients = activeIngredients
-      .filter((i) => !i.archivedAt && (!q || i.name.toLowerCase().includes(q)))
-      .slice(0, 4)
-      .map((i) => ({
-        key: `ing-${i.id}`,
-        label: i.name,
-        category: 'Bahan Baku',
-        to: '/app/bahan',
-      }));
-    return [...pages, ...products, ...ingredients];
-  }, [quickQuery, activeProducts, activeIngredients]);
+  }, [moreOpen]);
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -281,29 +242,6 @@ export function AppShell() {
           >
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
           </button>
-        )}
-
-        {/* Quick Search / Command Trigger (Design 1 Signature Detail) */}
-        {!sidebarCollapsed && (
-          <div className="px-3.5 pb-1 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setQuickQuery('');
-                setQuickJumpOpen(true);
-              }}
-              aria-label="Cari fitur, menu, atau bahan (Ctrl+K)"
-              className="flex h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--foreground-subtle)] shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--foreground)]"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">Cari fitur atau bahan...</span>
-              </span>
-              <kbd className="shrink-0 rounded-[5px] border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 font-sans text-[10px] font-medium text-[var(--foreground-muted)]">
-                ⌘K
-              </kbd>
-            </button>
-          </div>
         )}
 
         {/* Primary & Operational Navigation — Floating Capsule Rail when Collapsed (Oritics) */}
@@ -662,71 +600,6 @@ export function AppShell() {
                     + Buat Profil Usaha Baru
                   </button>
                 </li>
-              </ul>
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* Lightweight Cmd/Ctrl+K Quick Jump Overlay (Portaled for Full-Viewport Backdrop) */}
-      {quickJumpOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            data-testid="quick-jump-backdrop"
-            className="fixed inset-0 z-[100] flex h-dvh w-screen items-start justify-center bg-[var(--backdrop)] px-4 pt-20"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Pencarian cepat MarginGuard"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setQuickJumpOpen(false);
-            }}
-          >
-            <div className="w-full max-w-md overflow-hidden rounded-[20px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-modal)]">
-              <div className="flex items-center gap-2.5 border-b border-[var(--border)] px-4 py-3">
-                <Search className="h-4 w-4 shrink-0 text-[var(--foreground-subtle)]" aria-hidden="true" />
-                <input
-                  type="search"
-                  autoFocus
-                  value={quickQuery}
-                  onChange={(e) => setQuickQuery(e.target.value)}
-                  placeholder="Lompat ke halaman, produk, atau bahan..."
-                  aria-label="Cari cepat fitur atau bahan"
-                  className="w-full bg-transparent text-sm text-[var(--foreground)] placeholder:text-[var(--foreground-subtle)] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setQuickJumpOpen(false)}
-                  aria-label="Tutup pencarian cepat"
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--foreground-muted)] hover:bg-[var(--surface-muted)]"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-              <ul className="max-h-72 overflow-y-auto p-2">
-                {quickResults.length === 0 ? (
-                  <li className="px-3 py-6 text-center text-xs text-[var(--foreground-muted)]">
-                    Tidak ada hasil cocok untuk &ldquo;{quickQuery}&rdquo;.
-                  </li>
-                ) : (
-                  quickResults.map((item) => (
-                    <li key={item.key}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickJumpOpen(false);
-                          navigate(item.to);
-                        }}
-                        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 py-2 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
-                      >
-                        <span className="truncate">{item.label}</span>
-                        <span className="shrink-0 rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10.5px] text-[var(--foreground-muted)]">
-                          {item.category}
-                        </span>
-                      </button>
-                    </li>
-                  ))
-                )}
               </ul>
             </div>
           </div>,

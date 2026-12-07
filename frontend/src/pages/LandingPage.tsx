@@ -1,11 +1,15 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, Calculator, ChefHat, ShieldCheck, Wallet } from 'lucide-react';
 import { useApp } from '../app/AppProvider';
 import { BrandMark, Button, Card, StatusBadge, TickMeter } from '../components/ui';
+import { AiTermsModal, PrivacyPolicyModal } from '../components/LegalModals';
 
 export function LandingPage() {
   const { selectDemoProfile, activeBusiness } = useApp();
   const navigate = useNavigate();
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [aiTermsOpen, setAiTermsOpen] = useState(false);
 
   const handleDemo = (key: 'putra' | 'rani') => {
     if (selectDemoProfile(key)) {
@@ -208,6 +212,33 @@ export function LandingPage() {
           </div>
         </section>
       </main>
+
+      <footer className="border-t border-[var(--border)] bg-[var(--surface)]/80">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-[var(--foreground-muted)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p>MarginGuard 2.0 • Tim MUDAY — Jaga Untung Usaha UMKM Kuliner</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(true)}
+              data-testid="landing-footer-privacy"
+              className="cursor-pointer font-medium text-[var(--foreground-secondary)] underline-offset-4 transition-colors hover:text-[var(--primary-text)] hover:underline"
+            >
+              Kebijakan Privasi
+            </button>
+            <button
+              type="button"
+              onClick={() => setAiTermsOpen(true)}
+              data-testid="landing-footer-ai-terms"
+              className="cursor-pointer font-medium text-[var(--foreground-secondary)] underline-offset-4 transition-colors hover:text-[var(--primary-text)] hover:underline"
+            >
+              Ketentuan Penggunaan AI
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      <PrivacyPolicyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      <AiTermsModal open={aiTermsOpen} onClose={() => setAiTermsOpen(false)} />
     </div>
   );
 }

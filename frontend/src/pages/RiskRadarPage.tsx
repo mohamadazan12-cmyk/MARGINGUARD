@@ -871,6 +871,7 @@ export function RiskRadarPage() {
                 >
                   <option value="cash">Tunai</option>
                   <option value="transfer">Transfer</option>
+                  <option value="qris">QRIS</option>
                 </select>
               </div>
             )}

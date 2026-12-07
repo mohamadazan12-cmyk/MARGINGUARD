@@ -595,9 +595,14 @@ export class FoodPriceAdapter {
       }
     }
 
+    // PIHPS only publishes prices on working days (excluding weekends/holidays) and caps `hari` at 90 calendar days.
+    // Expand the upstream lookback window for 7d/30d so we retrieve exact 7 & 30 real published observation days
+    // without ever fabricating weekend prices; for 90d we fetch the full 90-calendar-day window available upstream.
+    const upstreamLookbackDays = days === 7 ? 14 : days === 30 ? 50 : 90;
+
     const params = new URLSearchParams();
     params.set('komoditas', commodityId);
-    params.set('hari', String(days));
+    params.set('hari', String(upstreamLookbackDays));
     if (parsedRegion.level === 'province') {
       params.set('provinsi', parsedRegion.name);
     } else {
@@ -689,7 +694,11 @@ export class FoodPriceAdapter {
 
         cleanPoints.sort((a, b) => a.tanggal.localeCompare(b.tanggal));
 
-        if (cleanPoints.length === 0) {
+        // Trim expanded lookback to the latest `days` real published observation days (never fabricating missing days)
+        const windowedPoints =
+          cleanPoints.length > days ? cleanPoints.slice(-days) : cleanPoints;
+
+        if (windowedPoints.length === 0) {
           throw new UpstreamFetchError(
             'Seluruh titik riwayat ditolak karena tanggal tidak valid atau duplikat ambigu.',
             502,
@@ -697,11 +706,11 @@ export class FoodPriceAdapter {
           );
         }
 
-        const latestDate = cleanPoints[cleanPoints.length - 1]!.tanggal;
+        const latestDate = windowedPoints[windowedPoints.length - 1]!.tanggal;
         const latestFreshness = isObservationFresh(latestDate, currentTodayJakarta);
         const status: MarketDataStatus = latestFreshness.fresh ? 'live_fresh' : 'stale';
 
-        const observations: NormalizedObservation[] = cleanPoints.map((pt) => ({
+        const observations: NormalizedObservation[] = windowedPoints.map((pt) => ({
           provider: 'pihps_aggregator',
           commodityId: matchedSeries.komoditas.id,
           commodityLabel: matchedSeries.komoditas.nama,

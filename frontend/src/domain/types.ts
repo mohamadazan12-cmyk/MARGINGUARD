@@ -8,7 +8,7 @@ export type UnitDimension = 'mass' | 'volume' | 'count';
 export type ProfileMode = 'demo' | 'local';
 export type DemoKey = 'putra' | 'rani';
 export type MappingType = 'direct' | 'proxy' | 'manual';
-export type PaymentMethod = 'cash' | 'transfer';
+export type PaymentMethod = 'cash' | 'transfer' | 'qris';
 
 export interface ReferenceRegion {
   key: string;

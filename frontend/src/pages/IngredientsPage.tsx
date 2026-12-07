@@ -1,7 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { History, Plus, RefreshCw, Search, ShoppingCart, Trash2 } from 'lucide-react';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
+import { History, Plus, RefreshCw, Search, ShoppingCart, Table2, Trash2 } from 'lucide-react';
 import { useApp } from '../app/AppProvider';
 import { searchCommodityCatalog } from '../domain/catalogSearch';
+import {
+  isDateInRangeInclusive,
+  resolvePeriodRange,
+  type PeriodPreset,
+} from '../domain/finance';
 import {
   getIngredientPriceHistory,
   getJakartaToday,
@@ -14,19 +19,40 @@ import {
   getBaseUnitFor,
   normalizeExternalUnit,
 } from '../domain/units';
-import type { Commodity, Ingredient, MappingType, PaymentMethod, Unit } from '../domain/types';
+import type {
+  Commodity,
+  Ingredient,
+  MappingType,
+  PaymentMethod,
+  Purchase,
+  Unit,
+} from '../domain/types';
 import { formatDateId, formatNumberId, formatRp } from '../lib/format';
 import {
   Button,
   Card,
   EmptyState,
   InlineAlert,
+  KpiCard,
   Modal,
   PageHeader,
+  Skeleton,
   StatusBadge,
 } from '../components/ui';
 
+const PurchaseSummaryChart = lazy(() =>
+  import('../components/charts/PurchaseSummaryChart').then((m) => ({
+    default: m.PurchaseSummaryChart,
+  }))
+);
+
 const UNITS: Unit[] = ['kg', 'g', 'l', 'ml', 'pcs', 'unit'];
+
+function formatPaymentMethodLabel(method: PaymentMethod): string {
+  if (method === 'cash') return 'Tunai';
+  if (method === 'qris') return 'QRIS';
+  return 'Transfer';
+}
 
 export function IngredientsPage() {
   const {
@@ -36,16 +62,25 @@ export function IngredientsPage() {
     activePriceEntries,
     activeProducts,
     activeRecipeItems,
+    activePurchases,
     addIngredient,
     updateIngredientMapping,
     archiveOrDeleteIngredient,
     recordPriceQuote,
     recordPurchase,
+    deletePurchase,
   } = useApp();
 
   const today = getJakartaToday();
   const [searchFilter, setSearchFilter] = useState('');
-  const [mappingFilter, setMappingFilter] = useState<'all' | 'monitored' | 'manual'>('all');
+  const [mappingFilter, setMappingFilter] = useState<'all' | 'monitored' | 'manual' | 'purchases'>(
+    'all'
+  );
+  const [purchasePreset, setPurchasePreset] = useState<Exclude<PeriodPreset, 'this_month'>>('30d');
+  const [purchaseCustomStart, setPurchaseCustomStart] = useState(today);
+  const [purchaseCustomEnd, setPurchaseCustomEnd] = useState(today);
+  const [showPurchaseTable, setShowPurchaseTable] = useState(false);
+  const [deletePurchaseTarget, setDeletePurchaseTarget] = useState<Purchase | null>(null);
   const [deleteIngTarget, setDeleteIngTarget] = useState<Ingredient | null>(null);
   const [showAdvancedAdd, setShowAdvancedAdd] = useState(false);
 
@@ -96,6 +131,64 @@ export function IngredientsPage() {
     () => searchCommodityCatalog(editMapSearch, state.catalogCache, 5),
     [editMapSearch, state.catalogCache]
   );
+
+  const purchaseRange = useMemo(
+    () =>
+      resolvePeriodRange(purchasePreset, today, {
+        startDate: purchaseCustomStart,
+        endDate: purchaseCustomEnd,
+      }),
+    [purchasePreset, today, purchaseCustomStart, purchaseCustomEnd]
+  );
+
+  const filteredPurchases = useMemo(() => {
+    const q = searchFilter.trim().toLowerCase();
+    return activePurchases
+      .filter(
+        (p) =>
+          isDateInRangeInclusive(p.date, purchaseRange.startDate, purchaseRange.endDate) &&
+          (!q ||
+            p.ingredientNameSnapshot.toLowerCase().includes(q) ||
+            (p.supplier?.toLowerCase().includes(q) ?? false) ||
+            (p.note?.toLowerCase().includes(q) ?? false) ||
+            formatPaymentMethodLabel(p.paymentMethod).toLowerCase().includes(q))
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  }, [activePurchases, purchaseRange.startDate, purchaseRange.endDate, searchFilter]);
+
+  const purchaseSummary = useMemo(() => {
+    const totalSpendRp = filteredPurchases.reduce((sum, p) => sum + p.totalRp, 0);
+    const byIngredientMap = new Map<string, { ingredientName: string; totalRp: number; count: number }>();
+    const payCounts: Record<PaymentMethod, number> = { cash: 0, transfer: 0, qris: 0 };
+
+    for (const p of filteredPurchases) {
+      payCounts[p.paymentMethod] = (payCounts[p.paymentMethod] ?? 0) + 1;
+      const existing = byIngredientMap.get(p.ingredientNameSnapshot);
+      if (existing) {
+        existing.totalRp += p.totalRp;
+        existing.count += 1;
+      } else {
+        byIngredientMap.set(p.ingredientNameSnapshot, {
+          ingredientName: p.ingredientNameSnapshot,
+          totalRp: p.totalRp,
+          count: 1,
+        });
+      }
+    }
+
+    const byIngredient = Array.from(byIngredientMap.values()).sort((a, b) => b.totalRp - a.totalRp);
+    const topIngredient = byIngredient[0] ?? null;
+    const topSharePct =
+      topIngredient && totalSpendRp > 0 ? Math.round((topIngredient.totalRp / totalSpendRp) * 100) : 0;
+
+    return {
+      totalSpendRp,
+      byIngredient,
+      topIngredient,
+      topSharePct,
+      payCounts,
+    };
+  }, [filteredPurchases]);
 
   if (!activeBusiness) return null;
 
@@ -319,12 +412,14 @@ export function IngredientsPage() {
               ['all', `Semua Bahan (${activeNonArchived.length})`],
               ['monitored', `Pantau Harga Pasar (${monitoredCount})`],
               ['manual', `Catat Manual (${manualCount})`],
+              ['purchases', `Riwayat Pembelian (${activePurchases.length})`],
             ] as const
           ).map(([val, label]) => (
             <button
               key={val}
               type="button"
               aria-pressed={mappingFilter === val}
+              data-testid={val === 'purchases' ? 'tab-purchase-history' : undefined}
               onClick={() => setMappingFilter(val)}
               className={`min-h-[36px] cursor-pointer rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                 mappingFilter === val
@@ -346,14 +441,227 @@ export function IngredientsPage() {
             type="search"
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
-            placeholder="Cari bahan baku..."
-            aria-label="Cari daftar bahan"
+            placeholder={
+              mappingFilter === 'purchases'
+                ? 'Cari bahan, pemasok, atau metode bayar...'
+                : 'Cari bahan baku...'
+            }
+            aria-label={
+              mappingFilter === 'purchases' ? 'Cari riwayat pembelian bahan' : 'Cari daftar bahan'
+            }
             className="mg-input rounded-full py-2 pl-9 pr-3.5 text-xs"
           />
         </div>
       </div>
 
-      {filteredIngredients.length === 0 ? (
+      {mappingFilter === 'purchases' ? (
+        <div className="space-y-4" data-testid="purchase-history-section">
+          {/* Period Filter Bar: Hari ini | 7 Hari | 30 Hari | Kustom */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Filter periode riwayat pembelian"
+                className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]"
+              >
+                {(
+                  [
+                    ['today', 'Hari ini'],
+                    ['7d', '7 Hari'],
+                    ['30d', '30 Hari'],
+                    ['custom', 'Kustom'],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    aria-pressed={purchasePreset === val}
+                    data-testid={`purchase-period-${val}`}
+                    onClick={() => setPurchasePreset(val)}
+                    className={`min-h-[32px] cursor-pointer rounded-full px-3 text-xs font-medium transition-colors ${
+                      purchasePreset === val
+                        ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
+                        : 'text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {purchasePreset === 'custom' && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--foreground-muted)]">
+                  <input
+                    aria-label="Tanggal mulai pembelian"
+                    type="date"
+                    value={purchaseCustomStart}
+                    onChange={(e) => setPurchaseCustomStart(e.target.value)}
+                    className="mg-input w-auto px-2.5 py-1.5 text-xs"
+                  />
+                  <span>–</span>
+                  <input
+                    aria-label="Tanggal akhir pembelian"
+                    type="date"
+                    value={purchaseCustomEnd}
+                    onChange={(e) => setPurchaseCustomEnd(e.target.value)}
+                    className="mg-input w-auto px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              )}
+            </div>
+
+            <p className="text-xs text-[var(--foreground-muted)]">
+              Periode: <strong className="text-[var(--foreground)]">{purchaseRange.label}</strong>
+            </p>
+          </div>
+
+          {/* 3 Summary KPI Cards */}
+          <div className="grid gap-3.5 sm:grid-cols-3">
+            <KpiCard
+              label="Total Belanja Bahan"
+              value={filteredPurchases.length > 0 ? formatRp(purchaseSummary.totalSpendRp) : 'Rp0'}
+              sublabel={
+                filteredPurchases.length > 0
+                  ? `Akumulasi pengeluaran belanja bahan (${purchaseRange.label}).`
+                  : 'Belum ada pembelian bahan tercatat pada periode ini.'
+              }
+            />
+            <KpiCard
+              label="Jumlah Pembelian"
+              value={`${filteredPurchases.length} transaksi`}
+              sublabel={
+                filteredPurchases.length > 0
+                  ? `Tunai: ${purchaseSummary.payCounts.cash} • Transfer: ${purchaseSummary.payCounts.transfer} • QRIS: ${purchaseSummary.payCounts.qris}`
+                  : 'Seluruh pembelian dari Bahan & Keuangan tampil otomatis di sini.'
+              }
+            />
+            <KpiCard
+              label="Pengeluaran Terbesar"
+              value={purchaseSummary.topIngredient ? purchaseSummary.topIngredient.ingredientName : 'Belum ada data'}
+              sublabel={
+                purchaseSummary.topIngredient
+                  ? `${formatRp(purchaseSummary.topIngredient.totalRp)} (${purchaseSummary.topSharePct}% dari total belanja periode ini)`
+                  : 'Catat pembelian bahan untuk melihat porsi belanja terbesar.'
+              }
+            />
+          </div>
+
+          {filteredPurchases.length === 0 ? (
+            <EmptyState
+              title="Belum ada pembelian bahan pada periode ini"
+              description="Coba pilih rentang waktu 30 Hari / Kustom atau catat pembelian baru dari daftar bahan baku Anda."
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  {purchasePreset !== '30d' && activePurchases.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setPurchasePreset('30d')}
+                    >
+                      Lihat 30 Hari Terakhir
+                    </Button>
+                  )}
+                  <Button size="sm" onClick={() => setMappingFilter('all')}>
+                    Kembali ke Daftar Bahan
+                  </Button>
+                </div>
+              }
+            />
+          ) : (
+            <Card className="min-w-0 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+                <div>
+                  <h2 className="text-base font-semibold text-[var(--foreground)]">
+                    Ringkasan Belanja per Bahan
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--foreground-muted)]">
+                    Perbandingan total pengeluaran pembelian bahan baku pada {purchaseRange.label}.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setShowPurchaseTable((v) => !v)}
+                  data-testid="btn-toggle-purchase-table"
+                >
+                  <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {showPurchaseTable ? 'Sembunyikan Tabel' : 'Tampilkan Tabel'}
+                </Button>
+              </div>
+
+              <Suspense fallback={<Skeleton className="h-[250px] w-full" />}>
+                <PurchaseSummaryChart data={purchaseSummary.byIngredient} />
+              </Suspense>
+
+              {showPurchaseTable && (
+                <div
+                  className="overflow-x-auto border-t border-[var(--border-subtle)] pt-3"
+                  data-testid="purchase-history-table"
+                >
+                  <table className="w-full min-w-[660px] text-left text-xs">
+                    <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
+                      <tr>
+                        <th className="py-2 pr-3 font-medium">Tanggal</th>
+                        <th className="py-2 pr-3 font-medium">Bahan</th>
+                        <th className="py-2 pr-3 font-medium">Jumlah</th>
+                        <th className="py-2 pr-3 font-medium">Harga Satuan</th>
+                        <th className="py-2 pr-3 font-medium">Total Bayar</th>
+                        <th className="py-2 pr-3 font-medium">Pemasok &amp; Bayar</th>
+                        <th className="py-2 text-right font-medium">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
+                      {filteredPurchases.map((p) => {
+                        const unitPrice = p.quantity > 0 ? Math.round(p.totalRp / p.quantity) : 0;
+                        return (
+                          <tr key={p.id}>
+                            <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                              {formatDateId(p.date)}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              <span className="font-semibold text-[var(--foreground)]">
+                                {p.ingredientNameSnapshot}
+                              </span>
+                              {p.note && (
+                                <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                                  {p.note}
+                                </p>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap py-2.5 pr-3">
+                              {formatNumberId(p.quantity)} {p.unit}
+                            </td>
+                            <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                              {formatRp(unitPrice)}/{p.unit}
+                            </td>
+                            <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-[var(--danger-text)]">
+                              -{formatRp(p.totalRp)}
+                            </td>
+                            <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
+                              {p.supplier || '—'} • {formatPaymentMethodLabel(p.paymentMethod)}
+                            </td>
+                            <td className="whitespace-nowrap py-2.5 text-right">
+                              <button
+                                type="button"
+                                aria-label={`Hapus pembelian ${p.ingredientNameSnapshot}`}
+                                onClick={() => setDeletePurchaseTarget(p)}
+                                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Hapus
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          )}
+        </div>
+      ) : filteredIngredients.length === 0 ? (
         <EmptyState
           title="Belum ada bahan baku tercatat"
           description="Tambahkan bahan pertama Anda (baik yang terhubung katalog PIHPS maupun bahan manual seperti mi basah atau kemasan) untuk menghitung HPP resep."
@@ -821,6 +1129,7 @@ export function IngredientsPage() {
               >
                 <option value="cash">Tunai</option>
                 <option value="transfer">Transfer</option>
+                <option value="qris">QRIS</option>
               </select>
             )}
           </div>
@@ -984,6 +1293,7 @@ export function IngredientsPage() {
                 >
                   <option value="cash">Tunai</option>
                   <option value="transfer">Transfer</option>
+                  <option value="qris">QRIS</option>
                 </select>
               </div>
             )}
@@ -1224,6 +1534,40 @@ export function IngredientsPage() {
               </div>
             );
           })()}
+      </Modal>
+
+      {/* Delete Purchase Confirmation Modal */}
+      <Modal
+        open={Boolean(deletePurchaseTarget)}
+        title="Hapus Catatan Pembelian?"
+        onClose={() => setDeletePurchaseTarget(null)}
+      >
+        {deletePurchaseTarget && (
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed text-[var(--foreground-secondary)]">
+              Apakah Anda yakin ingin menghapus pembelian{' '}
+              <strong className="text-[var(--foreground)]">
+                {deletePurchaseTarget.ingredientNameSnapshot} ({formatRp(deletePurchaseTarget.totalRp)})
+              </strong>
+              ? Harga beli terakhir bahan akan dihitung ulang otomatis dari riwayat tersisa.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDeletePurchaseTarget(null)}>
+                Batal
+              </Button>
+              <Button
+                variant="danger"
+                data-testid="confirm-delete-purchase-btn"
+                onClick={() => {
+                  deletePurchase(deletePurchaseTarget.id);
+                  setDeletePurchaseTarget(null);
+                }}
+              >
+                Ya, Hapus
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Delete Ingredient Confirmation Modal */}

@@ -138,7 +138,7 @@ export const UserDailyQuotaDtoSchema = z.object({
   resetAtLabel: z.string(),
   timezone: z.literal('Asia/Jakarta'),
   dayKey: z.string(),
-  scope: z.literal('per_device'),
+  scope: z.enum(['per_device', 'authenticated_account']),
   scopeNote: z.string(),
 });
 
@@ -186,6 +186,7 @@ export const AiAnalyzeResponseDtoSchema = z.object({
   model: z.string().optional(),
   fallbackReason: z.string().optional(),
   quotaExhausted: z.boolean().optional(),
+  localPrivacyRestricted: z.boolean().optional(),
   retryAfterSec: z.number().int().positive().optional(),
   latencyMs: z.number().int().nonnegative().optional(),
   cacheHit: z.boolean().optional(),
@@ -456,17 +457,33 @@ export async function fetchMarketHistory(params: {
   );
 }
 
+function redactAccidentalSecrets(text: string): string {
+  return text
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[kunci-disembunyikan]')
+    .replace(/\bsk-[0-9A-Za-z_-]{16,}\b/g, '[kunci-disembunyikan]')
+    .replace(/\bBearer\s+[0-9A-Za-z._-]{16,}\b/gi, '[token-disembunyikan]');
+}
+
 export async function requestAiAnalysis(
   payload: AiAnalyzeRequestPayload,
   signal?: AbortSignal
 ): Promise<AiAnalyzeResponseDto> {
+  const sanitizedPayload: AiAnalyzeRequestPayload = {
+    ...payload,
+    question: payload.question ? redactAccidentalSecrets(payload.question) : payload.question,
+    conversationHistory: payload.conversationHistory?.map((turn) => ({
+      ...turn,
+      content: redactAccidentalSecrets(turn.content),
+    })),
+  };
+
   const res = await fetch('/api/ai/analyze', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-MG-Client-Id': getAiClientId(),
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(sanitizedPayload),
     signal,
   });
   const body = await parseJsonSafe(res);
@@ -474,7 +491,8 @@ export async function requestAiAnalysis(
   if (!res.ok) {
     const errObj = body as { error?: { code?: string; message?: string; retryable?: boolean } } | null;
     throw new ApiClientError(
-      errObj?.error?.message ?? `Permintaan analisis AI gagal (HTTP ${res.status}).`,
+      errObj?.error?.message ??
+        'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
       res.status,
       errObj?.error?.code ?? 'AI_REQUEST_ERROR',
       errObj?.error?.retryable ?? res.status >= 500

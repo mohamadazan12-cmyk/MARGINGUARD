@@ -29,7 +29,11 @@ const MODE_OPTIONS: Array<{
   },
 ];
 
-export function AppearanceSettingsPanel() {
+export function AppearanceSettingsPanel({
+  onFeedback,
+}: {
+  onFeedback?: (message: string) => void;
+} = {}) {
   const [prefs, setPrefs] = useState<AppearancePreferences>(() => loadAppearancePreferences());
   const [effectiveTheme, setEffectiveTheme] = useState<'light' | 'dark'>(() =>
     resolveEffectiveTheme(loadAppearancePreferences().mode)
@@ -55,6 +59,8 @@ export function AppearanceSettingsPanel() {
     setPrefs(next);
     const resolved = saveAppearancePreferences(next);
     setEffectiveTheme(resolved);
+    const label = MODE_OPTIONS.find((m) => m.id === mode)?.label ?? mode;
+    onFeedback?.(`Mode tema diubah ke "${label}".`);
   };
 
   const handlePaletteChange = (palette: PaletteId) => {
@@ -62,12 +68,15 @@ export function AppearanceSettingsPanel() {
     setPrefs(next);
     const resolved = saveAppearancePreferences(next);
     setEffectiveTheme(resolved);
+    const palName = PALETTE_CATALOG.find((p) => p.id === palette)?.name ?? palette;
+    onFeedback?.(`Palet warna "${palName}" diterapkan.`);
   };
 
   const handleReset = () => {
     const reset = resetAppearancePreferences();
     setPrefs(reset);
     setEffectiveTheme('light');
+    onFeedback?.('Tampilan dikembalikan ke pengaturan bawaan.');
   };
 
   const isDefault =

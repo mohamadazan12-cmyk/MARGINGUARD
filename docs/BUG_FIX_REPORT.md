@@ -8,10 +8,10 @@
 | Severity | Ditemukan | Diperbaiki | Sisa Aktif |
 |---|---:|---:|---:|
 | **Critical** | 1 | 1 | 0 |
-| **High** | 9 | 9 | 0 |
-| **Medium** | 15 | 15 | 0 |
-| **Low** | 6 | 6 | 0 |
-| **Total** | **31** | **31** | **0** |
+| **High** | 11 | 11 | 0 |
+| **Medium** | 18 | 18 | 0 |
+| **Low** | 7 | 7 | 0 |
+| **Total** | **37** | **37** | **0** |
 
 ---
 
@@ -219,3 +219,39 @@
 - **Severity**: Low (Accessibility)
 - **Root Cause**: Empat field (`Qty`, `Harga Jual`, `HPP Snapshot`, `Alasan Koreksi`) pada modal koreksi penjualan di [FinancialsPage.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/FinancialsPage.tsx) tidak memiliki pasangan `id`/`htmlFor`.
 - **Perbaikan**: Menambahkan `id` (`corr-qty`, `corr-sell`, `corr-hpp`, `corr-reason`) dan `htmlFor` yang sesuai.
+
+---
+
+### Bug Ditemukan & Diperbaiki Selama Phase 2.4 (`REV-15`–`REV-22`, 7 Desember 2026)
+
+#### BUG-32 (`REV-22`) — Grafik Harga Pangan Terkunci pada 2 Titik Demo & Tidak Bereaksi Saat Filter `7/30/90 Hari` Diubah
+- **Severity**: High (Functional Chart Defect)
+- **Root Cause**: [MarketPage.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/MarketPage.tsx) menetapkan `isShowingDemoSeries = activeBusiness.mode === 'demo' && demoSeriesForSelected.length > 0`, yang selalu menimpa `liveHistory` PIHPS dengan 2 observasi demo statis; selain itu grid child `lg:col-span-2` tidak memakai `min-w-0`, `<ResponsiveContainer height="100%">` di dalam `<Suspense>` rentan ukuran 0, dan domain sumbu-Y belum berpading.
+- **Perbaikan**: Memprioritaskan data PIHPS aktual dengan switcher eksplisit *Data PIHPS Aktual / Simulasi Demo*, menambah `min-w-0`, numeric `height={260}`, sanitasi data & domain Y adaptif di [chartUtils.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/components/charts/chartUtils.ts) dan seluruh 3 komponen chart.
+- **Verifikasi Regresi**: `phase24-ux-privacy.test.tsx`, `e2e/phase24-ux-privacy.spec.ts` (Light/Dark + 7/30/90d + empty state), dan live backend smoke (20 titik PIHPS nyata).
+
+#### BUG-33 (`REV-17`) — Endpoint `/api/ai/analyze` Belum Memblokir Konteks Profil Lokal pada Gemini Free Tier
+- **Severity**: High (Privacy Protection)
+- **Root Cause**: `POST /api/ai/analyze` sebelumnya meneruskan payload `context.mode === 'local'` ke `GeminiAdapter` saat `AI_ENABLED=true`.
+- **Perbaikan**: Menambahkan flag `AI_ALLOW_LOCAL_LIVE=false` default di [env.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/config/env.ts) dan guard server-side di [routes/ai.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/routes/ai.ts) yang langsung mengembalikan analisis otomatis deterministik dengan `upstreamAttempts=0` dan `0` kuota terpotong.
+- **Verifikasi Regresi**: `backend/src/tests/ai.test.ts` + live compiled backend verification.
+
+#### BUG-34 (`REV-18`) — Jargon Teknis Backend Bocor pada Tampilan AI & Pengaturan
+- **Severity**: Medium (UX Clarity)
+- **Root Cause**: String `"Fallback"`, `"perangkat"`, `"pihps_aggregator"`, `"unchecked"`, dan `"AI_ENABLED=false"` muncul pada UI `AiAnalystPage.tsx`, `SettingsPage.tsx`, dan `openAiCompatibleAdapter.ts`.
+- **Perbaikan**: Mengganti seluruh label pengguna ke bahasa Indonesia sederhana dan menyiapkan abstraksi `resolveQuotaSubject` untuk kuota berbasis akun Phase 3.
+
+#### BUG-35 (`REV-20`) — Percakapan AI Tidak Memiliki Viewport Bergulir Terisolasi & Multi-Sesi Riwayat Chat
+- **Severity**: Medium (Chatbot Usability)
+- **Root Cause**: Thread chat dirender langsung di aliran halaman dan hanya memakai satu array flat per profil.
+- **Perbaikan**: Menambahkan `AiChatSession[]` multi-sesi terisolasi per profil di [AppProvider.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/AppProvider.tsx) (tetap in-memory bila toggle simpan nonaktif) serta viewport chat bergulir, smart auto-scroll, tombol *Lihat Pesan Terbaru*, dan modal *Riwayat Chat* di [AiAnalystPage.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/AiAnalystPage.tsx).
+
+#### BUG-36 (`REV-22`) — Mock `/api/market/history` pada `e2e/phase2-ui-and-theming.spec.ts` Tidak Valid Terhadap `ObservationDtoSchema`
+- **Severity**: Medium (Test Integrity)
+- **Root Cause**: Mock memakai `provenance: 'live_fresh'` (seharusnya `'live'`) dan tidak menyertakan field wajib `provider`, `commodityLabel`, `regionName`, `regionLevel`, `marketType`.
+- **Perbaikan**: Menyelaraskan mock penuh dengan kontrak `HistoryEnvelopeSchema`.
+
+#### BUG-37 (`REV-15` & `REV-21`) — Istilah `Modal / Prive` Membingungkan UMKM & Pencarian Lokal Keuangan Tidak Mencocokkan Label Bahasa Indonesia
+- **Severity**: Low (UMKM UX)
+- **Root Cause**: Form & filter `FinancialsPage.tsx` memakai istilah `Modal / Prive` dan hanya mencocokkan string internal `capital`/`draw` pada pencarian lokal.
+- **Perbaikan**: Mengubah ke **Tambah Modal Usaha** & **Ambil Uang untuk Keperluan Pribadi** dengan penjelasan & contoh Rp500.000/Rp100.000, pencarian label bahasa Indonesia, serta toast penutupan spesifik tanpa mengubah rumus BR09.

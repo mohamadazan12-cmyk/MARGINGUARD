@@ -26,6 +26,12 @@ import {
 type FinTab = 'sales' | 'purchases' | 'expenses' | 'adjustments';
 const ALL_UNITS: Unit[] = ['kg', 'g', 'l', 'ml', 'pcs', 'unit'];
 
+function formatPaymentMethod(method: PaymentMethod): string {
+  if (method === 'cash') return 'Tunai';
+  if (method === 'qris') return 'QRIS';
+  return 'Transfer';
+}
+
 export function FinancialsPage() {
   const {
     activeBusiness,
@@ -187,11 +193,21 @@ export function FinancialsPage() {
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 
   const filteredAdjustments = activeCashAdjustments
-    .filter(
-      (a) =>
+    .filter((a) => {
+      const reasonLabel =
+        a.reason === 'capital'
+          ? 'tambah modal usaha'
+          : a.reason === 'draw'
+            ? 'ambil uang untuk keperluan pribadi'
+            : 'penyesuaian kas lain';
+      return (
         isDateInRangeInclusive(a.date, range.startDate, range.endDate) &&
-        (!q || a.reason.toLowerCase().includes(q) || (a.note?.toLowerCase().includes(q) ?? false))
-    )
+        (!q ||
+          a.reason.toLowerCase().includes(q) ||
+          reasonLabel.includes(q) ||
+          (a.note?.toLowerCase().includes(q) ?? false))
+      );
+    })
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 
   const openSaleModal = () => {
@@ -385,14 +401,17 @@ export function FinancialsPage() {
             <Button
               size="sm"
               variant="ghost"
+              data-testid="btn-record-cash-adjustment"
               onClick={() => {
                 adjIdempRef.current = generateId('idemp-adj');
                 setAdjDate(today);
+                setAdjReason('capital');
+                setAdjDir('in');
                 setAdjErr(null);
                 setAdjModalOpen(true);
               }}
             >
-              Modal / Prive
+              Modal &amp; Dana Pribadi
             </Button>
           </>
         }
@@ -567,7 +586,7 @@ export function FinancialsPage() {
             ['sales', `Penjualan (${filteredSales.length})`],
             ['purchases', `Pembelian Bahan (${filteredPurchases.length})`],
             ['expenses', `Pengeluaran (${filteredExpenses.length})`],
-            ['adjustments', `Modal / Prive (${filteredAdjustments.length})`],
+            ['adjustments', `Modal & Dana Pribadi (${filteredAdjustments.length})`],
           ] as Array<[FinTab, string]>
         ).map(([key, label]) => (
           <button
@@ -593,7 +612,15 @@ export function FinancialsPage() {
             {filteredSales.length === 0 ? (
               <EmptyState
                 title="Belum ada penjualan pada periode ini"
-                description="Catat penjualan per produk. Biaya produksi saat penjualan dikunci otomatis agar riwayat lama tidak ikut berubah ketika harga bahan naik."
+                description="Catat penjualan per produk agar omzet, laba kotor, dan arus kas langsung terhitung. Biaya produksi saat penjualan dikunci otomatis."
+                action={
+                  usableProducts.length > 0 ? (
+                    <Button size="sm" onClick={openSaleModal}>
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Catat Penjualan Pertama
+                    </Button>
+                  ) : undefined
+                }
               />
             ) : (
               <div className="overflow-x-auto">
@@ -705,7 +732,15 @@ export function FinancialsPage() {
             {filteredPurchases.length === 0 ? (
               <EmptyState
                 title="Belum ada pembelian bahan pada periode ini"
-                description="Setiap pembelian bahan aktual dicatat sebagai 1 arus kas keluar dan memperbarui riwayat harga beli bahan."
+                description="Catat belanja bahan baku agar arus kas keluar dan harga beli terakhir bahan langsung diperbarui."
+                action={
+                  usableIngredients.length > 0 ? (
+                    <Button size="sm" variant="secondary" onClick={openPurchaseModal}>
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Catat Pembelian Bahan
+                    </Button>
+                  ) : undefined
+                }
               />
             ) : (
               <div className="overflow-x-auto">
@@ -734,7 +769,7 @@ export function FinancialsPage() {
                           -{formatRp(p.totalRp)}
                         </td>
                         <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
-                          {p.supplier || '—'} • {p.paymentMethod === 'cash' ? 'Tunai' : 'Transfer'}
+                          {p.supplier || '—'} • {formatPaymentMethod(p.paymentMethod)}
                         </td>
                         <td className="whitespace-nowrap py-2.5 text-right">
                           <button
@@ -767,7 +802,22 @@ export function FinancialsPage() {
             {filteredExpenses.length === 0 ? (
               <EmptyState
                 title="Belum ada pengeluaran tambahan pada periode ini"
-                description="Catat biaya operasional (sewa, listrik, tenaga kerja) terpisah dari biaya produksi yang sudah masuk HPP agar tidak dihitung ganda."
+                description="Catat biaya operasional seperti sewa, listrik, atau gaji harian terpisah dari biaya produksi yang sudah masuk HPP agar tidak terhitung ganda."
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      expIdempRef.current = generateId('idemp-exp');
+                      setExpDate(today);
+                      setExpErr(null);
+                      setExpModalOpen(true);
+                    }}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Catat Pengeluaran
+                  </Button>
+                }
               />
             ) : (
               <div className="overflow-x-auto">
@@ -835,8 +885,25 @@ export function FinancialsPage() {
           <>
             {filteredAdjustments.length === 0 ? (
               <EmptyState
-                title="Belum ada arus kas non-operasional (Modal / Prive)"
-                description="Setoran modal pemilik atau pengambilan pribadi dicatat di sini agar hanya memengaruhi kas, bukan omzet maupun beban operasional (BR09)."
+                title="Belum ada catatan Tambah Modal Usaha atau Ambil Uang Pribadi"
+                description="Gunakan bagian ini untuk mencatat uang pribadi yang dimasukkan ke usaha atau uang kas usaha yang diambil untuk keperluan pribadi. Keduanya memengaruhi arus kas, bukan penjualan atau laba usaha."
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      adjIdempRef.current = generateId('idemp-adj');
+                      setAdjDate(today);
+                      setAdjReason('capital');
+                      setAdjDir('in');
+                      setAdjErr(null);
+                      setAdjModalOpen(true);
+                    }}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Catat Modal / Dana Pribadi
+                  </Button>
+                }
               />
             ) : (
               <div className="overflow-x-auto">
@@ -859,9 +926,9 @@ export function FinancialsPage() {
                         <td className="py-2.5 pr-3">
                           <StatusBadge tone={adj.direction === 'in' ? 'success' : 'warning'}>
                             {adj.reason === 'capital'
-                              ? 'Setoran Modal (Kas Masuk)'
+                              ? 'Tambah Modal Usaha (Kas Masuk)'
                               : adj.reason === 'draw'
-                                ? 'Pengambilan Pemilik / Prive (Kas Keluar)'
+                                ? 'Ambil Uang untuk Keperluan Pribadi (Kas Keluar)'
                                 : adj.direction === 'in'
                                   ? 'Kas Masuk Lain'
                                   : 'Kas Keluar Lain'}
@@ -1077,6 +1144,7 @@ export function FinancialsPage() {
               >
                 <option value="cash">Tunai</option>
                 <option value="transfer">Transfer</option>
+                <option value="qris">QRIS</option>
               </select>
             </div>
             <div>
@@ -1354,6 +1422,7 @@ export function FinancialsPage() {
               >
                 <option value="cash">Tunai</option>
                 <option value="transfer">Transfer</option>
+                <option value="qris">QRIS</option>
               </select>
             </div>
           </div>
@@ -1506,49 +1575,121 @@ export function FinancialsPage() {
         </form>
       </Modal>
 
-      {/* Cash Adjustment Modal */}
+      {/* Cash Adjustment Modal (REV-21: Plain UMKM Terms with Accounting Accuracy Preserved) */}
       <Modal
         open={adjModalOpen}
-        title="Catat Modal Pemilik / Pengambilan Pribadi"
+        title="Tambah Modal Usaha / Ambil Uang Pribadi"
         onClose={() => setAdjModalOpen(false)}
       >
         <form onSubmit={handleAdjSubmit} className="space-y-4">
           <InlineAlert tone="info">
-            Arus kas pemilik (setoran modal / prive) hanya memengaruhi kas bersih dan TIDAK dihitung
-            sebagai omzet atau biaya operasional (BR09).
+            Penambahan modal bukan pendapatan penjualan, dan pengambilan uang pribadi bukan biaya
+            operasional. Keduanya memengaruhi arus kas usaha, tanpa mengubah estimasi laba usaha.
           </InlineAlert>
           {adjErr && <InlineAlert tone="danger">{adjErr}</InlineAlert>}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="adj-reason"
-                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
-              >
-                Jenis
-              </label>
-              <select
-                id="adj-reason"
-                value={adjReason}
-                onChange={(e) => {
-                  const r = e.target.value as 'capital' | 'draw' | 'other';
-                  setAdjReason(r);
-                  if (r === 'capital') setAdjDir('in');
-                  if (r === 'draw') setAdjDir('out');
+          <div className="space-y-2" role="radiogroup" aria-label="Pilih jenis catatan kas pemilik">
+            <p className="text-xs font-semibold text-[var(--foreground-secondary)]">
+              Pilih Jenis Transaksi
+            </p>
+            <label
+              className={`flex cursor-pointer items-start gap-2.5 rounded-[14px] border p-3 text-xs transition-colors ${
+                adjReason === 'capital'
+                  ? 'border-[var(--primary)] bg-[var(--primary-soft)]'
+                  : 'border-[var(--border)] bg-[var(--surface-muted)]'
+              }`}
+            >
+              <input
+                type="radio"
+                name="adj-reason-radio"
+                value="capital"
+                checked={adjReason === 'capital'}
+                onChange={() => {
+                  setAdjReason('capital');
+                  setAdjDir('in');
                 }}
-                className="mg-select mt-1 px-3 py-2"
-              >
-                <option value="capital">Setoran Modal Pemilik (Kas Masuk)</option>
-                <option value="draw">Pengambilan Pribadi / Prive (Kas Keluar)</option>
-                <option value="other">Penyesuaian Kas Lain</option>
-              </select>
-            </div>
+                data-testid="adj-radio-capital"
+                className="mt-0.5"
+              />
+              <span className="space-y-0.5">
+                <strong className="block text-[var(--foreground)]">
+                  Tambah Modal Usaha (Kas Masuk +)
+                </strong>
+                <span className="block text-[var(--foreground-secondary)]">
+                  Uang pribadi yang Anda masukkan untuk menambah dana usaha.
+                </span>
+                <span className="block text-[11px] text-[var(--foreground-muted)]">
+                  Contoh: Menambahkan Rp500.000 dari uang pribadi untuk membeli perlengkapan usaha.
+                </span>
+              </span>
+            </label>
+
+            <label
+              className={`flex cursor-pointer items-start gap-2.5 rounded-[14px] border p-3 text-xs transition-colors ${
+                adjReason === 'draw'
+                  ? 'border-[var(--primary)] bg-[var(--primary-soft)]'
+                  : 'border-[var(--border)] bg-[var(--surface-muted)]'
+              }`}
+            >
+              <input
+                type="radio"
+                name="adj-reason-radio"
+                value="draw"
+                checked={adjReason === 'draw'}
+                onChange={() => {
+                  setAdjReason('draw');
+                  setAdjDir('out');
+                }}
+                data-testid="adj-radio-draw"
+                className="mt-0.5"
+              />
+              <span className="space-y-0.5">
+                <strong className="block text-[var(--foreground)]">
+                  Ambil Uang untuk Keperluan Pribadi (Kas Keluar −)
+                </strong>
+                <span className="block text-[var(--foreground-secondary)]">
+                  Uang dari kas usaha yang Anda ambil untuk kebutuhan pribadi.
+                </span>
+                <span className="block text-[11px] text-[var(--foreground-muted)]">
+                  Contoh: Mengambil Rp100.000 dari kas usaha untuk kebutuhan rumah tangga.
+                </span>
+              </span>
+            </label>
+
+            <label
+              className={`flex cursor-pointer items-start gap-2.5 rounded-[14px] border p-3 text-xs transition-colors ${
+                adjReason === 'other'
+                  ? 'border-[var(--primary)] bg-[var(--primary-soft)]'
+                  : 'border-[var(--border)] bg-[var(--surface-muted)]'
+              }`}
+            >
+              <input
+                type="radio"
+                name="adj-reason-radio"
+                value="other"
+                checked={adjReason === 'other'}
+                onChange={() => setAdjReason('other')}
+                data-testid="adj-radio-other"
+                className="mt-0.5"
+              />
+              <span className="space-y-0.5">
+                <strong className="block text-[var(--foreground)]">
+                  Penyesuaian Kas Lainnya
+                </strong>
+                <span className="block text-[var(--foreground-secondary)]">
+                  Pencatatan kas masuk atau keluar di luar penjualan dan biaya operasional rutin.
+                </span>
+              </span>
+            </label>
+          </div>
+
+          {adjReason === 'other' && (
             <div>
               <label
                 htmlFor="adj-dir"
                 className="block text-xs font-semibold text-[var(--foreground-secondary)]"
               >
-                Arah Kas
+                Arah Uang
               </label>
               <select
                 id="adj-dir"
@@ -1560,7 +1701,7 @@ export function FinancialsPage() {
                 <option value="out">Kas Keluar (−)</option>
               </select>
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -1591,26 +1732,50 @@ export function FinancialsPage() {
                 min="1"
                 value={adjAmt}
                 onChange={(e) => setAdjAmt(e.target.value)}
+                placeholder={
+                  adjReason === 'capital'
+                    ? 'Contoh: 500000'
+                    : adjReason === 'draw'
+                      ? 'Contoh: 100000'
+                      : 'Contoh: 50000'
+                }
                 className="mg-input mt-1 px-3 py-2"
                 required
               />
             </div>
           </div>
 
-          <input
-            aria-label="Catatan penyesuaian kas"
-            type="text"
-            placeholder="Catatan (opsional)"
-            value={adjNote}
-            onChange={(e) => setAdjNote(e.target.value)}
-            className="mg-input px-3 py-2"
-          />
+          <div>
+            <label
+              htmlFor="adj-note"
+              className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+            >
+              Catatan (opsional)
+            </label>
+            <input
+              id="adj-note"
+              aria-label="Catatan penyesuaian kas"
+              type="text"
+              placeholder={
+                adjReason === 'capital'
+                  ? 'Contoh: Tambahan modal untuk membeli perlengkapan usaha'
+                  : adjReason === 'draw'
+                    ? 'Contoh: Ambil kas usaha untuk kebutuhan rumah tangga'
+                    : 'Catatan tambahan (opsional)'
+              }
+              value={adjNote}
+              onChange={(e) => setAdjNote(e.target.value)}
+              className="mg-input mt-1 px-3 py-2"
+            />
+          </div>
 
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAdjModalOpen(false)}>
               Batal
             </Button>
-            <Button type="submit">Simpan Arus Kas</Button>
+            <Button type="submit" data-testid="submit-cash-adjustment">
+              Simpan Catatan Kas
+            </Button>
           </div>
         </form>
       </Modal>

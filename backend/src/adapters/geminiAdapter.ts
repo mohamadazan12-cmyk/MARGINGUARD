@@ -138,19 +138,21 @@ export class GeminiAdapter implements AiProviderAdapter {
 
     let message: string;
     if (!this.enabled) {
-      message = 'Layanan AI dinonaktifkan pada server. Analisis otomatis sederhana aktif.';
+      message =
+        'Asisten AI sedang tidak aktif. Anda masih dapat menggunakan analisis otomatis MarginGuard.';
     } else if (!this.isConfigured()) {
-      message = 'Konfigurasi layanan AI belum lengkap pada server. Analisis otomatis sederhana aktif.';
+      message =
+        'Asisten AI belum siap digunakan. Anda masih dapat menggunakan analisis otomatis MarginGuard.';
     } else if (this.lastStatus === 'available') {
-      message = 'MarginGuard AI siap digunakan dan koneksi terakhir berhasil diverifikasi.';
+      message = 'Asisten AI MarginGuard aktif dan siap membantu analisis usaha Anda.';
     } else if (
       this.lastStatus === 'fallback_active' ||
       this.lastStatus === 'provider_unavailable'
     ) {
       message =
-        'Layanan AI sedang mengalami kendala atau batas penggunaan. Analisis otomatis sederhana aktif sebagai cadangan.';
+        'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.';
     } else {
-      message = 'MarginGuard AI siap digunakan (menunggu permintaan analisis pertama).';
+      message = 'Asisten AI MarginGuard siap digunakan.';
     }
 
     return {
@@ -209,7 +211,7 @@ export class GeminiAdapter implements AiProviderAdapter {
 
       if (response.status === 401 || response.status === 403) {
         throw new GeminiProviderError(
-          'Layanan AI sedang tidak tersedia karena konfigurasi akses. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           `GEMINI_HTTP_${response.status}`,
           response.status
         );
@@ -217,7 +219,7 @@ export class GeminiAdapter implements AiProviderAdapter {
 
       if (response.status === 404) {
         throw new GeminiProviderError(
-          'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           'GEMINI_HTTP_404',
           404
         );
@@ -234,8 +236,8 @@ export class GeminiAdapter implements AiProviderAdapter {
         const dailyExhausted = /per\s*day|daily|requestsperday|rpd/i.test(errSnippet);
         throw new GeminiProviderError(
           dailyExhausted
-            ? 'Layanan AI sedang sibuk karena batas harian layanan tercapai. Silakan coba beberapa saat lagi.'
-            : 'Layanan AI sedang sibuk. Silakan coba beberapa saat lagi.',
+            ? 'Asisten AI mencapai batas penggunaan harian layanan. Anda masih dapat menggunakan analisis otomatis MarginGuard.'
+            : 'Asisten AI sedang sibuk sementara. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           dailyExhausted ? 'GEMINI_429_DAILY_QUOTA' : 'GEMINI_429',
           429,
           retryAfterSec,
@@ -245,7 +247,7 @@ export class GeminiAdapter implements AiProviderAdapter {
 
       if (!response.ok) {
         throw new GeminiProviderError(
-          'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           `GEMINI_HTTP_${response.status}`,
           response.status
         );
@@ -256,7 +258,7 @@ export class GeminiAdapter implements AiProviderAdapter {
         body = (await response.json()) as GeminiGenerateContentResponse;
       } catch {
         throw new GeminiProviderError(
-          'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           'GEMINI_MALFORMED_HTTP_BODY',
           502
         );
@@ -270,7 +272,7 @@ export class GeminiAdapter implements AiProviderAdapter {
 
       if (!text) {
         throw new GeminiProviderError(
-          'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           'GEMINI_EMPTY',
           502
         );
@@ -291,13 +293,13 @@ export class GeminiAdapter implements AiProviderAdapter {
       }
       if (err instanceof Error && err.name === 'AbortError') {
         throw new GeminiProviderError(
-          'Layanan AI membutuhkan waktu terlalu lama. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'Asisten AI sedang tidak tersedia karena waktu tunggu habis. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           'GEMINI_TIMEOUT',
           504
         );
       }
       throw new GeminiProviderError(
-        'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+        'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
         'GEMINI_NETWORK_ERROR',
         503
       );
@@ -311,7 +313,7 @@ export class GeminiAdapter implements AiProviderAdapter {
       return {
         ...buildRuleFallbackAnalysis(
           req,
-          'Layanan AI belum diaktifkan. Berikut analisis otomatis berdasarkan data usaha Anda.'
+          'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.'
         ),
         upstreamAttempts: 0,
       };
@@ -321,7 +323,7 @@ export class GeminiAdapter implements AiProviderAdapter {
       return {
         ...buildRuleFallbackAnalysis(
           req,
-          'Layanan AI sedang tidak diaktifkan. Berikut analisis otomatis berdasarkan data usaha Anda.'
+          'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.'
         ),
         upstreamAttempts: 0,
       };
@@ -331,7 +333,7 @@ export class GeminiAdapter implements AiProviderAdapter {
       return {
         ...buildRuleFallbackAnalysis(
           req,
-          'Layanan AI belum dikonfigurasi pada server. Berikut analisis otomatis berdasarkan data usaha Anda.'
+          'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.'
         ),
         upstreamAttempts: 0,
       };
@@ -409,7 +411,7 @@ export class GeminiAdapter implements AiProviderAdapter {
           err instanceof GeminiProviderError
             ? err
             : new GeminiProviderError(
-                'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.',
+                'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
                 'GEMINI_ERROR',
                 503
               );
@@ -429,7 +431,7 @@ export class GeminiAdapter implements AiProviderAdapter {
     return {
       ...buildRuleFallbackAnalysis(
         req,
-        'Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda.'
+        'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.'
       ),
       upstreamAttempts,
     };

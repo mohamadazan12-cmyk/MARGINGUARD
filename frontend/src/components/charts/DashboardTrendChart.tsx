@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   Bar,
   BarChart,
@@ -10,13 +11,38 @@ import {
   YAxis,
 } from 'recharts';
 import type { DailyTrendPoint } from '../../domain/finance';
-import { formatRp } from '../../lib/format';
+import { formatDateId, formatRp } from '../../lib/format';
+import { formatChartAxisRp, formatShortAxisDate } from './chartUtils';
 
 export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
+  const sanitized = useMemo(() => {
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((d) => d && typeof d.date === 'string' && d.date.trim().length > 0)
+      .map((d) => ({
+        ...d,
+        revenueRp: Number.isFinite(d.revenueRp) ? d.revenueRp : 0,
+        operatingProfitRp: Number.isFinite(d.operatingProfitRp) ? d.operatingProfitRp : 0,
+        netCashflowRp: Number.isFinite(d.netCashflowRp) ? d.netCashflowRp : 0,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }, [data]);
+
+  if (sanitized.length === 0) {
+    return (
+      <div
+        data-testid="dashboard-chart-empty"
+        className="flex h-[224px] w-full items-center justify-center rounded-[14px] border border-dashed border-[var(--border)] bg-[var(--surface-muted)]/40 p-4 text-center text-xs text-[var(--foreground-muted)]"
+      >
+        Belum ada data tren transaksi untuk rentang tanggal ini.
+      </div>
+    );
+  }
+
   // Highlight the latest active day in crisp solid primary, prior days in editorial hatched primary
   let lastActiveIndex = -1;
-  for (let i = data.length - 1; i >= 0; i--) {
-    if (data[i]?.hasTransaction) {
+  for (let i = sanitized.length - 1; i >= 0; i--) {
+    if (sanitized[i]?.hasTransaction) {
       lastActiveIndex = i;
       break;
     }
@@ -24,11 +50,12 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
 
   return (
     <div
-      className="h-56 w-full"
+      className="h-[224px] w-full min-w-0"
+      data-testid="dashboard-trend-chart"
       aria-label="Grafik tren harian omzet, laba operasional, dan arus kas bersih"
     >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 6, left: -8, bottom: 0 }} barGap={4}>
+      <ResponsiveContainer width="100%" height={224} minWidth={0}>
+        <BarChart data={sanitized} margin={{ top: 8, right: 6, left: -4, bottom: 0 }} barGap={4}>
           <defs>
             <pattern
               id="mgPrimaryHatch"
@@ -55,14 +82,15 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
             tick={{ fontSize: 11, fill: 'var(--foreground-muted)' }}
             axisLine={{ stroke: 'var(--chart-grid)' }}
             tickLine={false}
-            tickFormatter={(d: string) => d.slice(5)}
+            minTickGap={16}
+            tickFormatter={formatShortAxisDate}
           />
           <YAxis
             tick={{ fontSize: 11, fill: 'var(--foreground-muted)' }}
             axisLine={false}
             tickLine={false}
-            width={52}
-            tickFormatter={(v: number) => `${Math.round(v / 1000)}rb`}
+            width={56}
+            tickFormatter={formatChartAxisRp}
           />
           <Tooltip
             cursor={{ fill: 'var(--surface-muted)', opacity: 0.55 }}
@@ -76,7 +104,8 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
               padding: '10px 12px',
             }}
             labelStyle={{ color: 'var(--foreground-muted)', marginBottom: '4px', fontWeight: 600 }}
-            formatter={(val: number) => formatRp(val)}
+            labelFormatter={(label) => formatDateId(String(label))}
+            formatter={(val: number) => formatRp(Number(val))}
           />
           <Legend
             iconType="circle"
@@ -89,12 +118,12 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
           />
           <Bar
             dataKey="revenueRp"
-            name="Omzet"
+            name="Total Penjualan"
             radius={[6, 6, 0, 0]}
             maxBarSize={22}
             isAnimationActive={false}
           >
-            {data.map((entry, idx) => (
+            {sanitized.map((entry, idx) => (
               <Cell
                 key={entry.date}
                 fill={idx === lastActiveIndex ? 'var(--chart-primary)' : 'url(#mgPrimaryHatch)'}
@@ -103,7 +132,7 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
           </Bar>
           <Bar
             dataKey="operatingProfitRp"
-            name="Laba Ops (Est.)"
+            name="Estimasi Laba Usaha"
             fill="var(--chart-secondary)"
             radius={[6, 6, 0, 0]}
             maxBarSize={18}
@@ -111,7 +140,7 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
           />
           <Bar
             dataKey="netCashflowRp"
-            name="Kas Bersih"
+            name="Arus Kas Bersih"
             fill="var(--chart-tertiary)"
             radius={[6, 6, 0, 0]}
             maxBarSize={18}
