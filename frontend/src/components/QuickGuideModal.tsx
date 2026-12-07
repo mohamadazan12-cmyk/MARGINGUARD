@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Package,
   Settings,
+  Store,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
@@ -81,10 +82,17 @@ export const GUIDE_FEATURES: GuideFeatureItem[] = [
     icon: Bot,
   },
   {
+    to: '/app/profil-usaha',
+    name: 'Profil Usaha',
+    description: 'Mengatur identitas usaha, jenis usaha, lokasi, wilayah harga pangan, dan target margin.',
+    subfeatures: 'Nama & jenis usaha • Provinsi/kota PIHPS • Target margin & ambang risiko',
+    icon: Store,
+  },
+  {
     to: '/app/pengaturan',
     name: 'Pengaturan',
-    description: 'Mengelola profil, tampilan, preferensi, dan privasi penggunaan aplikasi.',
-    subfeatures: '10 palet warna & mode gelap • Wilayah pasar • Kebijakan privasi',
+    description: 'Mengelola akun Google, tampilan, preferensi AI, dan privasi penggunaan aplikasi.',
+    subfeatures: 'Akun & keamanan • 10 palet warna & mode gelap • Kebijakan privasi',
     icon: Settings,
   },
 ];

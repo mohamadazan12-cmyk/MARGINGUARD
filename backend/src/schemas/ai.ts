@@ -167,7 +167,7 @@ export const UserDailyQuotaSchema = z.object({
   resetAtLabel: z.string(),
   timezone: z.literal('Asia/Jakarta'),
   dayKey: z.string(),
-  scope: z.enum(['per_device', 'authenticated_account']),
+  scope: z.enum(['per_device', 'authenticated_account', 'demo_session']),
   scopeNote: z.string(),
 });
 
@@ -178,6 +178,7 @@ export const AiAnalyzeResponseSchema = AiModelRawOutputSchema.extend({
   fallbackReason: z.string().optional(),
   quotaExhausted: z.boolean().optional(),
   localPrivacyRestricted: z.boolean().optional(),
+  privacyPolicy: z.enum(['demo_only', 'restricted', 'production']).optional(),
   retryAfterSec: z.number().int().positive().optional(),
   latencyMs: z.number().int().nonnegative().optional(),
   cacheHit: z.boolean().optional(),

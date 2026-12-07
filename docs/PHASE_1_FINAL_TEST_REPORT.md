@@ -1,4 +1,4 @@
-# MarginGuard 2.0 — Phase 1 Final Test Report
+# MarginGuard — Phase 1 Final Test Report
 
 **Tanggal Pengujian:** 5 Desember 2026  
 **Environment:** Windows (PowerShell 5.1), Node.js `v24.18.0`, npm `12.2.0`, Vitest `5.1.2`, Zod `4.6.7`, Playwright `1.65.2` (Desktop Chromium 1440×900 & Mobile Chromium 390×844).

@@ -15,111 +15,121 @@ export function PrivacyPolicyModal({
       onClose={onClose}
       maxWidthClass="max-w-2xl"
     >
-      <div className="space-y-4 text-xs leading-relaxed text-[var(--foreground-secondary)] sm:text-[13px]" data-testid="privacy-policy-content">
+      <div
+        className="space-y-4 text-xs leading-relaxed text-[var(--foreground-secondary)] sm:text-[13px]"
+        data-testid="privacy-policy-content"
+      >
         <div className="flex items-start gap-2.5 rounded-[14px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] p-3.5 text-[var(--foreground)]">
           <ShieldCheck
             className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-text)]"
             aria-hidden="true"
           />
           <p>
-            MarginGuard berkomitmen menjelaskan secara terbuka bagaimana data usaha Anda disimpan,
-            diproses, dan dibatasi pada versi aplikasi saat ini.
+            MarginGuard menjelaskan secara terbuka bagaimana data akun dan data usaha Anda disimpan,
+            dipisahkan antar akun, serta dibatasi saat menggunakan fitur Asisten AI pada versi
+            aplikasi saat ini (Versi Kebijakan 3.0.0).
           </p>
         </div>
 
         <section className="space-y-1">
           <h3 className="text-sm font-semibold text-[var(--foreground)]">
-            1. Jenis Data yang Diproses
+            1. Data yang Dikumpulkan &amp; Tujuan Penggunaan
           </h3>
           <p>
-            MarginGuard memproses data operasional yang Anda masukkan sendiri, meliputi profil
-            usaha, daftar bahan baku dan harga beli, resep dan harga jual produk, catatan
-            penjualan, pengeluaran operasional, catatan tambah modal atau ambil uang pribadi,
-            skenario simulasi, serta pertanyaan yang Anda kirim ke Asisten AI.
+            MarginGuard memproses data akun (nama pemilik usaha dan alamat email untuk autentikasi)
+            serta data operasional yang Anda catat sendiri: profil usaha, daftar bahan baku dan
+            harga beli, riwayat pembelian, resep dan harga jual produk, transaksi penjualan beserta
+            snapshot HPP, pengeluaran operasional, catatan tambah modal atau ambil uang pribadi,
+            skenario simulasi, dan riwayat percakapan Asisten AI apabila Anda mengaktifkannya. Data
+            digunakan untuk menghitung HPP, memantau risiko harga bahan, memisahkan laba usaha dari
+            arus kas, dan menjalankan simulasi keputusan.
           </p>
         </section>
 
         <section className="space-y-1">
           <h3 className="text-sm font-semibold text-[var(--foreground)]">
-            2. Tujuan Penggunaan Data
-          </h3>
-          <p>
-            Data digunakan semata-mata untuk menghitung biaya produksi (HPP) per porsi, memantau
-            risiko perubahan harga bahan pangan, memisahkan estimasi laba usaha dari arus kas
-            bersih, menjalankan simulasi keputusan bisnis, dan menyusun penjelasan usaha.
-          </p>
-        </section>
-
-        <section className="space-y-1">
-          <h3 className="text-sm font-semibold text-[var(--foreground)]">
-            3. Mekanisme Penyimpanan Data Saat Ini
-          </h3>
-          <p>
-            Pada tahap pengembangan saat ini, seluruh data usaha disimpan secara lokal di browser
-            perangkat Anda (<em>LocalStorage</em>). Aplikasi belum memiliki akun login maupun
-            sinkronisasi database cloud, sehingga data tidak berpindah otomatis antar perangkat dan
-            dapat terhapus apabila Anda membersihkan data browser.
-          </p>
-        </section>
-
-        <section className="space-y-1">
-          <h3 className="text-sm font-semibold text-[var(--foreground)]">
-            4. Penggunaan Layanan AI Eksternal &amp; Pembatasan Tahap Uji Coba
-          </h3>
-          <p>
-            Fitur Asisten AI memanfaatkan layanan AI pihak ketiga melalui server MarginGuard. Hanya
-            ringkasan angka usaha yang relevan pada profil aktif (tanpa nama pemasok, tanpa data
-            pelanggan, tanpa profil lain, dan tanpa seluruh isi penyimpanan browser) yang disertakan
-            saat fitur AI dijalankan.
-          </p>
-          <p>
-            Selama layanan AI masih berjalan pada paket uji coba gratis (<em>Gemini Free Tier</em>),
-            pengiriman konteks data usaha lokal ke layanan AI eksternal dibatasi oleh server untuk
-            melindungi informasi usaha nyata Anda. Penggunaan Asisten AI secara langsung difokuskan
-            untuk data demo sintetis dan informasi nonrahasia.
-          </p>
-        </section>
-
-        <section className="space-y-1">
-          <h3 className="text-sm font-semibold text-[var(--foreground)]">
-            5. Persetujuan Pengguna &amp; Pengelolaan Riwayat
+            2. Penyimpanan Cloud (Supabase), Isolasi Akun &amp; Mode Demo Lokal
           </h3>
           <ul className="list-disc space-y-1 pl-4">
             <li>
-              Persetujuan pengiriman ringkasan data usaha lokal ke layanan AI eksternal{' '}
-              <strong className="text-[var(--foreground)]">tidak aktif secara bawaan</strong>.
-              Seluruh fitur utama (HPP, Keuangan, Harga Pangan, Radar Risiko, Simulasi) tetap
-              berfungsi penuh tanpa menyalakan layanan AI eksternal.
+              <strong className="text-[var(--foreground)]">Mode Usaha Saya (Cloud):</strong> Data
+              usaha akun terautentikasi disimpan pada database PostgreSQL melalui layanan{' '}
+              <em>Supabase</em> dengan kebijakan isolasi akses tingkat baris (
+              <em>Row Level Security / RLS</em>) agar setiap akun hanya dapat mengakses datanya
+              sendiri.
             </li>
             <li>
-              Penyimpanan riwayat percakapan AI di browser bersifat opsional dan tidak aktif secara
-              bawaan. Anda dapat menghapus satu percakapan atau seluruh riwayat percakapan kapan
-              saja.
+              <strong className="text-[var(--foreground)]">Mode Demo &amp; Preferensi Tampilan:</strong>{' '}
+              Profil contoh (<em>Mi Ayam Putra</em> dan <em>Kedai Es Teh Bu Rani</em>) menggunakan
+              data simulasi sintetis yang disimpan secara lokal di browser perangkat Anda (
+              <em>LocalStorage</em>) bersama preferensi tema tampilan, terpisah sepenuhnya dari
+              database akun Usaha Saya.
+            </li>
+            <li>
+              <strong className="text-[var(--foreground)]">API Harga Pangan (PIHPS):</strong>{' '}
+              Aplikasi mengambil acuan harga komoditas pasar tradisional melalui server MarginGuard.
+              Pengambilan harga pasar tidak mengirim catatan transaksi usaha Anda.
             </li>
           </ul>
         </section>
 
         <section className="space-y-1">
           <h3 className="text-sm font-semibold text-[var(--foreground)]">
-            6. Hak Anda &amp; Perbedaan Data Demo vs Data Nyata
+            3. Layanan AI Eksternal &amp; Pembatasan Layanan Gratis (Gemini Free Tier)
           </h3>
           <p>
-            Anda dapat mengubah, mengarsipkan, atau menghapus catatan usaha, mereset profil demo,
-            serta menonaktifkan penyimpanan riwayat AI secara mandiri. Profil Demo (<em>Mi Ayam
-            Putra</em> dan <em>Kedai Es Teh Bu Rani</em>) menggunakan data simulasi sintetis,
-            sedangkan Profil Lokal berisi data usaha Anda sendiri. Hindari memasukkan informasi
-            pribadi sensitif (NIK, nomor rekening, kata sandi, atau rahasia dagang).
+            Fitur Asisten AI berkomunikasi dengan layanan AI pihak ketiga melalui server backend
+            MarginGuard dengan kebijakan privasi yang ditegakkan di server. Selama layanan AI masih
+            menggunakan paket uji coba gratis (<em>Gemini Free Tier</em>), kebijakan bawaan server (
+            <code>demo_only</code>) membatasi pengiriman konteks data usaha nyata ke layanan AI
+            eksternal; fitur AI langsung diprioritaskan untuk data demo sintetis, sementara akun
+            Usaha Saya tetap dilayani penuh oleh mesin kalkulasi dan analisis otomatis internal
+            MarginGuard.
           </p>
+          <p>
+            Saat pemrosesan AI eksternal diaktifkan di lingkungan produksi yang memenuhi ketentuan
+            privasi penyedia, server tetap menerapkan minimisasi data (tanpa email, tanpa kata
+            sandi, tanpa token, tanpa nama pemasok, dan tanpa daftar transaksi mentah). Penyedia AI
+            pihak ketiga memiliki ketentuan layanan dan kebijakan retensi tersendiri di luar kendali
+            langsung MarginGuard.
+          </p>
+        </section>
+
+        <section className="space-y-1">
+          <h3 className="text-sm font-semibold text-[var(--foreground)]">
+            4. Pengaturan Persetujuan, Retensi &amp; Penghapusan Data
+          </h3>
+          <ul className="list-disc space-y-1 pl-4">
+            <li>
+              Persetujuan pemrosesan data usaha untuk AI eksternal dan penyimpanan riwayat
+              percakapan AI{' '}
+              <strong className="text-[var(--foreground)]">tidak aktif secara bawaan</strong> dan
+              dapat diubah atau dicabut kapan saja melalui menu <strong>Pengaturan</strong>.
+            </li>
+            <li>
+              Menonaktifkan penyimpanan riwayat percakapan menghentikan penyimpanan pesan baru,
+              namun riwayat lama yang sudah tersimpan tetap ada sampai Anda memilih menghapusnya.
+              Penghapusan riwayat di aplikasi tidak otomatis menghapus data yang sebelumnya telah
+              diproses oleh layanan AI eksternal.
+            </li>
+            <li>
+              Anda berhak mengubah, mengarsipkan, atau menghapus catatan usaha maupun menghapus akun
+              secara permanen (melalui konfirmasi email akun Google dan frasa persetujuan di
+              Pengaturan).
+            </li>
+          </ul>
         </section>
 
         <section className="space-y-1 rounded-[14px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5">
           <h3 className="text-xs font-semibold text-[var(--foreground)]">
-            Keterbatasan Tahap Saat Ini (Menuju Phase 3)
+            Catatan Kepatuhan &amp; Pengelola (Closed Beta)
           </h3>
           <p className="text-[11.5px] text-[var(--foreground-muted)]">
-            Autentikasi akun pengguna, penyimpanan database cloud dengan isolasi akses per akun
-            (RLS), kuota AI lintas perangkat terverifikasi, serta evaluasi ketentuan pemrosesan data
-            layanan AI berbayar akan diselesaikan pada tahap berikutnya sebelum rilis publik luas.
+            Aplikasi ini disediakan untuk tahap uji coba
+            terbatas (Closed Beta). Peninjauan hukum menyeluruh terhadap ketentuan perlindungan data
+            pribadi di Indonesia (UU PDP) perlu diselesaikan sebelum peluncuran komersial publik
+            luas. Hindari menuliskan NIK/KTP, nomor rekening, atau kata sandi ke dalam kolom catatan
+            atau pertanyaan AI.
           </p>
         </section>
 
@@ -147,24 +157,15 @@ export function AiTermsModal({
       onClose={onClose}
       maxWidthClass="max-w-2xl"
     >
-      <div className="space-y-4 text-xs leading-relaxed text-[var(--foreground-secondary)] sm:text-[13px]" data-testid="ai-terms-content">
+      <div
+        className="space-y-4 text-xs leading-relaxed text-[var(--foreground-secondary)] sm:text-[13px]"
+        data-testid="ai-terms-content"
+      >
         <div className="flex items-start gap-2.5 rounded-[14px] border border-[var(--warning-border)] bg-[var(--warning-bg)] p-3.5 text-[var(--warning-text)]">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
             Asisten AI bersifat sebagai alat bantu penjelasan dan pertimbangan. Keputusan usaha
             tetap berada sepenuhnya di tangan Anda sebagai pemilik usaha.
-          </p>
-        </div>
-
-        <div className="flex items-start gap-2.5 rounded-[14px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] p-3.5 text-[var(--foreground)]">
-          <ShieldCheck
-            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-text)]"
-            aria-hidden="true"
-          />
-          <p>
-            Data usaha pengguna dijaga keamanannya saat menggunakan Asisten AI. Hanya ringkasan angka
-            usaha yang relevan pada profil aktif yang diproses, tanpa data pelanggan, tanpa nama
-            pemasok, dan tanpa mengubah catatan transaksi Anda.
           </p>
         </div>
 
@@ -174,30 +175,31 @@ export function AiTermsModal({
           </h3>
           <ul className="list-disc space-y-1 pl-4">
             <li>
-              Asisten AI membantu merangkum angka usaha, menjelaskan dampak kenaikan harga bahan,
-              dan membandingkan pilihan skenario dalam bahasa yang mudah dipahami.
+              Asisten AI membantu merangkum angka usaha, menjelaskan dampak perubahan harga bahan,
+              dan membandingkan pilihan skenario dalam bahasa Indonesia sederhana.
             </li>
             <li>
               Hasil AI tetap dapat mengandung kekeliruan, ketidaktepatan konteks lapangan, atau
-              keterbatasan informasi. Selalu tinjau kembali angka sebelum mengambil tindakan.
+              keterbatasan informasi. Selalu tinjau kembali angka sebelum mengambil keputusan.
             </li>
             <li>
               Asisten AI <strong className="text-[var(--foreground)]">bukan pengganti</strong>{' '}
               mesin perhitungan deterministik MarginGuard. Perhitungan HPP, laba usaha, arus kas,
-              dan simulasi dilakukan secara lokal berdasarkan data yang Anda catat, dan AI tidak
-              pernah mengubah transaksi Anda secara otomatis.
+              dan simulasi tetap dihitung oleh mesin MarginGuard, dan AI tidak pernah mengubah
+              catatan transaksi Anda secara otomatis.
             </li>
           </ul>
         </section>
 
         <section className="space-y-1">
           <h3 className="text-sm font-semibold text-[var(--foreground)]">
-            2. Hindari Informasi Pribadi atau Rahasia
+            2. Kebijakan Privasi &amp; Data yang Tidak Boleh Dimasukkan
           </h3>
           <p>
-            Jangan menuliskan informasi pribadi sensitif, data identitas kependudukan (KTP/NIK),
-            nomor rekening bank, kata sandi, kunci akses (API key), atau rahasia resep dagang yang
-            bersifat rahasia ke dalam kolom pertanyaan AI.
+            Penggunaan Asisten AI dibatasi oleh kebijakan privasi server dan persetujuan Anda di
+            Pengaturan. Layanan AI eksternal memiliki kebijakan pemrosesan data tersendiri. Jangan
+            menuliskan data pribadi sensitif, KTP/NIK, nomor rekening bank, kata sandi, kunci akses
+            (API key), atau rahasia resep dagang yang tidak diperlukan ke dalam kolom pertanyaan AI.
           </p>
         </section>
 
@@ -206,17 +208,17 @@ export function AiTermsModal({
             3. Kuota Harian &amp; Analisis Otomatis
           </h3>
           <p>
-            Setiap sesi penggunaan memiliki batas kuota pesan AI harian yang diperbarui pukul 00.00
-            WIB. Apabila Asisten AI sedang tidak tersedia atau kuota harian habis, Anda tetap dapat
-            menggunakan analisis otomatis MarginGuard dan seluruh fitur utama aplikasi tanpa
-            hambatan.
+            Akun terautentikasi memiliki kuota penggunaan AI harian (bawaan 20 penggunaan/hari,
+            diperbarui pukul 00.00 WIB) yang terpisah dari kuota Mode Demo. Apabila Asisten AI
+            sedang tidak tersedia atau kuota harian habis, Anda tetap dapat menggunakan analisis
+            otomatis MarginGuard dan seluruh fitur utama aplikasi tanpa hambatan.
           </p>
         </section>
 
         <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
           <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--foreground-muted)]">
             <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            MarginGuard 2.0 • Tim MUDAY
+            MarginGuard
           </span>
           <Button size="sm" onClick={onClose} data-testid="close-ai-terms-btn">
             Tutup

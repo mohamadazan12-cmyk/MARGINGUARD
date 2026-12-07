@@ -1,6 +1,6 @@
-# MarginGuard 2.0 — Business Rules & Financial Engine (BR01–BR25)
+# MarginGuard — Business Rules & Financial Engine (BR01–BR25)
 
-Seluruh angka finansial pada MarginGuard 2.0 dihitung secara deterministik oleh modul murni di [frontend/src/domain/](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/types.ts), bukan oleh komponen UI maupun AI.
+Seluruh angka finansial pada MarginGuard dihitung secara deterministik oleh modul murni di [frontend/src/domain/](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/types.ts), bukan oleh komponen UI maupun AI.
 
 ## 1. Kebijakan Presisi, Pembulatan & Waktu
 
@@ -78,3 +78,14 @@ Seluruh angka finansial pada MarginGuard 2.0 dihitung secara deterministik oleh 
 1. **Pencarian Katalog Bahan Baku ([catalogSearch.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/catalogSearch.ts))**: Pencarian hanya menggunakan pencocokan batas kata (*word-boundary*), sinonim terverifikasi, typo terverifikasi (`aym` → `ayam`), serta guard *head-noun* bahan non-API (sehingga `sawi`, `sawi hijau`, `mi telur`, `kecap`, `kemasan` tidak pernah memunculkan komoditas tidak relevan seperti `Minyak Goreng`/`Minyak Sawit`, `Daging Sapi`, atau `Telur Ayam`).
 2. **Prioritas & Tren 7 Hari Profit Risk Radar ([riskRadar.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/riskRadar.ts))**: Alert baru diurutkan berdasarkan **potensi penurunan laba terbesar** (bukan sekadar `%` perubahan harga). Perubahan kumulatif 7 hari (`sevenDayChangePct`) hanya dihitung dari data historis valid yang benar-benar tersedia (`>= 2` hari dalam jendela 7 hari, tanpa mengarang histori). Konfirmasi *"Harga beli saya belum berubah"* (`resolutionAction: 'supplier_unchanged'`) menyelesaikan notifikasi sebagai histori tanpa mengubah HPP aktual.
 3. **Kontrak Validasi Faktual AI ([aiFactValidator.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/services/aiFactValidator.ts))**: Validator menolak klaim nominal tanpa dasar maupun selisih acak antar metrik, memverifikasi selisih terstruktur skenario (`sellingPriceDeltaRp`, `hppDeltaRp`, `deltaVsBaselineRp`), menolak pasangan label metrik-nilai yang salah (`METRIC_LABEL_MISMATCH`), menolak kebocoran profil/periode (`CONTEXT_MISMATCH`), dan menolak proyeksi pasar yang diklaim sebagai kerugian/HPP aktual (`PROJECTION_AS_ACTUAL`).
+
+---
+
+## 5. Addendum Phase 3 — Penegakan Aturan Bisnis di PostgreSQL & Supabase
+
+Seluruh rumus `BR01–BR25` pada `frontend/src/domain/` dipertahankan 100% tanpa perubahan logika dan diperkuat langsung oleh constraint database (`0001_initial_schema.sql`) serta RPC atomik (`0003_atomic_rpc_functions.sql`):
+- **BR01 & BR02 (Validasi kuantitas, nominal & dimensi satuan):** `CHECK (quantity > 0)`, `CHECK (total_rp > 0 OR is_explicit_free = true)`, `CHECK (selling_price_rp > 0)`, dan fungsi `is_unit_compatible(unit, base_unit)` di dalam RPC pembelian & resep.
+- **BR09 & BR11 (Pemisahan laba vs kas & sumber tunggal pembelian):** `ingredient_purchases` menjadi satu sumber tunggal untuk **Riwayat Pembelian** dan arus kas **Keuangan**; `ingredient_price_history` menegakkan `CHECK (kind <> 'quote' OR purchase_id IS NULL)`; `capital_transactions` terpisah dari `sales` dan `operating_expenses`.
+- **Metode Pembayaran (Tunai, Transfer, QRIS):** `CHECK (payment_method IN ('cash', 'transfer', 'qris'))` di `sales` dan `ingredient_purchases` (QRIS hanya pencatatan metode pembayaran, bukan payment gateway).
+- **BR20 & BR21 (Snapshot historis & isolasi lintas akun):** `sales` menyimpan `hpp_rp_snapshot` & `sell_price_rp_snapshot` immutable; relasi `ON DELETE RESTRICT` mencegah hard delete bahan/produk yang direferensikan; composite foreign key `(business_id, ingredient_id / product_id)` mencegah referensi lintas akun.
+

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('MarginGuard 2.0 — FigCraft Functional Fix & UX Refinement E2E Regressions', () => {
+test.describe('MarginGuard — FigCraft Functional Fix & UX Refinement E2E Regressions', () => {
   test.beforeEach(async ({ page }) => {
     let usedQuota = 0;
     const dailyLimit = 20;
@@ -267,7 +267,7 @@ test.describe('MarginGuard 2.0 — FigCraft Functional Fix & UX Refinement E2E R
       { width: 1366, height: 768 },
       { width: 1920, height: 1080 },
     ];
-    const routes = ['/app', '/app/bahan', '/app/produk', '/app/keuangan', '/app/risiko', '/app/simulasi', '/app/asisten', '/app/pengaturan'];
+    const routes = ['/app', '/app/bahan', '/app/produk', '/app/keuangan', '/app/risiko', '/app/simulasi', '/app/asisten', '/app/profil-usaha', '/app/pengaturan'];
 
     for (const vp of viewports) {
       await page.setViewportSize(vp);

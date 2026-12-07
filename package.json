@@ -2,7 +2,7 @@
   "name": "marginguard-monorepo",
   "version": "2.0.0",
   "private": true,
-  "description": "MarginGuard 2.0 — AI-Powered Profit Protection & Business Decision Intelligence for Culinary MSMEs (Team MUDAY, TECHCOMFEST 2027)",
+  "description": "MarginGuard — AI-Powered Profit Protection & Business Decision Intelligence for Culinary MSMEs (Team MUDAY)",
   "workspaces": [
     "frontend",
     "backend"

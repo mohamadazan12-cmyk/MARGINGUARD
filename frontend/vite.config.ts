@@ -29,6 +29,9 @@ export default defineConfig({
             if (id.includes('/lucide-react/')) {
               return 'icons';
             }
+            if (id.includes('/@supabase/')) {
+              return 'supabase';
+            }
           }
           return undefined;
         },

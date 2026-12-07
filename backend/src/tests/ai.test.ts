@@ -510,10 +510,10 @@ describe('OpenAiCompatibleAdapter & API Integration (Sections 27 & 28)', () => {
     });
     const htmlRes = await request(staticApp).get('/');
     expect(htmlRes.status).toBe(200);
-    expect(htmlRes.text).toContain('MarginGuard 2.0');
+    expect(htmlRes.text).toContain('MarginGuard');
     const deepRes = await request(staticApp).get('/app/asisten');
     expect(deepRes.status).toBe(200);
-    expect(deepRes.text).toContain('MarginGuard 2.0');
+    expect(deepRes.text).toContain('MarginGuard');
   });
 });
 
@@ -1112,6 +1112,7 @@ describe('Phase 1 Final Refinement — Section 19 Fact Validator, Gemini Adapter
     const { app } = createApp({
       aiAdapter: adapter,
       aiUserQuotaTracker: tracker,
+      requireAuthForLocalAi: false,
       resolveAuthenticatedUserId: (req) => req.header('x-test-verified-account') ?? null,
     });
 

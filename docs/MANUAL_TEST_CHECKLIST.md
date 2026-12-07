@@ -1,4 +1,4 @@
-# MarginGuard 2.0 — Manual User Acceptance Test (UAT) Checklist
+# MarginGuard — Manual User Acceptance Test (UAT) Checklist
 
 **Tujuan:** Panduan pengujian manual menyeluruh bagi tester manusia (tanpa perlu membaca kode sumber) sebelum masuk tahap desain UI/UX final (Phase 2).  
 **Persiapan Sebelum Mulai:**

@@ -9,7 +9,7 @@ export function NotFoundPage() {
         <BrandMark size="md" />
         <div className="text-left">
           <p className="text-sm font-semibold tracking-tight text-[var(--foreground)]">
-            MarginGuard 2.0
+            MarginGuard
           </p>
           <p className="text-[11px] text-[var(--foreground-muted)]">Jaga Untung Usaha</p>
         </div>
@@ -22,7 +22,7 @@ export function NotFoundPage() {
           Halaman tidak ditemukan
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-[var(--foreground-muted)]">
-          Tautan yang Anda buka tidak tersedia pada MarginGuard 2.0.
+          Tautan yang Anda buka tidak tersedia pada MarginGuard.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button onClick={() => navigate('/app')}>Ke Ringkasan Usaha</Button>

@@ -1,6 +1,6 @@
-# MarginGuard 2.0 — Design System (Phase 2)
+# MarginGuard — Design System (Phase 2)
 
-**Proyek:** MarginGuard 2.0 — Tim MUDAY (TECHCOMFEST 2027)  
+**Proyek:** MarginGuard — Tim MUDAY  
 **Branch:** `phase-2/ui-redesign-and-theming`  
 **Status:** Implementasi Aktif — Terverifikasi WCAG AA pada 20 Kombinasi Tema
 
@@ -8,7 +8,7 @@
 
 ## 1. Design Direction & Prinsip Anti AI-Slop
 
-MarginGuard 2.0 menggunakan arah desain **Editorial Minimalist Data-Driven SaaS** yang dibangun khusus untuk pemilik UMKM kuliner:
+MarginGuard menggunakan arah desain **Editorial Minimalist Data-Driven SaaS** yang dibangun khusus untuk pemilik UMKM kuliner:
 
 - **Hierarki visual presisi:** Angka keuangan utama (Omzet, HPP, Laba Operasional Estimasi, Kas Bersih, Dampak Risiko Harian) selalu menjadi titik fokus pertama tanpa tertutup dekorasi.
 - **Anti AI-Slop:** Tidak menggunakan emerald sebagai warna brand utama, tidak memakai gradien ungu-biru generik, glassmorphism berat, neon glow, blob latar belakang, shadow berlebihan, splash screen palsu, atau data grafik fiktif.

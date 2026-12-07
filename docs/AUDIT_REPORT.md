@@ -1,4 +1,4 @@
-# MarginGuard 2.0 — Comprehensive Stabilization & Security Audit Report
+# MarginGuard — Comprehensive Stabilization & Security Audit Report
 
 **Tanggal Audit:** 5 Desember 2026  
 **Auditor:** Engineering / QA / Security Stabilization Pass  

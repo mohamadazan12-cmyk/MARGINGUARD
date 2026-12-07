@@ -1,8 +1,8 @@
-# MarginGuard 2.0 — Phase 1 Feature Freeze Specification
+# MarginGuard — Phase 1 Feature Freeze Specification
 
 **STATUS:** **`PHASE 1 FEATURE FREEZE — READY FOR PHASE 2`**  
 **Tanggal Penetapan:** 5 Desember 2026  
-**Tim:** MUDAY — TECHCOMFEST 2027  
+**Tim:** MUDAY  
 **Baseline PRD:** [docs/PRD.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PRD.md) (SHA-256 `24EAF5CFDEE718D5BFD032191452A70788008095978AF052A344A49372BEF328`, utuh tanpa modifikasi)
 
 ---

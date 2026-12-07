@@ -54,14 +54,28 @@ import {
   updateIngredientMappingState,
 } from '../repositories/useCases';
 import {
+  clearAiBackendCache,
   fetchMarketCatalog,
   fetchMarketHistory,
   requestAiAnalysis,
+  setApiAiConsentHeader,
   type AiAnalyzeRequestPayload,
   type AiAnalyzeResponseDto,
   type ApiMarketMeta,
   type UserDailyQuotaDto,
 } from '../services/apiClient';
+import { useOptionalAuth } from '../auth/AuthProvider';
+import { supabase } from '../lib/supabaseClient';
+import {
+  SupabaseBusinessRepository,
+  type CloudAccountBundle,
+  type ConsentRecord,
+  type ConsentType,
+} from '../repositories/supabaseRepository';
+import {
+  removeImportedLegacyBusiness,
+  type LegacyLocalBusinessCandidate,
+} from '../repositories/legacyMigration';
 import { getJakartaToday } from '../domain/pricing';
 import { PUTRA_BUSINESS_ID, RANI_BUSINESS_ID } from '../repositories/demoSeeds';
 
@@ -193,6 +207,76 @@ function clearPersistedChatForBusiness(businessId: string) {
   }
 }
 
+function stripBusinessFromState(base: PersistedAppState, targetBizId: string): PersistedAppState {
+  const remainingBusinesses = base.businesses.filter((b) => b.id !== targetBizId);
+  return {
+    ...base,
+    // NEVER fall back to Demo Putra (remainingBusinesses[0]) when removing a business!
+    activeBusinessId: base.activeBusinessId === targetBizId ? null : base.activeBusinessId,
+    businesses: remainingBusinesses,
+    ingredients: base.ingredients.filter((i) => i.businessId !== targetBizId),
+    priceEntries: base.priceEntries.filter((p) => p.businessId !== targetBizId),
+    products: base.products.filter((p) => p.businessId !== targetBizId),
+    recipeItems: base.recipeItems.filter((r) => r.businessId !== targetBizId),
+    sales: base.sales.filter((s) => s.businessId !== targetBizId),
+    purchases: base.purchases.filter((p) => p.businessId !== targetBizId),
+    expenses: base.expenses.filter((e) => e.businessId !== targetBizId),
+    cashAdjustments: base.cashAdjustments.filter((c) => c.businessId !== targetBizId),
+    alerts: base.alerts.filter((a) => a.businessId !== targetBizId),
+    scenarios: base.scenarios.filter((s) => s.businessId !== targetBizId),
+  };
+}
+
+function mergeCloudBundleIntoState(
+  base: PersistedAppState,
+  bundle: CloudAccountBundle,
+  prevCloudId: string | null,
+  preferActivate: boolean
+): PersistedAppState {
+  // Capture prior active mode BEFORE stripping so cloud mutations/reloads NEVER hijack to Demo Putra
+  const wasActiveCloud = Boolean(
+    (prevCloudId && base.activeBusinessId === prevCloudId) ||
+      (bundle.business && base.activeBusinessId === bundle.business.id)
+  );
+  const activeWasDemo = Boolean(
+    base.activeBusinessId &&
+      base.businesses.find((b) => b.id === base.activeBusinessId)?.mode === 'demo'
+  );
+
+  let cleaned = prevCloudId ? stripBusinessFromState(base, prevCloudId) : base;
+  if (bundle.business) {
+    cleaned = stripBusinessFromState(cleaned, bundle.business.id);
+  }
+  if (!bundle.business) {
+    // Brand-new authenticated user with no cloud business yet: clear activeBusinessId (go to /onboarding),
+    // never leave or fall back to Demo Putra unless user explicitly remained in Demo without preferActivate.
+    return preferActivate || wasActiveCloud || !activeWasDemo
+      ? { ...cleaned, activeBusinessId: null }
+      : cleaned;
+  }
+
+  const nextActiveId =
+    preferActivate || wasActiveCloud || !activeWasDemo || !cleaned.activeBusinessId
+      ? bundle.business.id
+      : cleaned.activeBusinessId;
+
+  return {
+    ...cleaned,
+    activeBusinessId: nextActiveId,
+    businesses: [bundle.business, ...cleaned.businesses],
+    ingredients: [...bundle.ingredients, ...cleaned.ingredients],
+    priceEntries: [...bundle.priceEntries, ...cleaned.priceEntries],
+    products: [...bundle.products, ...cleaned.products],
+    recipeItems: [...bundle.recipeItems, ...cleaned.recipeItems],
+    sales: [...bundle.sales, ...cleaned.sales],
+    purchases: [...bundle.purchases, ...cleaned.purchases],
+    expenses: [...bundle.expenses, ...cleaned.expenses],
+    cashAdjustments: [...bundle.cashAdjustments, ...cleaned.cashAdjustments],
+    alerts: [...bundle.alerts, ...cleaned.alerts],
+    scenarios: [...bundle.scenarios, ...cleaned.scenarios],
+  };
+}
+
 export interface RiskAiExplanationEntry {
   alertId: string;
   result: AiAnalyzeResponseDto;
@@ -236,6 +320,31 @@ export interface AppContextValue {
   aiHistoryPersistEnabled: boolean;
   setAiHistoryPersistEnabled: (enabled: boolean) => void;
   activeDataFingerprint: string;
+  cloudLoading: boolean;
+  cloudSyncing: boolean;
+  cloudError: string | null;
+  cloudBusinessId: string | null;
+  cloudResolvedForUserId: string | null;
+  privacyConsents: Record<ConsentType, ConsentRecord> | null;
+  refreshCloudData: (options?: { preferActivate?: boolean; silent?: boolean }) => Promise<void>;
+  createCloudBusiness: (input: {
+    name: string;
+    type: string;
+    locationText?: string | null;
+    referenceRegion?: ReferenceRegion | null;
+    targetMarginPct?: number | null;
+    targetMarginIsExample?: boolean;
+    onError?: (message: string) => void;
+  }) => Promise<Business | null>;
+  importLegacyLocalToCloud: (
+    candidate: LegacyLocalBusinessCandidate,
+    removeLocalAfter: boolean
+  ) => Promise<{
+    ok: boolean;
+    alreadyImported?: boolean;
+    summary?: Record<string, number>;
+    message: string;
+  }>;
   clearAiSession: () => void;
   cancelAiAnalysis: () => void;
   clearActiveAiChat: () => void;
@@ -406,14 +515,34 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({
   children,
   repository,
+  cloudRepository,
 }: {
   children: React.ReactNode;
   repository?: AppStateRepository;
+  cloudRepository?: SupabaseBusinessRepository | null;
 }) {
+  const auth = useOptionalAuth();
   const repoRef = useRef<AppStateRepository>(repository ?? new LocalStorageAppRepository());
+  const cloudRepoRef = useRef<SupabaseBusinessRepository | null>(
+    cloudRepository !== undefined
+      ? cloudRepository
+      : supabase
+        ? new SupabaseBusinessRepository(supabase)
+        : null
+  );
   const initialLoad = useMemo(() => repoRef.current.load(), []);
 
   const [state, setState] = useState<PersistedAppState>(initialLoad.state);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [cloudBusinessId, setCloudBusinessId] = useState<string | null>(null);
+  const [cloudResolvedForUserId, setCloudResolvedForUserId] = useState<string | null>(null);
+  const cloudBusinessIdRef = useRef<string | null>(null);
+  cloudBusinessIdRef.current = cloudBusinessId;
+  const [privacyConsents, setPrivacyConsents] = useState<Record<ConsentType, ConsentRecord> | null>(
+    null
+  );
   const [quarantinedNotice, setQuarantinedNotice] = useState<string | null>(
     initialLoad.quarantinedNotice
   );
@@ -488,43 +617,6 @@ export function AppProvider({
     return false;
   });
 
-  const setAiExternalConsent = useCallback((granted: boolean) => {
-    setAiExternalConsentState(granted);
-    try {
-      window.localStorage.setItem(AI_CONSENT_STORAGE_KEY, granted ? 'true' : 'false');
-    } catch {
-      // Ignore storage error for consent preference
-    }
-  }, []);
-
-  const aiHistoryPersistRef = useRef(aiHistoryPersistEnabled);
-  aiHistoryPersistRef.current = aiHistoryPersistEnabled;
-
-  const setAiHistoryPersistEnabled = useCallback((enabled: boolean) => {
-    setAiHistoryPersistEnabledState(enabled);
-    aiHistoryPersistRef.current = enabled;
-    try {
-      window.localStorage.setItem(AI_HISTORY_OPTIN_KEY, enabled ? 'true' : 'false');
-      if (!enabled) {
-        // Section 22: Disabling persisted history removes stored history keys cleanly
-        for (const b of stateRef.current.businesses) {
-          clearPersistedChatForBusiness(b.id);
-        }
-      } else {
-        const bid = stateRef.current.activeBusinessId;
-        if (bid) {
-          setAiSessionsByBusinessId((prev) => {
-            const current = prev[bid] ?? [];
-            savePersistedSessionsForBusiness(bid, current);
-            return prev;
-          });
-        }
-      }
-    } catch {
-      // Ignore storage error
-    }
-  }, []);
-
   // Track active business & cancel controllers so late async responses are NEVER applied to wrong profile (F01.4, F09.7, T37)
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -545,6 +637,82 @@ export function AppProvider({
     }, 5500);
     toastTimersRef.current.add(timerId);
   }, []);
+
+  const setAiExternalConsent = useCallback(
+    (granted: boolean) => {
+      setAiExternalConsentState(granted);
+      setApiAiConsentHeader(granted);
+      if (!granted) {
+        void clearAiBackendCache(stateRef.current.activeBusinessId ?? undefined);
+      }
+      if (auth?.user?.id && cloudRepoRef.current) {
+        void cloudRepoRef.current
+          .upsertPrivacyConsent(auth.user.id, 'ai_external_processing', granted)
+          .then((record) => {
+            setPrivacyConsents((prev) =>
+              prev ? { ...prev, ai_external_processing: record } : prev
+            );
+          })
+          .catch(() => {
+            pushToast('error', 'Gagal menyimpan preferensi izin AI ke akun cloud.');
+          });
+      } else {
+        try {
+          window.localStorage.setItem(AI_CONSENT_STORAGE_KEY, granted ? 'true' : 'false');
+        } catch {
+          // Ignore storage error for consent preference
+        }
+      }
+    },
+    [auth?.user?.id, pushToast]
+  );
+
+  useEffect(() => {
+    setApiAiConsentHeader(aiExternalConsent);
+  }, [aiExternalConsent]);
+
+  const aiHistoryPersistRef = useRef(aiHistoryPersistEnabled);
+  aiHistoryPersistRef.current = aiHistoryPersistEnabled;
+
+  const setAiHistoryPersistEnabled = useCallback(
+    (enabled: boolean) => {
+      setAiHistoryPersistEnabledState(enabled);
+      aiHistoryPersistRef.current = enabled;
+      if (auth?.user?.id && cloudRepoRef.current) {
+        void cloudRepoRef.current
+          .upsertPrivacyConsent(auth.user.id, 'ai_chat_history', enabled)
+          .then((record) => {
+            setPrivacyConsents((prev) => (prev ? { ...prev, ai_chat_history: record } : prev));
+          })
+          .catch(() => {
+            pushToast('error', 'Gagal menyimpan preferensi riwayat percakapan ke akun cloud.');
+          });
+      } else {
+        try {
+          window.localStorage.setItem(AI_HISTORY_OPTIN_KEY, enabled ? 'true' : 'false');
+          if (!enabled) {
+            for (const b of stateRef.current.businesses) {
+              if (b.id !== cloudBusinessIdRef.current) {
+                clearPersistedChatForBusiness(b.id);
+              }
+            }
+          } else {
+            const bid = stateRef.current.activeBusinessId;
+            if (bid && bid !== cloudBusinessIdRef.current) {
+              setAiSessionsByBusinessId((prev) => {
+                const current = prev[bid] ?? [];
+                savePersistedSessionsForBusiness(bid, current);
+                return prev;
+              });
+            }
+          }
+        } catch {
+          // Ignore storage error
+        }
+      }
+    },
+    [auth?.user?.id, pushToast]
+  );
 
   // Abort pending async controllers and clear toast timers on unmount to prevent memory leaks
   useEffect(() => {
@@ -576,11 +744,13 @@ export function AppProvider({
     return () => window.removeEventListener('storage', handler);
   }, []);
 
-  // Atomic persistence helper: validate -> save -> update React state -> return true (BR25, F01.6, T41)
+  // Atomic persistence helper: NEVER writes authenticated cloud business records into browser LocalStorage (Phase 3.6)
   const commitState = useCallback(
     (nextState: PersistedAppState): boolean => {
       try {
-        repoRef.current.save(nextState);
+        const cId = cloudBusinessIdRef.current;
+        const localOnlyState = cId ? stripBusinessFromState(nextState, cId) : nextState;
+        repoRef.current.save(localOnlyState);
         stateRef.current = nextState;
         setState(nextState);
         return true;
@@ -613,6 +783,382 @@ export function AppProvider({
       partialFailure: false,
     }));
   }, []);
+
+  const refreshCloudData = useCallback(
+    async (options?: { preferActivate?: boolean; silent?: boolean }) => {
+      const uid = auth?.user?.id;
+      const cloudRepo = cloudRepoRef.current;
+      if (!uid || !cloudRepo) return;
+
+      const epoch = profileEpochRef.current;
+      const isSilentReload = Boolean(options?.silent);
+      if (!isSilentReload) {
+        setCloudLoading(true);
+      }
+      setCloudError(null);
+      try {
+        const bundle = await cloudRepo.loadAccountBundle(uid);
+        if (epoch !== profileEpochRef.current) return;
+
+        const prevCloudId = cloudBusinessIdRef.current;
+        const nextCloudId = bundle.business?.id ?? null;
+        cloudBusinessIdRef.current = nextCloudId;
+        setCloudBusinessId(nextCloudId);
+        setPrivacyConsents(bundle.consents);
+
+        const aiConsent = bundle.consents.ai_external_processing.granted;
+        const histConsent = bundle.consents.ai_chat_history.granted;
+        setAiExternalConsentState(aiConsent);
+        setApiAiConsentHeader(aiConsent);
+        setAiHistoryPersistEnabledState(histConsent);
+        aiHistoryPersistRef.current = histConsent;
+
+        const merged = mergeCloudBundleIntoState(
+          stateRef.current,
+          bundle,
+          prevCloudId,
+          Boolean(options?.preferActivate)
+        );
+        stateRef.current = merged;
+        setState(merged);
+
+        if (bundle.business) {
+          const bid = bundle.business.id;
+          const mappedSessions: AiChatSession[] = bundle.conversations.map((c) => ({
+            id: c.id,
+            businessId: bid,
+            title: c.title,
+            createdAt: c.createdAt,
+            updatedAt: c.updatedAt,
+            entries: c.entries.map((m) => ({
+              id: m.id,
+              pairId: m.pairId,
+              role: m.role,
+              content: m.content,
+              response: m.response,
+              dataFingerprint: m.dataFingerprint,
+              createdAt: m.createdAt,
+            })),
+          }));
+          setAiSessionsByBusinessId((prev) => ({ ...prev, [bid]: mappedSessions }));
+          setActiveAiSessionIdByBusiness((prev) => ({
+            ...prev,
+            [bid]: mappedSessions[0]?.id ?? null,
+          }));
+        }
+      } catch (err) {
+        if (epoch !== profileEpochRef.current) return;
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Gagal memuat data usaha dari server. Periksa koneksi internet Anda.';
+        setCloudError(msg);
+        // NEVER silently fall back to Demo Putra when cloud loading fails!
+        if (options?.preferActivate && !cloudBusinessIdRef.current) {
+          const cleared: PersistedAppState = { ...stateRef.current, activeBusinessId: null };
+          stateRef.current = cleared;
+          setState(cleared);
+        }
+        pushToast('error', msg);
+      } finally {
+        if (epoch === profileEpochRef.current) {
+          setCloudResolvedForUserId(uid);
+          if (!isSilentReload) {
+            setCloudLoading(false);
+          }
+        }
+      }
+    },
+    [auth?.user, pushToast]
+  );
+
+  // Sync cloud account lifecycle on login / logout / account switch (strict isolation & zero state leakage)
+  const prevAuthUserIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const currentUid = auth?.user?.id ?? null;
+    const prevUid = prevAuthUserIdRef.current;
+    if (currentUid === prevUid) return;
+    prevAuthUserIdRef.current = currentUid;
+
+    abortInflightForProfileSwitch();
+
+    if (!currentUid) {
+      // Logout: purge all cloud business data, AI sessions, risk explanations & backend AI cache
+      const oldCloudId = cloudBusinessIdRef.current;
+      void clearAiBackendCache(oldCloudId ?? undefined);
+      cloudBusinessIdRef.current = null;
+      setCloudBusinessId(null);
+      setCloudResolvedForUserId(null);
+      setCloudError(null);
+      setPrivacyConsents(null);
+      setAiUserQuota(null);
+      setAiExternalConsentState(false);
+      setApiAiConsentHeader(false);
+      setAiHistoryPersistEnabledState(false);
+      aiHistoryPersistRef.current = false;
+
+      const cleanedBase = oldCloudId
+        ? stripBusinessFromState(stateRef.current, oldCloudId)
+        : stateRef.current;
+      const loggedOutState: PersistedAppState = {
+        ...cleanedBase,
+        activeBusinessId: null,
+      };
+      stateRef.current = loggedOutState;
+      setState(loggedOutState);
+      try {
+        repoRef.current.save(loggedOutState);
+      } catch {
+        // Ignore restricted storage on logout
+      }
+
+      if (oldCloudId) {
+        setAiSessionsByBusinessId((prev) => {
+          const copy = { ...prev };
+          delete copy[oldCloudId];
+          return copy;
+        });
+        setActiveAiSessionIdByBusiness((prev) => {
+          const copy = { ...prev };
+          delete copy[oldCloudId];
+          return copy;
+        });
+        setRiskAiExplanationsByBusinessId((prev) => {
+          const copy = { ...prev };
+          delete copy[oldCloudId];
+          return copy;
+        });
+      }
+      return;
+    }
+
+    if (prevUid) {
+      const oldCloudId = cloudBusinessIdRef.current;
+      void clearAiBackendCache(oldCloudId ?? undefined);
+      cloudBusinessIdRef.current = null;
+      setCloudBusinessId(null);
+      setCloudError(null);
+      setPrivacyConsents(null);
+      setAiUserQuota(null);
+      const cleanedBase = oldCloudId
+        ? stripBusinessFromState(stateRef.current, oldCloudId)
+        : stateRef.current;
+      const switchedState: PersistedAppState = {
+        ...cleanedBase,
+        activeBusinessId: null,
+      };
+      stateRef.current = switchedState;
+      setState(switchedState);
+      if (oldCloudId) {
+        setAiSessionsByBusinessId((prev) => {
+          const copy = { ...prev };
+          delete copy[oldCloudId];
+          return copy;
+        });
+        setActiveAiSessionIdByBusiness((prev) => {
+          const copy = { ...prev };
+          delete copy[oldCloudId];
+          return copy;
+        });
+        setRiskAiExplanationsByBusinessId((prev) => {
+          const copy = { ...prev };
+          delete copy[oldCloudId];
+          return copy;
+        });
+      }
+    }
+
+    if (!cloudRepoRef.current) {
+      setCloudResolvedForUserId(currentUid);
+      return;
+    }
+
+    setCloudResolvedForUserId(null);
+    void refreshCloudData({ preferActivate: true });
+  }, [auth?.user?.id, abortInflightForProfileSwitch, refreshCloudData]);
+
+  const isCloudBusinessActive = useCallback(
+    (businessId: string | null | undefined): boolean =>
+      Boolean(
+        auth?.user?.id &&
+        cloudRepoRef.current &&
+        cloudBusinessIdRef.current &&
+        businessId &&
+        businessId === cloudBusinessIdRef.current
+      ),
+    [auth?.user?.id]
+  );
+
+  // Syncs a cloud mutation to Supabase FIRST and ONLY confirms success after server acknowledgment
+  const executeCloudSync = useCallback(
+    (
+      prevSnapshot: PersistedAppState,
+      optimisticNext: PersistedAppState,
+      syncFn: (repo: SupabaseBusinessRepository, userId: string) => Promise<void>,
+      successMsg: string,
+      options?: { reloadAfter?: boolean; toastTone?: ToastMessage['tone'] }
+    ) => {
+      const repo = cloudRepoRef.current;
+      const uid = auth?.user?.id;
+      if (!repo || !uid) return;
+
+      setCloudSyncing(true);
+      void syncFn(repo, uid)
+        .then(async () => {
+          if (options?.reloadAfter) {
+            await refreshCloudData({ preferActivate: true, silent: true });
+          } else {
+            stateRef.current = optimisticNext;
+            setState(optimisticNext);
+          }
+          pushToast(options?.toastTone ?? 'success', successMsg);
+        })
+        .catch((err) => {
+          // Roll back cleanly — NEVER show false success toast when cloud write fails!
+          stateRef.current = prevSnapshot;
+          setState(prevSnapshot);
+          pushToast(
+            'error',
+            err instanceof Error
+              ? err.message
+              : 'Koneksi terputus. Data belum berhasil disimpan ke server.'
+          );
+        })
+        .finally(() => {
+          setCloudSyncing(false);
+        });
+    },
+    [auth?.user?.id, pushToast, refreshCloudData]
+  );
+
+  const createCloudBusiness = useCallback(
+    async (input: {
+      name: string;
+      type: string;
+      locationText?: string | null;
+      referenceRegion?: ReferenceRegion | null;
+      targetMarginPct?: number | null;
+      targetMarginIsExample?: boolean;
+      onError?: (message: string) => void;
+    }): Promise<Business | null> => {
+      const repo = cloudRepoRef.current;
+      const user = auth?.user;
+      if (!repo || !user) {
+        const msg = 'Sesi masuk tidak ditemukan. Silakan masuk ulang dengan Google terlebih dahulu.';
+        input.onError?.(msg);
+        pushToast('error', msg);
+        return null;
+      }
+
+      setCloudSyncing(true);
+      try {
+        await repo.ensureBusinessOnboarding({
+          fullName: user.fullName,
+          email: user.email,
+          name: input.name,
+          type: input.type,
+          locationText: input.locationText,
+          referenceRegion: input.referenceRegion,
+          targetMarginPct: input.targetMarginPct,
+          targetMarginIsExample: input.targetMarginIsExample,
+        });
+        await refreshCloudData({ preferActivate: true });
+        const created = stateRef.current.businesses.find(
+          (b) => b.id === cloudBusinessIdRef.current
+        );
+        if (!created) {
+          const msg =
+            'Profil usaha berhasil dikirim, tetapi gagal memuat ulang data dari server. Silakan coba muat ulang.';
+          input.onError?.(msg);
+          pushToast('error', msg);
+          return null;
+        }
+        pushToast('success', `Usaha "${input.name.trim()}" berhasil disimpan di akun Anda.`);
+        return created;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Gagal membuat profil usaha di akun cloud.';
+        input.onError?.(msg);
+        pushToast('error', msg);
+        return null;
+      } finally {
+        setCloudSyncing(false);
+      }
+    },
+    [auth?.user, pushToast, refreshCloudData]
+  );
+
+  const importLegacyLocalToCloud = useCallback(
+    async (
+      candidate: LegacyLocalBusinessCandidate,
+      removeLocalAfter: boolean
+    ): Promise<{
+      ok: boolean;
+      alreadyImported?: boolean;
+      summary?: Record<string, number>;
+      message: string;
+    }> => {
+      const repo = cloudRepoRef.current;
+      const user = auth?.user;
+      if (!repo || !user) {
+        return {
+          ok: false,
+          message: 'Masuk ke akun cloud terlebih dahulu sebelum mengimpor data lokal.',
+        };
+      }
+
+      setCloudSyncing(true);
+      try {
+        let targetBizId = cloudBusinessIdRef.current;
+        if (!targetBizId) {
+          targetBizId = await repo.ensureBusinessOnboarding({
+            fullName: user.fullName,
+            email: user.email,
+            name: candidate.business.name,
+            type: candidate.business.type,
+            locationText: candidate.business.locationText,
+            referenceRegion: candidate.business.referenceRegion,
+            targetMarginPct: candidate.business.targetMarginPct,
+            targetMarginIsExample: candidate.business.targetMarginIsExample,
+          });
+        }
+
+        const res = await repo.importLegacyBusinessAtomic({
+          businessId: targetBizId,
+          idempotencyKey: candidate.idempotencyKey,
+          sourceFingerprint: candidate.sourceFingerprint,
+          payload: candidate.payload,
+        });
+
+        // ONLY remove local legacy business AFTER server verified import succeeded!
+        if (removeLocalAfter) {
+          removeImportedLegacyBusiness(candidate.business.id);
+        }
+
+        await refreshCloudData({ preferActivate: true });
+        const msg = res.alreadyImported
+          ? 'Data lokal tersebut sudah pernah diimpor sebelumnya (tidak ada duplikasi dibuat).'
+          : `Data usaha "${candidate.business.name}" berhasil dimigrasikan ke akun cloud Anda.`;
+        pushToast('success', msg);
+        return {
+          ok: true,
+          alreadyImported: res.alreadyImported,
+          summary: res.summary,
+          message: msg,
+        };
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Impor data lokal gagal. Data lokal Anda tetap aman dan tidak dihapus.';
+        pushToast('error', msg);
+        return { ok: false, message: msg };
+      } finally {
+        setCloudSyncing(false);
+      }
+    },
+    [auth?.user, pushToast, refreshCloudData]
+  );
 
   const activeBusiness = useMemo(
     () => state.businesses.find((b) => b.id === state.activeBusinessId) ?? null,
@@ -805,8 +1351,18 @@ export function AppProvider({
     ): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const next = updateBusinessProfileState(stateRef.current, bid, patch);
+        const next = updateBusinessProfileState(prevSnapshot, bid, patch);
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            next,
+            (repo, uid) => repo.updateBusinessAndSettings(uid, bid, patch),
+            'Pengaturan berhasil disimpan.'
+          );
+          return true;
+        }
         if (!commitState(next)) return false;
         pushToast('success', 'Pengaturan berhasil disimpan.');
         return true;
@@ -815,7 +1371,7 @@ export function AppProvider({
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const resetDemoProfile = useCallback(
@@ -862,25 +1418,40 @@ export function AppProvider({
     }): Ingredient | null => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return null;
+      const prevSnapshot = stateRef.current;
       try {
-        const { nextState, ingredient } = addIngredientWithInitialPriceState(stateRef.current, {
+        const { nextState, ingredient } = addIngredientWithInitialPriceState(prevSnapshot, {
           ...input,
           businessId: bid,
         });
+        const msg = input.recordAsCashPurchase
+          ? `Bahan "${ingredient.name}" & pembelian berhasil dicatat. Anda dapat menggunakannya dalam resep produk.`
+          : `Bahan "${ingredient.name}" berhasil ditambahkan. Anda dapat menggunakannya dalam resep produk.`;
+        if (isCloudBusinessActive(bid)) {
+          const initialEntry = nextState.priceEntries.find(
+            (pe) => pe.ingredientId === ingredient.id && pe.businessId === bid
+          );
+          const initialPur = nextState.purchases.find(
+            (p) => p.ingredientId === ingredient.id && p.businessId === bid
+          );
+          executeCloudSync(
+            prevSnapshot,
+            nextState,
+            (repo, uid) => repo.syncIngredientInsert(uid, ingredient, initialEntry, initialPur),
+            msg,
+            { reloadAfter: true }
+          );
+          return ingredient;
+        }
         if (!commitState(nextState)) return null;
-        pushToast(
-          'success',
-          input.recordAsCashPurchase
-            ? `Bahan "${ingredient.name}" & pembelian berhasil dicatat. Anda dapat menggunakannya dalam resep produk.`
-            : `Bahan "${ingredient.name}" berhasil ditambahkan. Anda dapat menggunakannya dalam resep produk.`
-        );
+        pushToast('success', msg);
         return ingredient;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal menambahkan bahan.');
         return null;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const updateIngredientMapping = useCallback(
@@ -895,8 +1466,21 @@ export function AppProvider({
     }): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const next = updateIngredientMappingState(stateRef.current, { ...input, businessId: bid });
+        const next = updateIngredientMappingState(prevSnapshot, { ...input, businessId: bid });
+        if (isCloudBusinessActive(bid)) {
+          const updated = next.ingredients.find((i) => i.id === input.ingredientId);
+          if (updated) {
+            executeCloudSync(
+              prevSnapshot,
+              next,
+              (repo, uid) => repo.syncIngredientMapping(uid, updated),
+              'Pemetaan komoditas bahan berhasil diperbarui.'
+            );
+          }
+          return true;
+        }
         if (!commitState(next)) return false;
         pushToast('success', 'Pemetaan komoditas bahan berhasil diperbarui.');
         return true;
@@ -905,33 +1489,49 @@ export function AppProvider({
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const archiveOrDeleteIngredient = useCallback(
     (ingredientId: string): 'archived' | 'deleted' | null => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return null;
+      const prevSnapshot = stateRef.current;
       try {
         const { nextState, action } = archiveOrDeleteIngredientState(
-          stateRef.current,
+          prevSnapshot,
           bid,
           ingredientId
         );
-        if (!commitState(nextState)) return null;
-        pushToast(
-          'info',
+        const msg =
           action === 'archived'
             ? 'Bahan diarsipkan (tetap dijaga karena sudah dipakai di resep/riwayat pembelian).'
-            : 'Bahan berhasil dihapus permanen.'
-        );
+            : 'Bahan berhasil dihapus permanen.';
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            nextState,
+            (repo, uid) =>
+              repo.syncIngredientArchiveOrDelete(
+                uid,
+                ingredientId,
+                new Date().toISOString(),
+                action === 'deleted'
+              ),
+            msg,
+            { toastTone: 'info' }
+          );
+          return action;
+        }
+        if (!commitState(nextState)) return null;
+        pushToast('info', msg);
         return action;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal menghapus/mengarsipkan bahan.');
         return null;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const recordPriceQuote = useCallback(
@@ -947,25 +1547,41 @@ export function AppProvider({
     }): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const { nextState, actualAlert } = recordPriceQuoteState(stateRef.current, {
+        const { nextState, actualAlert } = recordPriceQuoteState(prevSnapshot, {
           ...input,
           businessId: bid,
         });
+        const msg = actualAlert
+          ? 'Referensi harga pemasok diperbarui (tanpa kas keluar) dan dampak HPP tercatat di Radar.'
+          : 'Referensi harga pemasok diperbarui (tidak memengaruhi arus kas).';
+        if (isCloudBusinessActive(bid)) {
+          const prevIds = new Set(prevSnapshot.priceEntries.map((p) => p.id));
+          const created = nextState.priceEntries.find((p) => !prevIds.has(p.id));
+          if (created) {
+            executeCloudSync(
+              prevSnapshot,
+              nextState,
+              async (repo, uid) => {
+                await repo.syncPriceQuote(uid, created);
+                if (actualAlert) await repo.syncUpsertAlerts(uid, [actualAlert]);
+              },
+              msg,
+              { reloadAfter: true }
+            );
+          }
+          return true;
+        }
         if (!commitState(nextState)) return false;
-        pushToast(
-          'success',
-          actualAlert
-            ? 'Referensi harga pemasok diperbarui (tanpa kas keluar) dan dampak HPP tercatat di Radar.'
-            : 'Referensi harga pemasok diperbarui (tidak memengaruhi arus kas).'
-        );
+        pushToast('success', msg);
         return true;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal menyimpan referensi harga.');
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const recordPurchase = useCallback(
@@ -983,43 +1599,67 @@ export function AppProvider({
     }): Purchase | null => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return null;
+      const prevSnapshot = stateRef.current;
       try {
         const { nextState, purchase, actualAlert, deduplicated } = recordPurchaseState(
-          stateRef.current,
+          prevSnapshot,
           { ...input, businessId: bid }
         );
         if (deduplicated) return purchase;
+        const msg = actualAlert
+          ? 'Pembelian berhasil dicatat. Harga bahan dan biaya produksi terkait telah diperbarui.'
+          : 'Pembelian berhasil dicatat. Harga bahan dan catatan arus kas telah diperbarui.';
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            nextState,
+            async (repo, uid) => {
+              await repo.syncPurchaseAtomic(purchase);
+              if (actualAlert) await repo.syncUpsertAlerts(uid, [actualAlert]);
+            },
+            msg,
+            { reloadAfter: true }
+          );
+          return purchase;
+        }
         if (!commitState(nextState)) return null;
-        pushToast(
-          'success',
-          actualAlert
-            ? 'Pembelian berhasil dicatat. Harga bahan dan biaya produksi terkait telah diperbarui.'
-            : 'Pembelian berhasil dicatat. Harga bahan dan catatan arus kas telah diperbarui.'
-        );
+        pushToast('success', msg);
         return purchase;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal mencatat pembelian.');
         return null;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const deletePurchase = useCallback(
     (purchaseId: string): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const next = deletePurchaseState(stateRef.current, bid, purchaseId);
+        const next = deletePurchaseState(prevSnapshot, bid, purchaseId);
+        const msg = 'Pembelian dihapus dan harga terbaru bahan dihitung ulang dari riwayat tersisa.';
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            next,
+            (repo, uid) => repo.syncDeletePurchase(uid, purchaseId),
+            msg,
+            { toastTone: 'info' }
+          );
+          return true;
+        }
         if (!commitState(next)) return false;
-        pushToast('info', 'Pembelian dihapus dan harga terbaru bahan dihitung ulang dari riwayat tersisa.');
+        pushToast('info', msg);
         return true;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal menghapus pembelian.');
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const saveProductWithRecipe = useCallback(
@@ -1036,65 +1676,95 @@ export function AppProvider({
     }): Product | null => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return null;
+      const prevSnapshot = stateRef.current;
       try {
-        const { nextState, product } = saveProductWithRecipeState(stateRef.current, {
+        const { nextState, product } = saveProductWithRecipeState(prevSnapshot, {
           ...input,
           businessId: bid,
         });
+        const msg = `Resep "${product.name}" berhasil disimpan. Biaya produksi per porsi telah dihitung.`;
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            nextState,
+            async (repo) => {
+              await repo.syncProductWithRecipeAtomic(product, input.items, Boolean(input.productId));
+            },
+            msg,
+            { reloadAfter: true }
+          );
+          return product;
+        }
         if (!commitState(nextState)) return null;
-        pushToast(
-          'success',
-          `Resep "${product.name}" berhasil disimpan. Biaya produksi per porsi telah dihitung.`
-        );
+        pushToast('success', msg);
         return product;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal menyimpan produk & resep.');
         return null;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const applyProductSellingPrice = useCallback(
     (productId: string, newPriceRp: number): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const next = applyProductSellingPriceState(stateRef.current, bid, productId, newPriceRp);
+        const next = applyProductSellingPriceState(prevSnapshot, bid, productId, newPriceRp);
+        const msg =
+          'Harga jual produk diperbarui untuk penjualan berikutnya (riwayat penjualan lama tetap utuh).';
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            next,
+            (repo, uid) => repo.syncProductPrice(uid, productId, newPriceRp),
+            msg
+          );
+          return true;
+        }
         if (!commitState(next)) return false;
-        pushToast(
-          'success',
-          'Harga jual produk diperbarui untuk penjualan berikutnya (riwayat penjualan lama tetap utuh).'
-        );
+        pushToast('success', msg);
         return true;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal menerapkan harga jual.');
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const archiveOrDeleteProduct = useCallback(
     (productId: string): 'archived' | 'deleted' | null => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return null;
+      const prevSnapshot = stateRef.current;
       try {
-        const { nextState, action } = archiveOrDeleteProductState(stateRef.current, bid, productId);
-        if (!commitState(nextState)) return null;
-        pushToast(
-          'info',
+        const { nextState, action } = archiveOrDeleteProductState(prevSnapshot, bid, productId);
+        const msg =
           action === 'archived'
             ? 'Produk diarsipkan agar riwayat snapshot penjualan tetap terjaga.'
-            : 'Produk berhasil dihapus.'
-        );
+            : 'Produk berhasil dihapus.';
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            nextState,
+            (repo, uid) => repo.syncProductArchiveOrDelete(uid, productId, action === 'deleted'),
+            msg,
+            { toastTone: 'info' }
+          );
+          return action;
+        }
+        if (!commitState(nextState)) return null;
+        pushToast('info', msg);
         return action;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal mengarsipkan/menghapus produk.');
         return null;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const recordSale = useCallback(
@@ -1110,24 +1780,35 @@ export function AppProvider({
     }): Sale | null => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return null;
+      const prevSnapshot = stateRef.current;
       try {
-        const { nextState, sale, deduplicated } = recordSaleState(stateRef.current, {
+        const { nextState, sale, deduplicated } = recordSaleState(prevSnapshot, {
           ...input,
           businessId: bid,
         });
         if (deduplicated) return sale;
+        const msg = `Penjualan ${sale.quantity}× ${sale.productNameSnapshot} berhasil dicatat. Ringkasan usaha telah diperbarui.`;
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            nextState,
+            async (repo) => {
+              await repo.syncSaleAtomic(sale);
+            },
+            msg,
+            { reloadAfter: true }
+          );
+          return sale;
+        }
         if (!commitState(nextState)) return null;
-        pushToast(
-          'success',
-          `Penjualan ${sale.quantity}× ${sale.productNameSnapshot} berhasil dicatat. Ringkasan usaha telah diperbarui.`
-        );
+        pushToast('success', msg);
         return sale;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal mencatat penjualan.');
         return null;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const editSale = useCallback(
@@ -1141,8 +1822,21 @@ export function AppProvider({
     }): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const next = editSaleState(stateRef.current, { ...input, businessId: bid });
+        const next = editSaleState(prevSnapshot, { ...input, businessId: bid });
+        if (isCloudBusinessActive(bid)) {
+          const updated = next.sales.find((s) => s.id === input.saleId);
+          if (updated) {
+            executeCloudSync(
+              prevSnapshot,
+              next,
+              (repo, uid) => repo.syncEditSale(uid, updated),
+              'Koreksi catatan penjualan tersimpan dengan riwayat perubahan.'
+            );
+          }
+          return true;
+        }
         if (!commitState(next)) return false;
         pushToast('success', 'Koreksi catatan penjualan tersimpan dengan riwayat perubahan.');
         return true;
@@ -1151,15 +1845,26 @@ export function AppProvider({
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const deleteSale = useCallback(
     (saleId: string): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const next = deleteSaleState(stateRef.current, bid, saleId);
+        const next = deleteSaleState(prevSnapshot, bid, saleId);
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            next,
+            (repo, uid) => repo.syncDeleteSale(uid, saleId),
+            'Catatan penjualan dihapus.',
+            { toastTone: 'info' }
+          );
+          return true;
+        }
         if (!commitState(next)) return false;
         pushToast('info', 'Catatan penjualan dihapus.');
         return true;
@@ -1168,7 +1873,7 @@ export function AppProvider({
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const recordExpense = useCallback(
@@ -1182,29 +1887,52 @@ export function AppProvider({
     }): Expense | null => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return null;
+      const prevSnapshot = stateRef.current;
       try {
-        const { nextState, expense, deduplicated } = recordExpenseState(stateRef.current, {
+        const { nextState, expense, deduplicated } = recordExpenseState(prevSnapshot, {
           ...input,
           businessId: bid,
         });
         if (deduplicated) return expense;
+        const msg = `Pengeluaran "${expense.category}" berhasil dicatat.`;
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            nextState,
+            (repo, uid) => repo.syncExpenseInsert(uid, expense),
+            msg,
+            { reloadAfter: true }
+          );
+          return expense;
+        }
         if (!commitState(nextState)) return null;
-        pushToast('success', `Pengeluaran "${expense.category}" berhasil dicatat.`);
+        pushToast('success', msg);
         return expense;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal mencatat pengeluaran.');
         return null;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const deleteExpense = useCallback(
     (expenseId: string): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const next = deleteExpenseState(stateRef.current, bid, expenseId);
+        const next = deleteExpenseState(prevSnapshot, bid, expenseId);
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            next,
+            (repo, uid) => repo.syncDeleteExpense(uid, expenseId),
+            'Catatan pengeluaran dihapus.',
+            { toastTone: 'info' }
+          );
+          return true;
+        }
         if (!commitState(next)) return false;
         pushToast('info', 'Catatan pengeluaran dihapus.');
         return true;
@@ -1213,7 +1941,7 @@ export function AppProvider({
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const recordCashAdjustment = useCallback(
@@ -1227,36 +1955,57 @@ export function AppProvider({
     }): CashAdjustment | null => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return null;
+      const prevSnapshot = stateRef.current;
       try {
         const { nextState, adjustment, deduplicated } = recordCashAdjustmentState(
-          stateRef.current,
+          prevSnapshot,
           { ...input, businessId: bid }
         );
         if (deduplicated) return adjustment;
-        if (!commitState(nextState)) return null;
-        pushToast(
-          'success',
+        const msg =
           input.reason === 'capital'
             ? 'Tambah Modal Usaha berhasil dicatat. Arus kas bertambah tanpa mengubah estimasi laba usaha.'
             : input.reason === 'draw'
               ? 'Ambil Uang untuk Keperluan Pribadi berhasil dicatat. Arus kas berkurang tanpa mengubah estimasi laba usaha.'
-              : 'Penyesuaian arus kas berhasil dicatat (terpisah dari estimasi laba usaha).'
-        );
+              : 'Penyesuaian arus kas berhasil dicatat (terpisah dari estimasi laba usaha).';
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            nextState,
+            (repo, uid) => repo.syncCashAdjustmentInsert(uid, adjustment),
+            msg,
+            { reloadAfter: true }
+          );
+          return adjustment;
+        }
+        if (!commitState(nextState)) return null;
+        pushToast('success', msg);
         return adjustment;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal mencatat arus kas tambahan.');
         return null;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const deleteCashAdjustment = useCallback(
     (adjustmentId: string): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const next = deleteCashAdjustmentState(stateRef.current, bid, adjustmentId);
+        const next = deleteCashAdjustmentState(prevSnapshot, bid, adjustmentId);
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            next,
+            (repo, uid) => repo.syncDeleteCashAdjustment(uid, adjustmentId),
+            'Catatan arus kas tambahan dihapus.',
+            { toastTone: 'info' }
+          );
+          return true;
+        }
         if (!commitState(next)) return false;
         pushToast('info', 'Catatan arus kas tambahan dihapus.');
         return true;
@@ -1265,7 +2014,7 @@ export function AppProvider({
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const syncMarketForActiveProfile = useCallback(
@@ -1378,6 +2127,14 @@ export function AppProvider({
           );
           nextWorkingState = nextState;
           commitState(nextWorkingState);
+          if (
+            isCloudBusinessActive(business.id) &&
+            newAlerts.length > 0 &&
+            cloudRepoRef.current &&
+            auth?.user?.id
+          ) {
+            void cloudRepoRef.current.syncUpsertAlerts(auth.user.id, newAlerts).catch(() => {});
+          }
           lastAutoSyncByBizRef.current[business.id] = Date.now();
 
           const totalRequested = mappedCommodityIds.length;
@@ -1463,7 +2220,7 @@ export function AppProvider({
         marketSyncInflightRef.current = false;
       }
     },
-    [commitState, pushToast]
+    [auth?.user?.id, commitState, isCloudBusinessActive, pushToast]
   );
 
   // Section 7.1: Efficient automatic market sync on open + 15-min periodic refresh ONLY while tab is visible.
@@ -1541,29 +2298,36 @@ export function AppProvider({
     ): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
         const next = updateAlertStatusState(
-          stateRef.current,
+          prevSnapshot,
           bid,
           alertId,
           status,
           resolutionAction
         );
+        const msg =
+          resolutionAction === 'supplier_unchanged'
+            ? 'Konfirmasi tersimpan: harga beli Anda belum berubah. HPP aktual tetap utuh.'
+            : resolutionAction === 'unknown_yet'
+              ? 'Risiko tetap disimpan pada daftar aktif hingga Anda mengecek harga terbaru pemasok.'
+              : status === 'resolved' && resolutionAction !== 'supplier_updated'
+                ? 'Status risiko ditandai selesai.'
+                : '';
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            next,
+            (repo, uid) => repo.syncAlertStatus(uid, alertId, status, resolutionAction),
+            msg || 'Status risiko diperbarui.',
+            { toastTone: resolutionAction === 'unknown_yet' ? 'info' : 'success' }
+          );
+          return true;
+        }
         const ok = commitState(next);
-        if (ok) {
-          if (resolutionAction === 'supplier_unchanged') {
-            pushToast(
-              'success',
-              'Konfirmasi tersimpan: harga beli Anda belum berubah. HPP aktual tetap utuh.'
-            );
-          } else if (resolutionAction === 'unknown_yet') {
-            pushToast(
-              'info',
-              'Risiko tetap disimpan pada daftar aktif hingga Anda mengecek harga terbaru pemasok.'
-            );
-          } else if (status === 'resolved' && resolutionAction !== 'supplier_updated') {
-            pushToast('success', 'Status risiko ditandai selesai.');
-          }
+        if (ok && msg) {
+          pushToast(resolutionAction === 'unknown_yet' ? 'info' : 'success', msg);
         }
         return ok;
       } catch (err) {
@@ -1571,33 +2335,53 @@ export function AppProvider({
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const saveScenario = useCallback(
     (scenario: Scenario): boolean => {
+      const prevSnapshot = stateRef.current;
       try {
-        const next = saveScenarioState(stateRef.current, scenario);
+        const next = saveScenarioState(prevSnapshot, scenario);
+        const msg = `Skenario "${scenario.title}" tersimpan (tidak mengubah transaksi maupun harga aktual).`;
+        if (isCloudBusinessActive(scenario.businessId)) {
+          executeCloudSync(
+            prevSnapshot,
+            next,
+            (repo, uid) => repo.syncScenarioInsert(uid, scenario),
+            msg,
+            { reloadAfter: true }
+          );
+          return true;
+        }
         if (!commitState(next)) return false;
-        pushToast(
-          'success',
-          `Skenario "${scenario.title}" tersimpan (tidak mengubah transaksi maupun harga aktual).`
-        );
+        pushToast('success', msg);
         return true;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal menyimpan skenario.');
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const deleteScenario = useCallback(
     (scenarioId: string): boolean => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return false;
+      const prevSnapshot = stateRef.current;
       try {
-        const next = deleteScenarioState(stateRef.current, bid, scenarioId);
+        const next = deleteScenarioState(prevSnapshot, bid, scenarioId);
+        if (isCloudBusinessActive(bid)) {
+          executeCloudSync(
+            prevSnapshot,
+            next,
+            (repo, uid) => repo.syncDeleteScenario(uid, scenarioId),
+            'Skenario tersimpan dihapus.',
+            { toastTone: 'info' }
+          );
+          return true;
+        }
         if (!commitState(next)) return false;
         pushToast('info', 'Skenario tersimpan dihapus.');
         return true;
@@ -1606,7 +2390,7 @@ export function AppProvider({
         return false;
       }
     },
-    [commitState, pushToast]
+    [commitState, executeCloudSync, isCloudBusinessActive, pushToast]
   );
 
   const activeAiChatSessions = useMemo(
@@ -1686,7 +2470,7 @@ export function AppProvider({
           );
         }
 
-        if (aiHistoryPersistRef.current) {
+        if (aiHistoryPersistRef.current && targetBizId !== cloudBusinessIdRef.current) {
           savePersistedSessionsForBusiness(targetBizId, nextSessions);
         }
         return { ...prev, [targetBizId]: nextSessions };
@@ -1696,8 +2480,49 @@ export function AppProvider({
         if (prev[targetBizId] === resolvedId) return prev;
         return { ...prev, [targetBizId]: resolvedId };
       });
+
+      // Cloud AI chat persistence (opt-in only, Phase 3.9)
+      if (
+        aiHistoryPersistRef.current &&
+        targetBizId === cloudBusinessIdRef.current &&
+        auth?.user?.id &&
+        cloudRepoRef.current
+      ) {
+        const existingCloudConvId =
+          existingActiveId && !existingActiveId.startsWith('sess-') ? existingActiveId : null;
+        void cloudRepoRef.current
+          .saveAiChatPair({
+            userId: auth.user.id,
+            businessId: targetBizId,
+            conversationId: existingCloudConvId,
+            title: deriveChatSessionTitle(userEntry.content),
+            pairId: userEntry.pairId ?? `pair-${Date.now()}`,
+            userContent: userEntry.content,
+            assistantContent: assistantEntry.content,
+            assistantResponse: assistantEntry.response,
+            dataFingerprint: userEntry.dataFingerprint ?? '',
+          })
+          .then((savedConvId) => {
+            if (savedConvId !== resolvedId) {
+              setAiSessionsByBusinessId((prev) => ({
+                ...prev,
+                [targetBizId]: (prev[targetBizId] ?? []).map((s) =>
+                  s.id === resolvedId ? { ...s, id: savedConvId } : s
+                ),
+              }));
+              setActiveAiSessionIdByBusiness((prev) => ({
+                ...prev,
+                [targetBizId]:
+                  prev[targetBizId] === resolvedId ? savedConvId : (prev[targetBizId] ?? null),
+              }));
+            }
+          })
+          .catch(() => {
+            pushToast('warning', 'Riwayat percakapan gagal disinkronkan ke cloud.');
+          });
+      }
     },
-    []
+    [auth?.user?.id, pushToast]
   );
 
   const clearAiSession = useCallback(() => {
@@ -1732,6 +2557,32 @@ export function AppProvider({
       if (!bid) return;
       setActiveAiSessionIdByBusiness((prev) => ({ ...prev, [bid]: sessionId }));
       clearAiSession();
+
+      // Lazy-load paginated messages for older cloud conversations on demand (Phase 3.9 & 3.12)
+      if (bid === cloudBusinessIdRef.current && cloudRepoRef.current && !sessionId.startsWith('sess-')) {
+        void cloudRepoRef.current.loadConversationMessages(sessionId, 30).then((msgs) => {
+          if (msgs.length === 0) return;
+          setAiSessionsByBusinessId((prev) => ({
+            ...prev,
+            [bid]: (prev[bid] ?? []).map((s) =>
+              s.id === sessionId
+                ? {
+                  ...s,
+                  entries: msgs.map((m) => ({
+                    id: m.id,
+                    pairId: m.pairId,
+                    role: m.role,
+                    content: m.content,
+                    response: m.response,
+                    dataFingerprint: m.dataFingerprint,
+                    createdAt: m.createdAt,
+                  })),
+                }
+                : s
+            ),
+          }));
+        });
+      }
     },
     [clearAiSession]
   );
@@ -1747,7 +2598,7 @@ export function AppProvider({
         if (nextActiveId === sessionId) {
           nextActiveId = nextSessions[0]?.id ?? null;
         }
-        if (aiHistoryPersistRef.current) {
+        if (aiHistoryPersistRef.current && bid !== cloudBusinessIdRef.current) {
           savePersistedSessionsForBusiness(bid, nextSessions);
         }
         return { ...prev, [bid]: nextSessions };
@@ -1756,9 +2607,12 @@ export function AppProvider({
         ...prev,
         [bid]: prev[bid] === sessionId ? nextActiveId : prev[bid] ?? null,
       }));
+      if (bid === cloudBusinessIdRef.current && auth?.user?.id && cloudRepoRef.current && !sessionId.startsWith('sess-')) {
+        void cloudRepoRef.current.deleteAiConversation(auth.user.id, sessionId).catch(() => { });
+      }
       pushToast('info', 'Riwayat percakapan berhasil dihapus.');
     },
-    [pushToast]
+    [auth?.user?.id, pushToast]
   );
 
   const clearActiveAiChat = useCallback(() => {
@@ -1766,16 +2620,21 @@ export function AppProvider({
     if (!bid) return;
     setAiSessionsByBusinessId((prev) => ({ ...prev, [bid]: [] }));
     setActiveAiSessionIdByBusiness((prev) => ({ ...prev, [bid]: null }));
-    clearPersistedChatForBusiness(bid);
+    if (bid === cloudBusinessIdRef.current && auth?.user?.id && cloudRepoRef.current) {
+      void cloudRepoRef.current.clearAllAiConversations(auth.user.id, bid).catch(() => { });
+    } else {
+      clearPersistedChatForBusiness(bid);
+    }
     clearAiSession();
     pushToast('info', 'Seluruh riwayat percakapan AI berhasil dihapus.');
-  }, [clearAiSession, pushToast]);
+  }, [auth?.user?.id, clearAiSession, pushToast]);
 
   const deleteAiChatPair = useCallback(
     (pairIdOrEntryId: string) => {
       const bid = stateRef.current.activeBusinessId;
       if (!bid) return;
       const targetSessionId = activeAiSessionIdRef.current[bid];
+      let resolvedCloudPairId: string | null = null;
       setAiSessionsByBusinessId((prev) => {
         const existingSessions = prev[bid] ?? [];
         const updatedSessions = existingSessions
@@ -1785,6 +2644,7 @@ export function AppProvider({
               (e) => e.pairId === pairIdOrEntryId || e.id === pairIdOrEntryId
             );
             const resolvedPairId = matched?.pairId ?? pairIdOrEntryId;
+            resolvedCloudPairId = resolvedPairId;
             const nextEntries = sess.entries.filter(
               (entry) =>
                 entry.pairId !== resolvedPairId &&
@@ -1794,14 +2654,26 @@ export function AppProvider({
             return { ...sess, entries: nextEntries };
           })
           .filter((sess) => sess.entries.length > 0);
-        if (aiHistoryPersistRef.current) {
+        if (aiHistoryPersistRef.current && bid !== cloudBusinessIdRef.current) {
           savePersistedSessionsForBusiness(bid, updatedSessions);
         }
         return { ...prev, [bid]: updatedSessions };
       });
+      if (
+        bid === cloudBusinessIdRef.current &&
+        targetSessionId &&
+        resolvedCloudPairId &&
+        auth?.user?.id &&
+        cloudRepoRef.current &&
+        !targetSessionId.startsWith('sess-')
+      ) {
+        void cloudRepoRef.current
+          .deleteAiMessagePair(auth.user.id, targetSessionId, resolvedCloudPairId)
+          .catch(() => { });
+      }
       pushToast('info', 'Percakapan berhasil dihapus.');
     },
-    [pushToast]
+    [auth?.user?.id, pushToast]
   );
 
   const appendLocalAiChatPair = useCallback(
@@ -1966,6 +2838,15 @@ export function AppProvider({
     aiHistoryPersistEnabled,
     setAiHistoryPersistEnabled,
     activeDataFingerprint,
+    cloudLoading,
+    cloudSyncing,
+    cloudError,
+    cloudBusinessId,
+    cloudResolvedForUserId,
+    privacyConsents,
+    refreshCloudData,
+    createCloudBusiness,
+    importLegacyLocalToCloud,
     clearAiSession,
     cancelAiAnalysis,
     clearActiveAiChat,

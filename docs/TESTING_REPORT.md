@@ -1,4 +1,4 @@
-# MarginGuard 2.0 — Testing & Verification Report
+# MarginGuard — Testing & Verification Report
 
 **Tanggal Pengujian:** 5 Desember 2026  
 **Environment:** Windows (PowerShell 5.1), Node.js `v24.18.0`, npm `12.2.0`, Vitest `5.1.2`, Zod `4.6.7`, Playwright `1.65.2` (Chromium desktop 1440×900 & mobile 390×844).
@@ -135,3 +135,23 @@ Status: **PASS** (terverifikasi otomatis/aktual) | **PARTIAL** (sebagian terveri
 | Live Compiled Backend Smoke (`localhost:3124`) | **PASS** | PIHPS 30d (`com_7`, Banten): **20 titik observasi nyata** (`live_fresh`); `mode='local'` pada Gemini Free Tier: `localPrivacyRestricted=true`, `upstreamAttempts=0`, `userQuota.used=0` |
 
 Laporan lengkap & 9 screenshot bukti visual tersedia di [docs/UX_PRIVACY_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_PRIVACY_REFINEMENT_REPORT.md).
+
+---
+
+## 6. Pembaruan Pengujian Phase 3 (7 Desember 2026 — Branch `phase-3/database-auth-security`)
+
+Memisahkan secara jujur pengujian lokal/mock/otomatis dari pengujian yang membutuhkan kredensial project Supabase cloud nyata:
+
+| Kategori & Perintah | Jenis Pengujian | Hasil | Output Aktual Phase 3 |
+|---|---|---|---|
+| `npm run lint` | Static Analysis | **PASS** | `0 errors, 0 warnings` (`backend` & `frontend`) |
+| `npm run typecheck` | TypeScript Strict | **PASS** | `0 errors` (`backend` & `frontend`) |
+| `npm run test --workspace backend` | Unit + Supertest + SQL Static Audit | **PASS** | **27/27 passed** across 3 files (`phase3-security-privacy.test.ts`: 6, `ai.test.ts`: 14, `market.test.ts`: 7) — mencakup fail-closed `AI_DATA_POLICY`, redaksi PII, 401/403 IDOR, kuota Demo vs Akun terpisah, prompt injection, DB consent enforcement, hapus akun re-auth, dan audit statis 21 tabel RLS + 8 RPC |
+| `npm run test --workspace frontend` | Unit + React Testing Library | **PASS** | **62/62 passed** across 9 files (termasuk `phase3-auth-migration-isolation.test.tsx`: 6 untuk anti-open-redirect, validasi form Login/Register/Lupa Password, isolasi cloud-ke-LocalStorage, dan migrasi aman LocalStorage non-demo) |
+| `npm run build` | Production Build & Chunk Audit | **PASS** | `backend/dist/` & `frontend/dist/` sukses (`17,01s`); `@supabase/*` dipisah ke chunk `supabase-DPBS9q_u.js` (`232,04 kB` / `60,57 kB` gzip); main chunk `index-Dm0TdjlE.js` = **`215,97 kB`** (`56,62 kB` gzip) |
+| Bundle Secret Scan (`frontend/dist/assets/*.js`) | Security Scan | **PASS** | `REAL_SECRET_HITS=0` (tidak ada key asli `sb_secret_*`, `service_role`, atau `GEMINI_API_KEY` di bundle) |
+| `npm audit --omit=dev` | Dependency Security | **PASS** | **`found 0 vulnerabilities`** (pasca instalasi `@supabase/supabase-js` di frontend & backend) |
+| `npm run test:e2e` | Browser Otomatis (Playwright Desktop + Mobile) | **PASS** | **43/43 active tests passed** (`0 failed`, 3 desktop-only viewport sweeps dilewati di mobile project; `9,9 menit`), meliputi `figcraft-refinement.spec.ts`, `marginguard.spec.ts`, `phase2-ui-and-theming.spec.ts`, `phase24-ux-privacy.spec.ts`, dan **`phase3-auth-and-security.spec.ts`** + menghasilkan 6 screenshot bukti di `docs/phase-3-screenshots/` |
+| Live Supabase PostgreSQL RLS & Cross-Device Sync (Scenario A/B/C/H live) | Database Cloud Nyata | **BLOCKED** | Project/kredensial Supabase cloud (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`) belum dikonfigurasi dan `supabase` CLI / Docker tidak terpasang lokal. Prosedur verifikasi lengkap tersedia di [docs/SUPABASE_SETUP_GUIDE.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/SUPABASE_SETUP_GUIDE.md) dan [docs/CLOSED_BETA_CHECKLIST.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/CLOSED_BETA_CHECKLIST.md). |
+
+Ringkasan lengkap per subfase (`3.0`–`3.14`) dan traceability `AC-01`–`AC-30` tersedia pada [docs/PHASE_3_FINAL_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_3_FINAL_REPORT.md).

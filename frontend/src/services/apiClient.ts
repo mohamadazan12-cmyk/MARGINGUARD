@@ -99,10 +99,38 @@ const HealthResponseSchema = z.object({
     model: z.string().nullable(),
     lastVerifiedAt: z.string().nullable(),
     lastLatencyMs: z.number().nullable().optional(),
+    dataPolicy: z.enum(['demo_only', 'restricted', 'production']).optional(),
   }),
+  supabase: z
+    .object({
+      configured: z.boolean(),
+      adminConfigured: z.boolean(),
+    })
+    .optional(),
 });
 
 export type BackendHealthStatus = z.infer<typeof HealthResponseSchema>;
+
+// Strictly in-memory session access token managed by Supabase AuthProvider (NEVER stored in custom LocalStorage keys)
+let activeAccessToken: string | null = null;
+let activeAiConsentFlag = false;
+
+export function setApiAccessToken(token: string | null): void {
+  activeAccessToken = token;
+  clearCachedPrefix('ai:health');
+}
+
+export function setApiAiConsentHeader(granted: boolean): void {
+  activeAiConsentFlag = granted;
+}
+
+function buildAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  if (activeAccessToken) {
+    headers.Authorization = `Bearer ${activeAccessToken}`;
+  }
+  return headers;
+}
 
 const AI_CLIENT_ID_STORAGE_KEY = 'marginguard:v2:ai_client_id';
 let fallbackSessionClientId: string | null = null;
@@ -138,7 +166,7 @@ export const UserDailyQuotaDtoSchema = z.object({
   resetAtLabel: z.string(),
   timezone: z.literal('Asia/Jakarta'),
   dayKey: z.string(),
-  scope: z.enum(['per_device', 'authenticated_account']),
+  scope: z.enum(['per_device', 'authenticated_account', 'demo_session']),
   scopeNote: z.string(),
 });
 
@@ -148,6 +176,7 @@ const AiHealthResponseSchema = z.object({
   enabled: z.boolean(),
   configured: z.boolean(),
   providerMode: z.enum(['placeholder', 'openai-compatible', 'gemini']).optional(),
+  dataPolicy: z.enum(['demo_only', 'restricted', 'production']).optional(),
   providerLabel: z.string().optional(),
   model: z.string().nullable(),
   status: z.enum([
@@ -187,6 +216,7 @@ export const AiAnalyzeResponseDtoSchema = z.object({
   fallbackReason: z.string().optional(),
   quotaExhausted: z.boolean().optional(),
   localPrivacyRestricted: z.boolean().optional(),
+  privacyPolicy: z.enum(['demo_only', 'restricted', 'production']).optional(),
   retryAfterSec: z.number().int().positive().optional(),
   latencyMs: z.number().int().nonnegative().optional(),
   cacheHit: z.boolean().optional(),
@@ -272,17 +302,65 @@ interface CacheEntry<T> {
 const getCache = new Map<string, CacheEntry<unknown>>();
 const inflightGets = new Map<string, Promise<unknown>>();
 
+export function clearApiGetCache(prefix?: string) {
+  if (!prefix) {
+    getCache.clear();
+    inflightGets.clear();
+    return;
+  }
+  for (const key of getCache.keys()) {
+    if (key.startsWith(prefix)) getCache.delete(key);
+  }
+  for (const key of inflightGets.keys()) {
+    if (key.startsWith(prefix)) inflightGets.delete(key);
+  }
+}
+
 function clearCachedPrefix(prefix: string) {
   for (const key of getCache.keys()) {
     if (key.startsWith(prefix)) getCache.delete(key);
   }
 }
 
+function createAbortError(): Error {
+  try {
+    return new DOMException('The operation was aborted.', 'AbortError');
+  } catch {
+    const err = new Error('The operation was aborted.');
+    err.name = 'AbortError';
+    return err;
+  }
+}
+
+function withCallerAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(createAbortError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(createAbortError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function cachedDeduplicatedGet<T>(
   cacheKey: string,
   ttlMs: number,
   bypassCache: boolean,
-  fetcher: () => Promise<T>
+  fetcher: () => Promise<T>,
+  options?: { signal?: AbortSignal; shouldCache?: (val: T) => boolean }
 ): Promise<T> {
   if (!bypassCache) {
     const hit = getCache.get(cacheKey);
@@ -291,21 +369,30 @@ async function cachedDeduplicatedGet<T>(
     }
     const existing = inflightGets.get(cacheKey);
     if (existing) {
-      return existing as Promise<T>;
+      return withCallerAbortSignal(existing as Promise<T>, options?.signal);
     }
   }
+  // Never pass a single mount's AbortSignal into the shared fetch() — under React 19 StrictMode,
+  // mount #1 cleanup aborts mount #1 while mount #2 shares the same inflight promise.
   const promise = fetcher()
     .then((val) => {
-      getCache.set(cacheKey, { value: val, expiresAt: Date.now() + ttlMs });
+      const cacheable = options?.shouldCache ? options.shouldCache(val) : true;
+      if (cacheable) {
+        getCache.set(cacheKey, { value: val, expiresAt: Date.now() + ttlMs });
+      } else {
+        getCache.delete(cacheKey);
+      }
       return val;
     })
     .finally(() => {
-      inflightGets.delete(cacheKey);
+      if (inflightGets.get(cacheKey) === promise) {
+        inflightGets.delete(cacheKey);
+      }
     });
   if (!bypassCache) {
     inflightGets.set(cacheKey, promise);
   }
-  return promise;
+  return withCallerAbortSignal(promise, options?.signal);
 }
 
 // All requests use relative /api paths (same-origin in prod, Vite proxy in dev — PRD 12.1)
@@ -325,23 +412,30 @@ export async function fetchBackendHealth(signal?: AbortSignal): Promise<BackendH
 
 export async function fetchAiHealth(
   signal?: AbortSignal,
-  options?: { bypassCache?: boolean }
+  options?: { bypassCache?: boolean; mode?: 'demo' | 'local' }
 ): Promise<AiHealthStatus> {
-  return cachedDeduplicatedGet('ai:health', 10_000, Boolean(options?.bypassCache), async () => {
-    const res = await fetch('/api/ai/health', {
-      headers: { 'X-MG-Client-Id': getAiClientId() },
-      signal,
-    });
-    const body = await parseJsonSafe(res);
-    if (!res.ok) {
-      throw new ApiClientError('Gagal mengecek status AI.', res.status, 'AI_HEALTH_ERROR', true);
-    }
-    const parsed = AiHealthResponseSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new ApiClientError('Format respons AI health tidak valid.', 502, 'INVALID_SCHEMA', false);
-    }
-    return parsed.data;
-  });
+  const modeSuffix = options?.mode ? `:${options.mode}` : '';
+  const url = options?.mode ? `/api/ai/health?mode=${options.mode}` : '/api/ai/health';
+  return cachedDeduplicatedGet(
+    `ai:health${modeSuffix}`,
+    10_000,
+    Boolean(options?.bypassCache),
+    async () => {
+      const res = await fetch(url, {
+        headers: buildAuthHeaders({ 'X-MG-Client-Id': getAiClientId() }),
+      });
+      const body = await parseJsonSafe(res);
+      if (!res.ok) {
+        throw new ApiClientError('Gagal mengecek status AI.', res.status, 'AI_HEALTH_ERROR', true);
+      }
+      const parsed = AiHealthResponseSchema.safeParse(body);
+      if (!parsed.success) {
+        throw new ApiClientError('Format respons AI health tidak valid.', 502, 'INVALID_SCHEMA', false);
+      }
+      return parsed.data;
+    },
+    { signal }
+  );
 }
 
 export async function fetchMarketCatalog(
@@ -353,7 +447,7 @@ export async function fetchMarketCatalog(
     Boolean(options?.refresh),
     async () => {
       const url = options?.refresh ? '/api/market/catalog?refresh=true' : '/api/market/catalog';
-      const res = await fetch(url, { signal: options?.signal });
+      const res = await fetch(url);
       const body = await parseJsonSafe(res);
       const parsed = CatalogEnvelopeSchema.safeParse(body);
       if (parsed.success) {
@@ -365,6 +459,10 @@ export async function fetchMarketCatalog(
         'CATALOG_UNAVAILABLE',
         true
       );
+    },
+    {
+      signal: options?.signal,
+      shouldCache: (res) => res.meta.status !== 'unavailable' && res.data.length > 0,
     }
   );
 }
@@ -381,22 +479,29 @@ export async function fetchMarketRegions(options?: {
   if (options?.refresh) params.set('refresh', 'true');
   const qs = params.toString();
   const cacheKey = `market:regions:${options?.level ?? 'all'}:${options?.province ?? ''}`;
-  return cachedDeduplicatedGet(cacheKey, 60_000, Boolean(options?.refresh), async () => {
-    const res = await fetch(qs ? `/api/market/regions?${qs}` : '/api/market/regions', {
+  return cachedDeduplicatedGet(
+    cacheKey,
+    60_000,
+    Boolean(options?.refresh),
+    async () => {
+      const res = await fetch(qs ? `/api/market/regions?${qs}` : '/api/market/regions');
+      const body = await parseJsonSafe(res);
+      const parsed = RegionsEnvelopeSchema.safeParse(body);
+      if (parsed.success) {
+        return parsed.data;
+      }
+      throw new ApiClientError(
+        'Daftar wilayah referensi tidak tersedia saat ini.',
+        res.status,
+        'REGIONS_UNAVAILABLE',
+        true
+      );
+    },
+    {
       signal: options?.signal,
-    });
-    const body = await parseJsonSafe(res);
-    const parsed = RegionsEnvelopeSchema.safeParse(body);
-    if (parsed.success) {
-      return parsed.data;
+      shouldCache: (res) => res.meta.status !== 'unavailable' && res.data.length > 0,
     }
-    throw new ApiClientError(
-      'Daftar wilayah referensi tidak tersedia saat ini.',
-      res.status,
-      'REGIONS_UNAVAILABLE',
-      true
-    );
-  });
+  );
 }
 
 export async function fetchMarketLatest(params: {
@@ -479,10 +584,11 @@ export async function requestAiAnalysis(
 
   const res = await fetch('/api/ai/analyze', {
     method: 'POST',
-    headers: {
+    headers: buildAuthHeaders({
       'Content-Type': 'application/json',
       'X-MG-Client-Id': getAiClientId(),
-    },
+      'X-MG-Consent-Ai': activeAiConsentFlag ? 'true' : 'false',
+    }),
     body: JSON.stringify(sanitizedPayload),
     signal,
   });
@@ -517,7 +623,7 @@ export async function clearAiBackendCache(businessId?: string): Promise<void> {
   try {
     await fetch('/api/ai/cache/clear', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(businessId ? { businessId } : {}),
     });
   } catch {

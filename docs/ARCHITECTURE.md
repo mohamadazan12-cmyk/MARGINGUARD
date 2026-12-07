@@ -1,8 +1,8 @@
-# MarginGuard 2.0 — Architecture Specification
+# MarginGuard — Architecture Specification
 
 ## 1. Monorepo Workspace Layout
 
-MarginGuard 2.0 uses a single GitHub monorepo managed with **npm workspaces** (`["frontend", "backend"]`) and a single root `package-lock.json`.
+MarginGuard uses a single GitHub monorepo managed with **npm workspaces** (`["frontend", "backend"]`) and a single root `package-lock.json`.
 
 ```text
 MARGINGUARD/
@@ -61,3 +61,30 @@ flowchart LR
 - **Corrupt JSON quarantine**: Invalid/corrupt JSON is copied to `marginguard:v2:quarantine:<timestamp>` before recovering a clean baseline with a visible user notice.
 - **Profile isolation**: Switching active profiles increments an epoch counter and aborts all in-flight AI and market requests so stale async responses from Profile A can never render under Profile B.
 - **Future Supabase migration**: `AppStateRepository` decouples storage from use-cases and UI so Supabase + Auth + RLS can be introduced post-competition without rewriting domain math or screens.
+
+---
+
+## 4. Phase 3 Cloud Architecture (Database, Auth, RLS & AI Privacy)
+
+Pada Phase 3 (`phase-3/database-auth-security`), MarginGuard memisahkan penyimpanan secara tegas menjadi dua jalur terisolasi:
+
+```mermaid
+flowchart LR
+  UI["React Pages + Auth Pages"] --> Auth["AuthProvider (Supabase JS SDK)"]
+  UI --> Provider["AppProvider (Mode & Epoch Isolation)"]
+  Provider --> UseCases["Pure Domain Engines (BR01–BR25)"]
+  Provider -->|Mode Usaha Saya| CloudRepo["SupabaseBusinessRepository (JWT + RLS + Atomic RPCs)"]
+  Provider -->|Mode Demo| DemoRepo["LocalStorageAppRepository (Demo-Only Local)"]
+  CloudRepo --> SB["Supabase PostgreSQL (21 Tables + FORCE RLS)"]
+  Provider --> ApiClient["Typed /api/* Client (In-Memory Bearer JWT)"]
+  ApiClient --> Express["Express Backend (:3001)"]
+  Express --> AuthCheck["Supabase JWT Verify + Ownership & Consent Guard"]
+  Express --> Privacy["Fail-Closed AI_DATA_POLICY + Allowlist Minimizer"]
+  Express --> Quota["Atomic Account Quota (20/day WIB) + Separate Demo Quota"]
+  Express --> Account["/api/account/delete (Re-auth + Admin Cascade)"]
+```
+
+- **Mode Usaha Saya:** Autentikasi email/password via Supabase Auth, penyimpanan persisten pada 21 tabel PostgreSQL 3NF ([`supabase/migrations/`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0001_initial_schema.sql)) dengan `FORCE ROW LEVEL SECURITY` dan composite ownership FK. Data usaha cloud **tidak pernah** disimpan permanen di browser `LocalStorage`.
+- **Mode Demo:** Tetap dapat diakses tanpa login menggunakan `LocalStorageAppRepository` terisolasi (Putra & Bu Rani), tidak pernah menulis ke Supabase, dan memiliki kuota AI demo terpisah (`demo_session`).
+- **AI Privacy & Security:** Kunci Gemini & `SUPABASE_SECRET_KEY` hanya ada di `backend/.env`. Kebijakan bawaan `AI_DATA_POLICY=demo_only` (fail-closed) memblokir pengiriman data usaha nyata ke layanan Gemini Free Tier.
+

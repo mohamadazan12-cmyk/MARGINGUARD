@@ -1,4 +1,4 @@
-# MarginGuard 2.0 — Bug Fix & Regression Report
+# MarginGuard — Bug Fix & Regression Report
 
 **Tanggal:** 5 Desember 2026  
 **Scope:** Stabilisasi pra-PHASE 2 (Security, Functional Audit, Business Logic, AI Placeholder, Automated Testing)
@@ -255,3 +255,43 @@
 - **Severity**: Low (UMKM UX)
 - **Root Cause**: Form & filter `FinancialsPage.tsx` memakai istilah `Modal / Prive` dan hanya mencocokkan string internal `capital`/`draw` pada pencarian lokal.
 - **Perbaikan**: Mengubah ke **Tambah Modal Usaha** & **Ambil Uang untuk Keperluan Pribadi** dengan penjelasan & contoh Rp500.000/Rp100.000, pencarian label bahasa Indonesia, serta toast penutupan spesifik tanpa mengubah rumus BR09.
+
+---
+
+### Bug & Temuan QA yang Diperbaiki Selama Phase 3 (Database, Auth, Security & AI Privacy — 7 Desember 2026)
+
+#### BUG-38 (Phase 3.1/3.12) — `@supabase/supabase-js` Masuk ke Main Chunk `index.js` (448 kB)
+- **Severity**: Medium (Performance / Bundle Split)
+- **Root Cause**: `frontend/vite.config.ts` belum memisahkan `@supabase/*` ke dalam `manualChunks`, sehingga keseluruhan SDK Supabase ikut dimuat dalam chunk utama `index-*.js` (`448,36 kB` / `116,76 kB` gzip).
+- **Perbaikan**: Menambahkan rule `if (id.includes('/@supabase/')) return 'supabase'` di [vite.config.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/vite.config.ts).
+- **Verifikasi Regresi**: Build ulang memisahkan `supabase-*.js` (`232,04 kB` / `60,57 kB` gzip) dan menurunkan main chunk `index-*.js` kembali menjadi **`215,97 kB`** (`56,62 kB` gzip, selisih hanya `+9,10 kB` gzip terhadap baseline Phase 2.4).
+
+#### BUG-39 (Phase 3.3) — `InlineAlert` Tidak Meneruskan Atribut HTML Tambahan (`data-testid` / `aria-*`)
+- **Severity**: Low (UI Component / Testability)
+- **Root Cause**: Komponen `InlineAlert` pada [ui.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/components/ui.tsx) hanya menerima `{ tone, title, children, className }` tanpa `...rest`, sehingga `data-testid="register-error"` dan `data-testid="login-error"` tidak menempel pada DOM.
+- **Perbaikan**: Memperluas prop `InlineAlert` dengan `React.HTMLAttributes<HTMLDivElement>` dan meneruskan `...rest` ke elemen wrapper.
+- **Verifikasi Regresi**: [phase3-auth-migration-isolation.test.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/tests/phase3-auth-migration-isolation.test.tsx) (`6/6` passed).
+
+#### BUG-40 (Phase 3.3) — Komponen Uji Unit Lama Memuat `<AppProvider>` Tanpa `<AuthProvider>`
+- **Severity**: Medium (Backward Compatibility / Test Harness)
+- **Root Cause**: 8 test suite frontend Phase 1–2 me-render `<AppProvider>` secara terisolasi tanpa membungkusnya dengan `<AuthProvider>`, yang akan melempar error jika `AppProvider` memanggil `useAuth()` ketat.
+- **Perbaikan**: Menyediakan hook `useOptionalAuth()` di [AuthProvider.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/auth/AuthProvider.tsx) yang mengembalikan fallback unauthenticated aman ketika tidak dibungkus `<AuthProvider>`, sementara route halaman autentikasi tetap menggunakan `useAuth()` ketat.
+- **Verifikasi Regresi**: Seluruh **62/62** frontend tests (9/9 test files) lulus tanpa modifikasi paksa pada test Phase 1–2.
+
+#### BUG-41 (Phase 3.8) — `isValidSyntheticDemoBusinessId` Terlalu Ketat terhadap ID Demo Uji Lama (`biz-a`)
+- **Severity**: Medium (Backward Compatibility / Privacy Filter)
+- **Root Cause**: Implementasi awal `isValidSyntheticDemoBusinessId` hanya mengizinkan prefix `demo-`, sehingga unit test cache lama (`ai.test.ts` dengan `businessId: 'biz-a'`) gagal padahal tujuan keamanan adalah memblokir UUID nyata (`00000000-0000-...`) dan prefix usaha lokal (`local-*`).
+- **Perbaikan**: Memperketat validator di [aiPrivacyFilter.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/services/aiPrivacyFilter.ts) agar secara eksplisit menolak format UUID dan `local-*`/`biz-real-*` sambil mempertahankan kompatibilitas ID demo sintetis.
+- **Verifikasi Regresi**: **27/27** backend tests lulus (`ai.test.ts`: 14, `market.test.ts`: 7, `phase3-security-privacy.test.ts`: 6).
+
+#### BUG-42 (Phase 3.3/3.6) — Pemanggilan `switchBusiness` pada Select Mobile `AppShell.tsx` & Tipe Opsional `AppProvider.tsx`
+- **Severity**: Low (TypeScript Strictness)
+- **Root Cause**: Pemanggilan `switchBusiness` di select mobile [AppShell.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/AppShell.tsx) sempat belum meneruskan argumen ketiga `isCloudTarget`, serta beberapa properti opsional pada state cloud AI di [AppProvider.tsx](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/AppProvider.tsx) belum memiliki nullish coalescing.
+- **Perbaikan**: Melengkapi argumen `b.id === cloudBusinessId` dan nullish coalescing pada semua akses state.
+- **Verifikasi Regresi**: `npm run typecheck` (`0 errors`) & `npm run lint` (`0 errors, 0 warnings`).
+
+#### BUG-43 (Phase 3.2/3.5) — False-Positive Audit Statis SQL pada Komentar Header Migrasi
+- **Severity**: Low (Static Security Test)
+- **Root Cause**: Komentar SQL `--` di `0002_rls_policies.sql` dan `0003_atomic_rpc_functions.sql` menyebutkan frasa `USING (true)` dan `SECURITY DEFINER` sebagai dokumentasi aturan, sehingga memicu assertion regex pada `phase3-security-privacy.test.ts`.
+- **Perbaikan**: Menyaring komentar `--[^\n]*` sebelum mengecek definisi SQL aktual pada [phase3-security-privacy.test.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/tests/phase3-security-privacy.test.ts).
+- **Verifikasi Regresi**: Audit statis 21 tabel RLS + 3 SECURITY DEFINER RPC lulus 100%.

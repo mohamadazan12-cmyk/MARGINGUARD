@@ -12,17 +12,21 @@ export interface AiCacheKeyMetadata {
   promptVersion: string;
   providerMode: string;
   model: string;
+  subjectKey?: string;
+  aiDataPolicy?: string;
 }
 
 /**
- * Deterministic SHA-256 cache key scoped strictly per business profile, mode, analysis kind,
- * normalized question, period, entity, data fingerprint, engine metrics/risks/scenarios,
- * bounded history, prompt version, and active AI model configuration.
- * Never allows cross-profile cache hits.
+ * Deterministic SHA-256 cache key scoped strictly per authenticated subject (or demo session),
+ * privacy policy, business profile, mode, analysis kind, normalized question, period, entity,
+ * data fingerprint, engine metrics/risks/scenarios, bounded history, prompt version, and active model.
+ * Never allows cross-account, cross-profile, or cross-policy cache hits.
  */
 export function computeAiCacheKey(req: AiAnalyzeRequest, meta: AiCacheKeyMetadata): string {
   const normalizedQuestion = (req.question ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
   const keyObj = {
+    subjectKey: meta.subjectKey ?? '__anonymous__',
+    aiDataPolicy: meta.aiDataPolicy ?? 'demo_only',
     businessId: req.context.businessId ?? '__no_business_id__',
     mode: req.context.mode,
     kind: req.kind,
@@ -47,6 +51,7 @@ export function computeAiCacheKey(req: AiAnalyzeRequest, meta: AiCacheKeyMetadat
 
 interface CacheEntry {
   businessId: string;
+  subjectKey: string;
   response: AiAnalyzeResponse;
   expiresAt: number;
 }
@@ -81,7 +86,13 @@ export class AiResponseCache {
     };
   }
 
-  set(key: string, businessId: string, response: AiAnalyzeResponse, ttlMs: number): void {
+  set(
+    key: string,
+    businessId: string,
+    response: AiAnalyzeResponse,
+    ttlMs: number,
+    subjectKey = '__anonymous__'
+  ): void {
     // Strictly never cache fallback or non-live responses (Section 23B)
     if (response.mode !== 'ai_live') return;
     if (ttlMs <= 0) return;
@@ -95,6 +106,7 @@ export class AiResponseCache {
 
     this.store.set(key, {
       businessId,
+      subjectKey,
       response: {
         ...response,
         cacheHit: false,
@@ -103,10 +115,21 @@ export class AiResponseCache {
     });
   }
 
-  clearForBusiness(businessId: string): number {
+  clearForBusiness(businessId: string, subjectKey?: string): number {
     let removed = 0;
     for (const [k, v] of this.store.entries()) {
-      if (v.businessId === businessId) {
+      if (v.businessId === businessId && (!subjectKey || v.subjectKey === subjectKey)) {
+        this.store.delete(k);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  clearForSubject(subjectKey: string): number {
+    let removed = 0;
+    for (const [k, v] of this.store.entries()) {
+      if (v.subjectKey === subjectKey) {
         this.store.delete(k);
         removed++;
       }
@@ -274,7 +297,7 @@ export class AiQuotaLimiter {
   }
 }
 
-export type UserQuotaScope = 'per_device' | 'authenticated_account';
+export type UserQuotaScope = 'per_device' | 'authenticated_account' | 'demo_session';
 
 export interface QuotaSubject {
   key: string;
@@ -377,8 +400,10 @@ export class AiDailyUserQuotaTracker {
       scope,
       scopeNote:
         scope === 'authenticated_account'
-          ? 'Kuota harian berlaku untuk akun terverifikasi Anda.'
-          : 'Kuota aktif pada sesi lokal saat ini (tanpa login). Kuota per akun lintas perangkat akan diaktifkan saat autentikasi tersedia.',
+          ? 'Kuota harian berlaku untuk akun terverifikasi Anda lintas perangkat.'
+          : scope === 'demo_session'
+            ? 'Kuota harian khusus Mode Demo (terpisah dari kuota akun Usaha Saya).'
+            : 'Kuota aktif pada sesi lokal saat ini (tanpa login). Masuk akun untuk kuota lintas perangkat.',
     };
   }
 

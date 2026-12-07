@@ -1,7 +1,7 @@
-# MarginGuard 2.0 — AI Integration Report (Phase 1 Completion)
+# MarginGuard — AI Integration Report (Phase 1 Completion)
 
 **Tanggal:** 5 Desember 2026  
-**Tim:** MUDAY — TECHCOMFEST 2027  
+**Tim:** MUDAY  
 **Workspace:** `MARGINGUARD` (npm workspaces: `backend`, `frontend`, `e2e`)  
 **Status:** **READY FOR PHASE 2 (Integrasi AI Live Selesai & Terverifikasi)**
 
@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary
 
-Integrasi AI final MarginGuard 2.0 telah berhasil diselesaikan, menggantikan mode placeholder sementara (`deferred_placeholder`) dengan koneksi live ke gateway OpenAI-compatible (`https://bansos.gratis/v1`) menggunakan model `deepseek-v4.1-flash-1017` melalui arsitektur backend-only `AiProviderAdapter`.
+Integrasi AI final MarginGuard telah berhasil diselesaikan, menggantikan mode placeholder sementara (`deferred_placeholder`) dengan koneksi live ke gateway OpenAI-compatible (`https://bansos.gratis/v1`) menggunakan model `deepseek-v4.1-flash-1017` melalui arsitektur backend-only `AiProviderAdapter`.
 
 Pencapaian utama berbasis bukti aktual:
 - **Live AI End-to-End Terverifikasi**: Seluruh **6/6 live AI smoke tests** (Putra baseline health, Putra konfirmasi harga beli aktual Rp44.000/kg, Putra market shock +20% projected vs actual, Putra Scenario Lab Rp13.000×55, Bu Rani profit +Rp90.000 vs cashflow −Rp80.000, serta profil lokal kosong) berhasil mengembalikan `HTTP 200` dengan `mode: "ai_live"` dan `model: "deepseek-v4.1-flash-1017"`, **0 critical failure**, serta terverifikasi langsung melalui browser live UI (`Analisis AI (deepseek-v4.1-flash-1017) • 13.0 dtk`).
@@ -22,7 +22,7 @@ Pencapaian utama berbasis bukti aktual:
 ## 2. Initial Conditions
 
 Sebelum fase integrasi AI final dimulai:
-- Aplikasi MarginGuard 2.0 telah menyelesaikan Phase 1 Core Engineering & Stabilization (41/45 PRD test cases PASS, 0 npm vulnerabilities, Food Price API `https://harga-pangan.fly.dev` terverifikasi live).
+- Aplikasi MarginGuard telah menyelesaikan Phase 1 Core Engineering & Stabilization (41/45 PRD test cases PASS, 0 npm vulnerabilities, Food Price API `https://harga-pangan.fly.dev` terverifikasi live).
 - Fitur AI (`F09` / `T34`) berada dalam status `deferred_placeholder` dengan `AI_PROVIDER_MODE=placeholder` yang mengembalikan fallback aturan deterministik tanpa panggilan model eksternal.
 - File `backend/.env` telah dikonfigurasi secara lokal oleh pengguna dengan kunci environment: `PORT`, `FOOD_PRICE_API_BASE_URL`, `MARKET_REQUEST_TIMEOUT_MS`, `AI_PROVIDER_MODE=openai-compatible`, `AI_ENABLED=true`, `AI_BASE_URL=https://bansos.gratis/v1`, `AI_API_KEY` (terisi, panjang 51 karakter — tidak pernah dibaca mentah ke log/output), `AI_MODEL=deepseek-v4.1-flash-1017`, dan `AI_REQUEST_TIMEOUT_MS=30000`.
 - `docs/PRD.md` tetap utuh tanpa perubahan (SHA-256: `24EAF5CFDEE718D5BFD032191452A70788008095978AF052A344A49372BEF328`).
@@ -333,3 +333,24 @@ Seluruh integrasi AI backend & frontend, validasi fakta bisnis, keamanan secret,
    - Percakapan berjalan dalam container bergulir khusus berurutan natural (lama di atas, terbaru di bawah) dengan smart auto-scroll internal + tombol **"Lihat Pesan Terbaru"** saat pengguna membaca riwayat lama.
    - Modal **"Riwayat Chat"** mendukung multi-sesi terisolasi per profil (*Percakapan Baru*, buka sesi lama, hapus sesi satuan, hapus semua dengan konfirmasi) dan tetap 100% in-memory saat penyimpanan lokal dinonaktifkan.
    - Pengujian backend AI meningkat menjadi **14/14 tests PASS** (`backend/src/tests/ai.test.ts`), ditambah E2E `phase24-ux-privacy.spec.ts` desktop & mobile. Detail lengkap di [docs/UX_PRIVACY_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_PRIVACY_REFINEMENT_REPORT.md).
+
+---
+
+## 24. Pembaruan Phase 3 — AI Authentication, Account-Based Quota & Fail-Closed Privacy (7 Desember 2026)
+
+Pada Phase 3 (`branch: phase-3/database-auth-security`), seluruh empat titik integrasi AI (Dashboard, Profit Risk Radar, Decision Simulator, Asisten AI) dan chatbot dipertahankan utuh sekaligus diperkeras dengan kontrol autentikasi, kuota berbasis akun, dan privasi fail-closed di backend:
+
+1. **Verifikasi Identitas Supabase JWT (`Phase 3.7`)**:
+   - Untuk permintaan usaha nyata (`context.mode === 'local'`), backend **wajib** memverifikasi `Authorization: Bearer <access_token>` melalui `createSupabaseBackendService` ([supabaseAuth.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/services/supabaseAuth.ts)). Identitas pengguna semata-mata diambil dari JWT terverifikasi — **tidak pernah** dari `userId` request body.
+   - Backend memverifikasi kepemilikan `businessId` (`assertBusinessOwnership`) dan status persetujuan privasi AI di tabel `privacy_consents` (`hasActiveAiConsent`) pada database; ID usaha akun lain langsung ditolak dengan `HTTP 403 Forbidden`.
+2. **Kuota Akun 20/Hari WIB & Kuota Demo Terpisah (`Phase 3.7`)**:
+   - Akun terautentikasi mendapatkan kuota **20 penggunaan AI live per hari** (reset `00.00 WIB` / `Asia/Jakarta`, dapat dikonfigurasi via `AI_DAILY_USER_LIMIT`), dengan reservasi atomik RPC `reserve_ai_user_quota` / `finalize_ai_user_quota` (`0003_atomic_rpc_functions.sql`) dan global bucket RPC `check_and_increment_global_ai_bucket`.
+   - Mode Demo tanpa login dipisahkan ke kuota tersendiri (`AI_DEMO_DAILY_LIMIT=10`, scope `'demo_session'`), dilengkapi pembatasan per IP dan validasi ID demo sintetis (`isValidSyntheticDemoBusinessId`) sehingga tidak dapat dipakai mengakses usaha nyata maupun memakan kuota akun pengguna.
+   - Cache hit, pertanyaan lokal non-upstream, analisis otomatis, dan kegagalan upstream **tidak** mengurangi kuota harian akun secara permanen.
+3. **Fail-Closed `AI_DATA_POLICY` & Allowlist Data Minimization (`Phase 3.8`)**:
+   - Backend menerapkan `AI_DATA_POLICY` (`demo_only` | `restricted` | `production`) secara **fail-closed** dengan default **`demo_only`** selama masih memakai Gemini Free Tier (`backend/src/config/env.ts` & [aiPrivacyFilter.ts](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/services/aiPrivacyFilter.ts)). Nilai tak dikenal otomatis kembali ke `demo_only`.
+   - `minimizeAiRequestPayload()` menyaring payload secara allowlist: membuang `businessName` dan `businessId` untuk profil usaha nyata, melakukan redaksi terhadap pola PII/kredensial (email, nomor telepon, NIK, nomor rekening, JWT, API key, kata sandi), dan mendeteksi upaya prompt injection (`detectPromptInjection`).
+   - Cache AI (`aiCache.ts`) dipartisi berdasarkan `subjectKey` + `aiDataPolicy` + `context.mode` + `businessId` + `activeDataFingerprint` serta mendukung invalidasi per akun (`clearForSubject`) saat logout atau pencabutan persetujuan.
+4. **Riwayat Percakapan Cloud & Granular Consent (`Phase 3.9`)**:
+   - Percakapan akun terautentikasi disimpan pada tabel `ai_conversations` dan `ai_messages` dengan RLS + pagination (`listAiConversations`, `listAiMessages`) hanya ketika preferensi `ai_chat_history` aktif. Bila nonaktif, percakapan tetap in-memory tanpa menyentuh cache persisten maupun database.
+   - Detail audit kebijakan privasi AI dan keterbatasan Gemini Free Tier terdokumentasi lengkap pada [docs/AI_PRIVACY_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/AI_PRIVACY_REPORT.md).
