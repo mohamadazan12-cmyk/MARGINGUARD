@@ -348,7 +348,7 @@ export function SettingsPage() {
           {state.businesses.map((b) => (
             <div
               key={b.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5 text-xs"
+              className="mg-pill-row flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 text-xs"
             >
               <div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -400,7 +400,7 @@ export function SettingsPage() {
         {healthError && <InlineAlert tone="warning">{healthError}</InlineAlert>}
 
         <div className="grid gap-3 text-xs sm:grid-cols-2">
-          <div className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5">
+          <div className="rounded-[16px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
             <p className="font-semibold text-[var(--foreground)]">
               Sumber Harga Pangan (PIHPS Agregator)
             </p>
@@ -420,7 +420,7 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <div className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5">
+          <div className="rounded-[16px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
             <p className="font-semibold text-[var(--foreground)]">
               MarginGuard AI (Asisten Bisnis)
             </p>

@@ -104,6 +104,46 @@ const HealthResponseSchema = z.object({
 
 export type BackendHealthStatus = z.infer<typeof HealthResponseSchema>;
 
+const AI_CLIENT_ID_STORAGE_KEY = 'marginguard:v2:ai_client_id';
+let fallbackSessionClientId: string | null = null;
+
+/**
+ * Stable per-device client identifier stored separately from chat history and business profiles.
+ * Refreshing the page or deleting chat history NEVER resets this ID or the backend daily quota.
+ */
+export function getAiClientId(): string {
+  try {
+    const existing = window.localStorage.getItem(AI_CLIENT_ID_STORAGE_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return existing;
+    }
+    const fresh =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `mg_${crypto.randomUUID().replace(/-/g, '')}`
+        : `mg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    window.localStorage.setItem(AI_CLIENT_ID_STORAGE_KEY, fresh);
+    return fresh;
+  } catch {
+    if (!fallbackSessionClientId) {
+      fallbackSessionClientId = `mg_sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+    return fallbackSessionClientId;
+  }
+}
+
+export const UserDailyQuotaDtoSchema = z.object({
+  used: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  remaining: z.number().int().nonnegative(),
+  resetAtLabel: z.string(),
+  timezone: z.literal('Asia/Jakarta'),
+  dayKey: z.string(),
+  scope: z.literal('per_device'),
+  scopeNote: z.string(),
+});
+
+export type UserDailyQuotaDto = z.infer<typeof UserDailyQuotaDtoSchema>;
+
 const AiHealthResponseSchema = z.object({
   enabled: z.boolean(),
   configured: z.boolean(),
@@ -134,6 +174,7 @@ const AiHealthResponseSchema = z.object({
       deploymentNote: z.string().optional(),
     })
     .optional(),
+  userQuota: UserDailyQuotaDtoSchema.optional(),
   cacheEntries: z.number().optional(),
 });
 
@@ -144,10 +185,12 @@ export const AiAnalyzeResponseDtoSchema = z.object({
   provider: z.string().optional(),
   model: z.string().optional(),
   fallbackReason: z.string().optional(),
+  quotaExhausted: z.boolean().optional(),
   retryAfterSec: z.number().int().positive().optional(),
   latencyMs: z.number().int().nonnegative().optional(),
   cacheHit: z.boolean().optional(),
   upstreamAttempts: z.number().int().nonnegative().optional(),
+  userQuota: UserDailyQuotaDtoSchema.optional(),
   priority: z.enum(['high', 'medium', 'low']).optional(),
   summary: z.string(),
   findings: z.array(
@@ -284,7 +327,10 @@ export async function fetchAiHealth(
   options?: { bypassCache?: boolean }
 ): Promise<AiHealthStatus> {
   return cachedDeduplicatedGet('ai:health', 10_000, Boolean(options?.bypassCache), async () => {
-    const res = await fetch('/api/ai/health', { signal });
+    const res = await fetch('/api/ai/health', {
+      headers: { 'X-MG-Client-Id': getAiClientId() },
+      signal,
+    });
     const body = await parseJsonSafe(res);
     if (!res.ok) {
       throw new ApiClientError('Gagal mengecek status AI.', res.status, 'AI_HEALTH_ERROR', true);
@@ -416,7 +462,10 @@ export async function requestAiAnalysis(
 ): Promise<AiAnalyzeResponseDto> {
   const res = await fetch('/api/ai/analyze', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-MG-Client-Id': getAiClientId(),
+    },
     body: JSON.stringify(payload),
     signal,
   });

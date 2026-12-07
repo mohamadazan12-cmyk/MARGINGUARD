@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, Calculator, ChefHat, ShieldCheck, Wallet } from 'lucide-react';
 import { useApp } from '../app/AppProvider';
-import { Button, Card, StatusBadge } from '../components/ui';
+import { BrandMark, Button, Card, StatusBadge, TickMeter } from '../components/ui';
 
 export function LandingPage() {
   const { selectDemoProfile, activeBusiness } = useApp();
@@ -16,18 +16,16 @@ export function LandingPage() {
   return (
     <div className="min-h-dvh bg-transparent text-[var(--foreground)]">
       {/* Crisp Editorial Top Navigation */}
-      <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex h-15 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--primary)] text-xs font-bold tracking-tight text-[var(--primary-foreground)]">
-              MG
-            </span>
+            <BrandMark size="sm" />
             <div>
               <p className="text-sm font-semibold tracking-tight text-[var(--foreground)]">
                 MarginGuard 2.0
               </p>
               <p className="text-[11px] text-[var(--foreground-muted)]">
-                Tim MUDAY — TECHCOMFEST 2027
+                Jaga Untung Usaha • TECHCOMFEST 2027
               </p>
             </div>
           </div>
@@ -45,12 +43,12 @@ export function LandingPage() {
       </header>
 
       <main className="mg-page-enter mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-12">
-        {/* Compact Editorial Hero — Aligned with Master Design Reference (Spotlight Right Rail) */}
-        <section className="rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow-sm)] sm:p-8">
+        {/* Compact Editorial Hero — Hybrid Oritics Midnight Spotlight + MarginGuard Editorial */}
+        <section className="rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow-sm)] sm:p-8">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
             <div className="space-y-4 lg:col-span-7">
               <StatusBadge tone="accent">Know your costs. Protect your profits.</StatusBadge>
-              <h1 className="text-2xl font-semibold tracking-[-0.03em] text-[var(--foreground)] sm:text-[2.2rem] sm:leading-[1.18]">
+              <h1 className="text-2xl font-semibold tracking-[-0.03em] text-[var(--foreground)] sm:text-[2.25rem] sm:leading-[1.16]">
                 Ketahui produk mana yang berisiko kehilangan laba, mengapa itu terjadi, dan langkah
                 terbaik sebelum mengambil keputusan.
               </h1>
@@ -86,27 +84,35 @@ export function LandingPage() {
               </p>
             </div>
 
-            {/* Structured Spotlight Rail mirroring Dashboard Master Reference Spotlight */}
-            <div className="mg-spotlight-card space-y-3 rounded-[14px] p-5 lg:col-span-5">
-              <p className="text-[11px] font-semibold tracking-wider text-white/75 uppercase">
-                Tiga Pertanyaan Utama Pemilik UMKM
-              </p>
+            {/* Structured Spotlight Rail mirroring Oritics Deep Midnight Spotlight */}
+            <div className="mg-spotlight-card space-y-3.5 rounded-[18px] p-5 sm:p-6 lg:col-span-5">
+              <div className="space-y-2 border-b border-white/15 pb-3.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-white/75">
+                  <span className="font-semibold tracking-wider uppercase">
+                    Tiga Pertanyaan Utama Pemilik UMKM
+                  </span>
+                  <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[10.5px] font-medium text-white">
+                    Pantau Margin
+                  </span>
+                </div>
+                <TickMeter inverted percent={64} targetPct={45} ticks={28} heightClass="h-3" />
+              </div>
               <ol className="space-y-2.5 text-xs leading-relaxed">
-                <li className="rounded-[10px] border border-white/15 bg-white/10 p-3">
+                <li className="rounded-[14px] border border-white/15 bg-white/10 p-3.5">
                   <p className="font-semibold text-white">1. Apa yang sedang terjadi?</p>
                   <p className="mt-0.5 text-[var(--spotlight-muted)]">
                     Deteksi perubahan harga bahan pangan dan kondisi omzet, margin, laba, serta kas
                     terkini.
                   </p>
                 </li>
-                <li className="rounded-[10px] border border-white/15 bg-white/10 p-3">
+                <li className="rounded-[14px] border border-white/15 bg-white/10 p-3.5">
                   <p className="font-semibold text-white">2. Apa dampaknya ke usaha saya?</p>
                   <p className="mt-0.5 text-[var(--spotlight-muted)]">
                     Proyeksi kenaikan HPP, penurunan margin, dan potensi dampak laba harian tiap
                     menu.
                   </p>
                 </li>
-                <li className="rounded-[10px] border border-white/15 bg-white/10 p-3">
+                <li className="rounded-[14px] border border-white/15 bg-white/10 p-3.5">
                   <p className="font-semibold text-white">3. Apa yang dapat saya lakukan?</p>
                   <p className="mt-0.5 text-[var(--spotlight-muted)]">
                     Bandingkan opsi naik harga atau tahan harga di Decision Simulator dengan panduan
@@ -130,8 +136,10 @@ export function LandingPage() {
           </div>
           <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
             <Card>
-              <ChefHat className="h-5 w-5 text-[var(--primary-text)]" aria-hidden="true" />
-              <h3 className="mt-3 text-sm font-semibold text-[var(--foreground)]">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]">
+                <ChefHat className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h3 className="mt-3.5 text-sm font-semibold text-[var(--foreground)]">
                 1. Bahan &amp; Resep (HPP)
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-[var(--foreground-muted)]">
@@ -140,8 +148,10 @@ export function LandingPage() {
               </p>
             </Card>
             <Card>
-              <AlertTriangle className="h-5 w-5 text-[var(--warning-text)]" aria-hidden="true" />
-              <h3 className="mt-3 text-sm font-semibold text-[var(--foreground)]">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-text)]">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h3 className="mt-3.5 text-sm font-semibold text-[var(--foreground)]">
                 2. Profit Risk Radar
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-[var(--foreground-muted)]">
@@ -150,8 +160,10 @@ export function LandingPage() {
               </p>
             </Card>
             <Card>
-              <Calculator className="h-5 w-5 text-[var(--primary-text)]" aria-hidden="true" />
-              <h3 className="mt-3 text-sm font-semibold text-[var(--foreground)]">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]">
+                <Calculator className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h3 className="mt-3.5 text-sm font-semibold text-[var(--foreground)]">
                 3. Decision Simulator
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-[var(--foreground-muted)]">
@@ -160,8 +172,10 @@ export function LandingPage() {
               </p>
             </Card>
             <Card>
-              <Wallet className="h-5 w-5 text-[var(--success-text)]" aria-hidden="true" />
-              <h3 className="mt-3 text-sm font-semibold text-[var(--foreground)]">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]">
+                <Wallet className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h3 className="mt-3.5 text-sm font-semibold text-[var(--foreground)]">
                 4. Laba vs Kas &amp; AI
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-[var(--foreground-muted)]">
@@ -173,7 +187,7 @@ export function LandingPage() {
         </section>
 
         {/* Honest Methodology & Disclaimer */}
-        <section className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-5 text-xs leading-relaxed text-[var(--foreground-muted)]">
+        <section className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-5 text-xs leading-relaxed text-[var(--foreground-muted)] shadow-[var(--shadow-sm)]">
           <div className="flex items-start gap-3">
             <ShieldCheck
               className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-text)]"

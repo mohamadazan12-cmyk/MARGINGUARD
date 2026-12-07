@@ -11,7 +11,7 @@ import { calculateProductHpp } from '../domain/hpp';
 import { getJakartaToday } from '../domain/pricing';
 import { areUnitsCompatible } from '../domain/units';
 import type { ExpenseType, PaymentMethod, Sale, Unit } from '../domain/types';
-import { formatDateId, formatNumberId, formatRp, generateId } from '../lib/format';
+import { formatDateId, formatNumberId, formatPct, formatRp, generateId } from '../lib/format';
 import {
   Button,
   Card,
@@ -222,11 +222,11 @@ export function FinancialsPage() {
     const manualHpp = saleManualHpp.trim() ? Number(saleManualHpp) : null;
 
     if (!Number.isInteger(qty) || qty <= 0) {
-      setSaleErr('Jumlah porsi terjual wajib bilangan bulat > 0.');
+      setSaleErr('Jumlah produk terjual harus bilangan bulat lebih dari 0.');
       return;
     }
     if (!Number.isFinite(sellPrice) || sellPrice <= 0) {
-      setSaleErr('Harga jual snapshot wajib angka lebih besar dari Rp0.');
+      setSaleErr('Harga jual harus lebih dari Rp0.');
       return;
     }
     if (manualHpp !== null && (!Number.isFinite(manualHpp) || manualHpp < 0)) {
@@ -347,8 +347,8 @@ export function FinancialsPage() {
   return (
     <div className="mg-page-enter space-y-5">
       <PageHeader
-        title="Keuangan (Penjualan, Pembelian & Arus Kas)"
-        subtitle="Satu pencatatan sederhana tanpa double-counting. Estimasi laba operasional dipisahkan jelas dari arus kas bersih, dengan HPP penjualan dikunci sebagai snapshot."
+        title="Keuangan Usaha"
+        subtitle="Catat penjualan, pembelian bahan, dan pengeluaran di satu tempat. Estimasi laba usaha dipisahkan dari uang masuk/keluar agar kondisi keuangan mudah dipahami."
         actions={
           <>
             <Button
@@ -367,7 +367,7 @@ export function FinancialsPage() {
               disabled={usableIngredients.length === 0}
               data-testid="btn-record-purchase"
             >
-              Catat Pembelian
+              Catat Pembelian Bahan
             </Button>
             <Button
               size="sm"
@@ -380,7 +380,7 @@ export function FinancialsPage() {
               }}
               data-testid="btn-record-expense"
             >
-              Catat Biaya
+              Catat Pengeluaran
             </Button>
             <Button
               size="sm"
@@ -401,7 +401,7 @@ export function FinancialsPage() {
       {/* Period & Search Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[11px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]">
+          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]">
             {(
               [
                 ['today', 'Hari ini'],
@@ -416,7 +416,7 @@ export function FinancialsPage() {
                 type="button"
                 aria-pressed={preset === v}
                 onClick={() => setPreset(v)}
-                className={`min-h-[34px] cursor-pointer rounded-[8px] px-2.5 text-xs font-medium transition-colors ${
+                className={`min-h-[34px] cursor-pointer rounded-full px-3 text-xs font-medium transition-colors ${
                   preset === v
                     ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
                     : 'text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
@@ -463,13 +463,63 @@ export function FinancialsPage() {
         </div>
       </div>
 
-      {/* Summary Strip */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard label="Omzet" value={formatRp(summary.revenueRp)} />
+      {/* Primary Business Financial Overview (8 Clear UMKM Metrics, Zero Decorative Bars) */}
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
-          label="Laba Operasional (Estimasi)"
-          value={formatRp(summary.estimatedOperatingProfitRp)}
-          sublabel={`Laba kotor ${formatRp(summary.grossProfitRp)} − Biaya ops ${formatRp(summary.operatingExpensesRp)}`}
+          label="Total Penjualan"
+          value={summary.hasData ? formatRp(summary.revenueRp) : 'Belum ada data'}
+          sublabel={
+            summary.hasData
+              ? `${summary.totalUnitsSold} porsi terjual • Biaya produksi (HPP): ${formatRp(summary.estimatedCogsRp)}`
+              : 'Belum ada transaksi penjualan pada periode ini.'
+          }
+        />
+        <KpiCard
+          label="Laba Kotor"
+          value={summary.hasData ? formatRp(summary.grossProfitRp) : 'Belum ada data'}
+          meterPct={
+            summary.weightedGrossMarginPct !== null
+              ? Math.max(0, Math.min(100, summary.weightedGrossMarginPct))
+              : null
+          }
+          meterLabel="Persentase keuntungan"
+          meterValue={
+            summary.weightedGrossMarginPct !== null
+              ? formatPct(summary.weightedGrossMarginPct)
+              : 'Belum dapat dihitung'
+          }
+          sublabel={
+            summary.hasData
+              ? `Penjualan ${formatRp(summary.revenueRp)} − Biaya produksi ${formatRp(summary.estimatedCogsRp)}`
+              : 'Dihitung otomatis dari penjualan dikurangi biaya produksi (HPP).'
+          }
+          tone={
+            summary.grossProfitRp < 0
+              ? 'danger'
+              : summary.grossProfitRp > 0
+                ? 'positive'
+                : 'neutral'
+          }
+        />
+        <KpiCard
+          label="Estimasi Laba Usaha"
+          value={summary.hasData ? formatRp(summary.estimatedOperatingProfitRp) : 'Belum ada data'}
+          meterPct={
+            summary.revenueRp > 0 && summary.estimatedOperatingProfitRp > 0
+              ? Math.min(100, (summary.estimatedOperatingProfitRp / summary.revenueRp) * 100)
+              : summary.revenueRp > 0
+                ? 0
+                : null
+          }
+          meterLabel={`Biaya operasional: ${formatRp(summary.operatingExpensesRp)}`}
+          meterValue={
+            summary.revenueRp > 0
+              ? summary.estimatedOperatingProfitRp < 0
+                ? 'Rugi'
+                : `${((summary.estimatedOperatingProfitRp / summary.revenueRp) * 100).toFixed(1).replace('.', ',')}% dari penjualan`
+              : 'Belum ada data'
+          }
+          sublabel="Estimasi sebelum pajak & biaya lain. Tidak menggandakan pembelian stok."
           tone={
             summary.estimatedOperatingProfitRp < 0
               ? 'danger'
@@ -479,14 +529,22 @@ export function FinancialsPage() {
           }
         />
         <KpiCard
-          label="Pembelian Stok Dibayar"
-          value={formatRp(summary.purchasesCashOutRp)}
-          sublabel="Langsung mengurangi arus kas"
-        />
-        <KpiCard
-          label="Kas Bersih Periode"
-          value={formatRp(summary.netCashflowRp)}
-          sublabel={`Masuk ${formatRp(summary.totalCashInRp)} − Keluar ${formatRp(summary.totalCashOutRp)}`}
+          label="Arus Kas Bersih"
+          value={summary.hasData ? formatRp(summary.netCashflowRp) : 'Belum ada data'}
+          meterPct={
+            summary.totalCashInRp > 0 && summary.netCashflowRp > 0
+              ? Math.min(100, (summary.netCashflowRp / summary.totalCashInRp) * 100)
+              : summary.hasData
+                ? 0
+                : null
+          }
+          meterLabel={`Uang masuk ${formatRp(summary.totalCashInRp)}`}
+          meterValue={`Uang keluar ${formatRp(summary.totalCashOutRp)}`}
+          sublabel={
+            summary.netCashflowRp < 0
+              ? 'Uang keluar lebih besar dari uang masuk (termasuk belanja stok bahan).'
+              : 'Selisih uang masuk & keluar periode ini (bukan saldo rekening).'
+          }
           tone={
             summary.netCashflowRp < 0
               ? 'danger'
@@ -497,17 +555,18 @@ export function FinancialsPage() {
         />
       </div>
 
-      {/* Ledger Category Tabs (Master Reference Solid Active Pill) */}
+      {/* Ledger Category Tabs (Oritics Full-Pill Filter Bar) */}
       <div
+        id="financials-ledger-section"
         role="group"
         aria-label="Kategori catatan keuangan"
-        className="flex flex-wrap gap-1.5 border-b border-[var(--border)] pb-3"
+        className="flex flex-wrap gap-2 pb-1"
       >
         {(
           [
             ['sales', `Penjualan (${filteredSales.length})`],
             ['purchases', `Pembelian Bahan (${filteredPurchases.length})`],
-            ['expenses', `Biaya (${filteredExpenses.length})`],
+            ['expenses', `Pengeluaran (${filteredExpenses.length})`],
             ['adjustments', `Modal / Prive (${filteredAdjustments.length})`],
           ] as Array<[FinTab, string]>
         ).map(([key, label]) => (
@@ -516,7 +575,7 @@ export function FinancialsPage() {
             type="button"
             aria-pressed={tab === key}
             onClick={() => setTab(key)}
-            className={`min-h-[38px] cursor-pointer rounded-[10px] border px-3.5 text-xs font-semibold transition-colors ${
+            className={`min-h-[38px] cursor-pointer rounded-full border px-4 text-xs font-semibold transition-colors ${
               tab === key
                 ? 'border-[var(--nav-active-bg)] bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[var(--shadow-xs)]'
                 : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
@@ -534,7 +593,7 @@ export function FinancialsPage() {
             {filteredSales.length === 0 ? (
               <EmptyState
                 title="Belum ada penjualan pada periode ini"
-                description="Catat penjualan per menu. HPP snapshot akan dikunci saat pencatatan agar histori tidak berubah saat harga bahan naik."
+                description="Catat penjualan per produk. Biaya produksi saat penjualan dikunci otomatis agar riwayat lama tidak ikut berubah ketika harga bahan naik."
               />
             ) : (
               <div className="overflow-x-auto">
@@ -543,10 +602,10 @@ export function FinancialsPage() {
                     <tr>
                       <th className="py-2 pr-3 font-medium">Tanggal</th>
                       <th className="py-2 pr-3 font-medium">Produk</th>
-                      <th className="py-2 pr-3 font-medium">Qty</th>
+                      <th className="py-2 pr-3 font-medium">Jumlah</th>
                       <th className="py-2 pr-3 font-medium">Harga Jual</th>
-                      <th className="py-2 pr-3 font-medium">HPP Snapshot</th>
-                      <th className="py-2 pr-3 font-medium">Omzet</th>
+                      <th className="py-2 pr-3 font-medium">Biaya Produksi Saat Penjualan</th>
+                      <th className="py-2 pr-3 font-medium">Total Penjualan</th>
                       <th className="py-2 pr-3 font-medium">Laba Kotor</th>
                       <th className="py-2 text-right font-medium">Aksi</th>
                     </tr>
@@ -854,7 +913,7 @@ export function FinancialsPage() {
         title="Catat Penjualan Produk"
         onClose={() => setSaleModalOpen(false)}
       >
-        <form onSubmit={handleSaleSubmit} className="space-y-4">
+        <form onSubmit={handleSaleSubmit} noValidate className="space-y-4">
           {saleErr && <InlineAlert tone="danger">{saleErr}</InlineAlert>}
 
           <div>
@@ -876,13 +935,13 @@ export function FinancialsPage() {
             >
               {usableProducts.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} ({formatRp(p.sellingPriceRp)})
+                  {p.name}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div>
               <label
                 htmlFor="sale-date"
@@ -904,7 +963,7 @@ export function FinancialsPage() {
                 htmlFor="sale-qty"
                 className="block text-xs font-semibold text-[var(--foreground-secondary)]"
               >
-                Qty Terjual *
+                Jumlah Terjual *
               </label>
               <input
                 id="sale-qty"
@@ -922,7 +981,7 @@ export function FinancialsPage() {
                 htmlFor="sale-price"
                 className="block text-xs font-semibold text-[var(--foreground-secondary)]"
               >
-                Harga Jual (Rp)
+                Harga Jual (Rp) *
               </label>
               <input
                 id="sale-price"
@@ -932,30 +991,60 @@ export function FinancialsPage() {
                 value={salePriceOverride}
                 onChange={(e) => setSalePriceOverride(e.target.value)}
                 className="mg-input mt-1 px-2.5 py-2"
+                required
               />
+              <p className="mt-1 text-[10.5px] text-[var(--foreground-muted)]">
+                Ubah di sini tidak mengubah harga bawaan produk.
+              </p>
             </div>
           </div>
+
+          {/* Live Total Sales Preview Before Saving */}
+          {(() => {
+            const parsedQty = Number(saleQty);
+            const parsedPrice = Number(salePriceOverride);
+            const validTotal =
+              Number.isInteger(parsedQty) &&
+              parsedQty > 0 &&
+              Number.isFinite(parsedPrice) &&
+              parsedPrice > 0;
+            if (!validTotal) return null;
+            return (
+              <div
+                data-testid="sale-total-preview"
+                className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] px-3.5 py-2.5 text-xs text-[var(--primary-text)] tabular-nums"
+              >
+                <span>
+                  Total Penjualan ({parsedQty} porsi × {formatRp(parsedPrice)})
+                </span>
+                <strong className="text-sm font-semibold">
+                  {formatRp(parsedQty * parsedPrice)}
+                </strong>
+              </div>
+            );
+          })()}
 
           {salePreviewHpp && (
             <div className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-xs text-[var(--foreground-secondary)]">
               {salePreviewHpp.status === 'complete' ? (
                 <p>
-                  HPP Snapshot yang akan dikunci untuk tanggal {saleDate}:{' '}
+                  Biaya produksi (HPP) saat penjualan untuk {formatDateId(saleDate)}:{' '}
                   <strong className="text-[var(--foreground)] tabular-nums">
                     {formatRp(salePreviewHpp.hppPerPortionRp)}/porsi
                   </strong>{' '}
-                  (tidak berubah bila harga bahan berubah di kemudian hari).
+                  — dikunci otomatis agar riwayat lama tetap utuh bila harga bahan naik nanti.
                 </p>
               ) : (
                 <div className="space-y-2">
                   <p className="font-semibold text-[var(--danger-text)]">
-                    HPP belum lengkap untuk tanggal {saleDate}: {salePreviewHpp.incompleteReasons[0]}
+                    Biaya produksi (HPP) belum lengkap untuk tanggal {formatDateId(saleDate)}:{' '}
+                    {salePreviewHpp.incompleteReasons[0]}
                   </p>
                   <label
                     htmlFor="sale-manual-hpp"
                     className="block font-medium text-[var(--foreground-secondary)]"
                   >
-                    Atau masukkan HPP Snapshot Manual (Rp/porsi) secara eksplisit:
+                    Atau masukkan biaya produksi manual (Rp/porsi) secara eksplisit:
                   </label>
                   <input
                     id="sale-manual-hpp"
@@ -1037,11 +1126,11 @@ export function FinancialsPage() {
                 return;
               }
               if (!Number.isFinite(sVal) || sVal <= 0) {
-                setEditErr('Harga jual wajib lebih besar dari Rp0.');
+                setEditErr('Harga jual harus lebih dari Rp0.');
                 return;
               }
               if (!Number.isFinite(hVal) || hVal < 0) {
-                setEditErr('HPP snapshot wajib angka >= Rp0.');
+                setEditErr('Biaya produksi (HPP) wajib angka Rp0 atau lebih.');
                 return;
               }
               if (!editReason.trim()) {
@@ -1101,7 +1190,7 @@ export function FinancialsPage() {
                   htmlFor="corr-hpp"
                   className="block text-xs font-semibold text-[var(--foreground-secondary)]"
                 >
-                  HPP Snapshot
+                  Biaya Produksi / Porsi
                 </label>
                 <input
                   id="corr-hpp"

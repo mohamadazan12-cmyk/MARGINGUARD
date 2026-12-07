@@ -11,6 +11,7 @@ import {
 } from '../services/aiFactValidator.js';
 import { buildAiChatMessages, compactTrustedContext } from '../services/aiPrompts.js';
 import {
+  AiDailyUserQuotaTracker,
   AiQuotaLimiter,
   AiRequestDeduplicator,
   AiResponseCache,
@@ -949,5 +950,146 @@ describe('Phase 1 Final Refinement — Section 19 Fact Validator, Gemini Adapter
     const longFpRes = await request(app).post('/api/ai/analyze').send(longFpReq);
     expect(longFpRes.status).toBe(200);
     expect(longFpRes.body.mode).toBe('ai_live');
+  });
+
+  it('FR-14 (Section 15): enforces real per-device daily AI quota (Asia/Jakarta 00:00 WIB reset, concurrent reservation, non-deduction on fallback/failure, survives cache clear)', async () => {
+    // 2026-12-05 23:59:00 WIB = 2026-12-05T16:59:00Z
+    let fakeNowMs = Date.parse('2026-12-05T16:59:00Z');
+    const tracker = new AiDailyUserQuotaTracker({
+      dailyLimit: 2,
+      nowFn: () => fakeNowMs,
+    });
+    const providerLimiter = new AiQuotaLimiter({ maxRpm: 20, maxRpd: 100, nowFn: () => fakeNowMs });
+
+    let failNextProviderCall = false;
+    let releaseSlow!: () => void;
+    let slowMode = false;
+    const mockFetch = vi.fn(async () => {
+      if (failNextProviderCall) {
+        return new Response('temporary upstream failure', { status: 503 });
+      }
+      if (slowMode) {
+        await new Promise<void>((resolve) => {
+          releaseSlow = resolve;
+        });
+      }
+      return geminiOkResponse(JSON.stringify(VALID_AI_JSON));
+    });
+
+    const adapter = new GeminiAdapter({
+      apiKey: 'AIza-secret-quota-test',
+      model: 'gemini-3.5-flash-lite',
+      enabled: true,
+      providerMode: 'gemini',
+      timeoutMs: 5000,
+      quotaLimiter: providerLimiter,
+      fetchFn: mockFetch,
+    });
+
+    const { app } = createApp({
+      aiAdapter: adapter,
+      aiQuotaLimiter: providerLimiter,
+      aiUserQuotaTracker: tracker,
+    });
+
+    const clientHeader = 'mg_device_test_001';
+
+    // 1. Default env has configurable AI_DAILY_USER_QUOTA = 20
+    expect(loadEnv({}).AI_DAILY_USER_QUOTA).toBe(20);
+    expect(loadEnv({ AI_DAILY_USER_QUOTA: '15' }).AI_DAILY_USER_QUOTA).toBe(15);
+
+    // 2. Initial health shows 0/2 used, 2 remaining, 00.00 WIB, Asia/Jakarta
+    const h0 = await request(app).get('/api/ai/health').set('X-MG-Client-Id', clientHeader);
+    expect(h0.status).toBe(200);
+    expect(h0.body.userQuota).toMatchObject({
+      used: 0,
+      limit: 2,
+      remaining: 2,
+      resetAtLabel: '00.00 WIB',
+      timezone: 'Asia/Jakarta',
+      dayKey: '2026-12-05',
+      scope: 'per_device',
+    });
+
+    // 3. Failed / fallback request MUST NOT decrement user quota, while still counting provider attempt
+    failNextProviderCall = true;
+    const failedRes = await request(app)
+      .post('/api/ai/analyze')
+      .set('X-MG-Client-Id', clientHeader)
+      .send({ ...SAMPLE_PUTRA_RISK_REQUEST, question: 'Pertanyaan saat gangguan' });
+    expect(failedRes.status).toBe(200);
+    expect(failedRes.body.mode).toBe('rule_fallback');
+    expect(failedRes.body.userQuota.used).toBe(0);
+    expect(failedRes.body.userQuota.remaining).toBe(2);
+    expect(providerLimiter.getSnapshot().rpdUsed).toBe(1);
+
+    // 4. Successful ai_live request #1 consumes 1 quota (1/2)
+    failNextProviderCall = false;
+    const ok1 = await request(app)
+      .post('/api/ai/analyze')
+      .set('X-MG-Client-Id', clientHeader)
+      .send({ ...SAMPLE_PUTRA_RISK_REQUEST, question: 'Pertanyaan 1' });
+    expect(ok1.status).toBe(200);
+    expect(ok1.body.mode).toBe('ai_live');
+    expect(ok1.body.userQuota.used).toBe(1);
+    expect(ok1.body.userQuota.remaining).toBe(1);
+
+    // 5. Cache hit for exact same request consumes 0 extra quota
+    const cached1 = await request(app)
+      .post('/api/ai/analyze')
+      .set('X-MG-Client-Id', clientHeader)
+      .send({ ...SAMPLE_PUTRA_RISK_REQUEST, question: 'Pertanyaan 1' });
+    expect(cached1.body.cacheHit).toBe(true);
+    expect(cached1.body.userQuota.used).toBe(1);
+
+    // 6. Clearing cache (simulating chat history deletion) MUST NOT reset daily user quota!
+    await request(app).post('/api/ai/cache/clear').send({ businessId: 'demo-putra' });
+    const hAfterClear = await request(app).get('/api/ai/health').set('X-MG-Client-Id', clientHeader);
+    expect(hAfterClear.body.userQuota.used).toBe(1);
+    expect(hAfterClear.body.userQuota.remaining).toBe(1);
+
+    // 7. Concurrent requests with only 1 slot remaining CANNOT exceed limit (2/2)!
+    slowMode = true;
+    const concA = request(app)
+      .post('/api/ai/analyze')
+      .set('X-MG-Client-Id', clientHeader)
+      .send({ ...SAMPLE_PUTRA_RISK_REQUEST, question: 'Pertanyaan bersamaan A' })
+      .then((r) => r);
+    // Wait briefly so concA enters reserve() before concB
+    await new Promise((r) => setTimeout(r, 25));
+    const concB = await request(app)
+      .post('/api/ai/analyze')
+      .set('X-MG-Client-Id', clientHeader)
+      .send({ ...SAMPLE_PUTRA_RISK_REQUEST, question: 'Pertanyaan bersamaan B' });
+    expect(concB.body.mode).toBe('rule_fallback');
+    expect(concB.body.quotaExhausted).toBe(true);
+    expect(concB.body.fallbackReason).toContain(
+      'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.'
+    );
+    releaseSlow();
+    const resA = await concA;
+    slowMode = false;
+    expect(resA.body.mode).toBe('ai_live');
+    expect(resA.body.userQuota.used).toBe(2);
+    expect(resA.body.userQuota.remaining).toBe(0);
+
+    // 8. Exhausted quota blocks subsequent requests with 0 upstream calls
+    const callsBeforeExhausted = mockFetch.mock.calls.length;
+    const blocked = await request(app)
+      .post('/api/ai/analyze')
+      .set('X-MG-Client-Id', clientHeader)
+      .send({ ...SAMPLE_PUTRA_RISK_REQUEST, question: 'Pertanyaan ke-3 setelah habis' });
+    expect(blocked.body.mode).toBe('rule_fallback');
+    expect(blocked.body.quotaExhausted).toBe(true);
+    expect(blocked.body.userQuota.used).toBe(2);
+    expect(blocked.body.userQuota.remaining).toBe(0);
+    expect(mockFetch.mock.calls.length).toBe(callsBeforeExhausted);
+
+    // 9. Advance clock past 00:00 WIB (2026-12-06 00:01:00 WIB = 2026-12-05T17:01:00Z) -> quota resets!
+    fakeNowMs = Date.parse('2026-12-05T17:01:00Z');
+    const hNextDay = await request(app).get('/api/ai/health').set('X-MG-Client-Id', clientHeader);
+    expect(hNextDay.body.userQuota.dayKey).toBe('2026-12-06');
+    expect(hNextDay.body.userQuota.used).toBe(0);
+    expect(hNextDay.body.userQuota.remaining).toBe(2);
   });
 });

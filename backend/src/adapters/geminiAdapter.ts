@@ -234,8 +234,8 @@ export class GeminiAdapter implements AiProviderAdapter {
         const dailyExhausted = /per\s*day|daily|requestsperday|rpd/i.test(errSnippet);
         throw new GeminiProviderError(
           dailyExhausted
-            ? 'Layanan AI sedang mencapai batas penggunaan harian. Berikut analisis otomatis berdasarkan data usaha Anda.'
-            : 'Layanan AI sedang mencapai batas penggunaan sementara. Berikut analisis otomatis berdasarkan data usaha Anda.',
+            ? 'Layanan AI sedang sibuk karena batas harian layanan tercapai. Silakan coba beberapa saat lagi.'
+            : 'Layanan AI sedang sibuk. Silakan coba beberapa saat lagi.',
           dailyExhausted ? 'GEMINI_429_DAILY_QUOTA' : 'GEMINI_429',
           429,
           retryAfterSec,

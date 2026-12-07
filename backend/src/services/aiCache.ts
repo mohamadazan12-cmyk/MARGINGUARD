@@ -239,7 +239,7 @@ export class AiQuotaLimiter {
         scope: 'rpm',
         retryAfterSec,
         reason:
-          'Layanan AI sedang mencapai batas penggunaan sementara per menit. Berikut analisis otomatis berdasarkan data usaha Anda.',
+          'Layanan AI sedang sibuk karena batas penggunaan sementara tercapai. Silakan coba beberapa saat lagi.',
       };
     }
 
@@ -271,5 +271,152 @@ export class AiQuotaLimiter {
     this.minuteTimestamps = [];
     this.currentDayKey = getPacificDateKey(this.nowFn());
     this.dayCount = 0;
+  }
+}
+
+export interface UserDailyQuotaSnapshot {
+  used: number;
+  limit: number;
+  remaining: number;
+  resetAtLabel: string;
+  timezone: 'Asia/Jakarta';
+  dayKey: string;
+  scope: 'per_device';
+  scopeNote: string;
+}
+
+export interface UserQuotaReservation {
+  allowed: boolean;
+  snapshot: UserDailyQuotaSnapshot;
+  commit: () => UserDailyQuotaSnapshot;
+  release: () => UserDailyQuotaSnapshot;
+}
+
+export function getJakartaDateKey(nowMs: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(nowMs));
+  } catch {
+    // UTC+7 fallback
+    return new Date(nowMs + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  }
+}
+
+interface ClientDailyBucket {
+  dayKey: string;
+  used: number;
+  pending: number;
+}
+
+/**
+ * Real application-level Daily AI Quota tracker (default 20 messages/day, resets 00:00 WIB / Asia/Jakarta).
+ * - Distinct from upstream Gemini provider RPM/RPD quota.
+ * - Uses atomic reservation (`used + pending < limit`) so concurrent requests cannot exceed dailyLimit.
+ * - Commits usage ONLY when an AI response succeeds with `mode === 'ai_live'`; failed, rejected, or rule_fallback
+ *   responses release the reservation without decrementing the user's quota.
+ * - Independent from chat history and response cache: deleting chat history or clearing cache NEVER resets quota.
+ * - LIMITATION: Scoped per device/client ID (or IP fallback) in single-instance server memory without server-side
+ *   user accounts or external database; restarts of the backend process reset the in-memory counter.
+ */
+export class AiDailyUserQuotaTracker {
+  private readonly dailyLimit: number;
+  private readonly maxClients: number;
+  private readonly nowFn: () => number;
+  private readonly buckets = new Map<string, ClientDailyBucket>();
+
+  constructor(options?: { dailyLimit?: number; maxClients?: number; nowFn?: () => number }) {
+    this.dailyLimit = Math.max(1, options?.dailyLimit ?? 20);
+    this.maxClients = Math.max(50, options?.maxClients ?? 2000);
+    this.nowFn = options?.nowFn ?? (() => Date.now());
+  }
+
+  private getOrCreateBucket(clientKey: string): ClientDailyBucket {
+    const todayKey = getJakartaDateKey(this.nowFn());
+    const existing = this.buckets.get(clientKey);
+    if (existing && existing.dayKey === todayKey) {
+      return existing;
+    }
+
+    if (this.buckets.size >= this.maxClients && !this.buckets.has(clientKey)) {
+      const oldest = this.buckets.keys().next().value;
+      if (oldest !== undefined) {
+        this.buckets.delete(oldest);
+      }
+    }
+
+    const fresh: ClientDailyBucket = {
+      dayKey: todayKey,
+      used: 0,
+      pending: 0,
+    };
+    this.buckets.set(clientKey, fresh);
+    return fresh;
+  }
+
+  getSnapshot(clientKey: string): UserDailyQuotaSnapshot {
+    const bucket = this.getOrCreateBucket(clientKey);
+    const remaining = Math.max(0, this.dailyLimit - bucket.used);
+    return {
+      used: bucket.used,
+      limit: this.dailyLimit,
+      remaining,
+      resetAtLabel: '00.00 WIB',
+      timezone: 'Asia/Jakarta',
+      dayKey: bucket.dayKey,
+      scope: 'per_device',
+      scopeNote: 'Kuota berlaku per perangkat pada sesi server aktif.',
+    };
+  }
+
+  reserve(clientKey: string): UserQuotaReservation {
+    const bucket = this.getOrCreateBucket(clientKey);
+    const reservedDayKey = bucket.dayKey;
+
+    if (bucket.used + bucket.pending >= this.dailyLimit) {
+      const snap = this.getSnapshot(clientKey);
+      return {
+        allowed: false,
+        snapshot: snap,
+        commit: () => this.getSnapshot(clientKey),
+        release: () => this.getSnapshot(clientKey),
+      };
+    }
+
+    bucket.pending += 1;
+    let settled = false;
+
+    return {
+      allowed: true,
+      snapshot: this.getSnapshot(clientKey),
+      commit: () => {
+        if (!settled) {
+          settled = true;
+          const current = this.getOrCreateBucket(clientKey);
+          if (current.dayKey === reservedDayKey) {
+            current.pending = Math.max(0, current.pending - 1);
+            current.used = Math.min(this.dailyLimit, current.used + 1);
+          }
+        }
+        return this.getSnapshot(clientKey);
+      },
+      release: () => {
+        if (!settled) {
+          settled = true;
+          const current = this.getOrCreateBucket(clientKey);
+          if (current.dayKey === reservedDayKey) {
+            current.pending = Math.max(0, current.pending - 1);
+          }
+        }
+        return this.getSnapshot(clientKey);
+      },
+    };
+  }
+
+  reset(): void {
+    this.buckets.clear();
   }
 }

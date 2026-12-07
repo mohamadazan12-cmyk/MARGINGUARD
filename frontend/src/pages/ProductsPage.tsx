@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calculator, Edit3, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../app/AppProvider';
 import { calculateProductHpp, calculateTargetPrice } from '../domain/hpp';
 import { getJakartaToday } from '../domain/pricing';
-import { areUnitsCompatible } from '../domain/units';
+import { convertUnit } from '../domain/units';
+import { roundToDecimals } from '../domain/math';
 import type { Product, Unit } from '../domain/types';
 import { formatNumberId, formatPct, formatRp } from '../lib/format';
 import {
@@ -15,14 +16,25 @@ import {
   Modal,
   PageHeader,
   StatusBadge,
+  TickMeter,
 } from '../components/ui';
 
-const ALL_UNITS: Unit[] = ['kg', 'g', 'l', 'ml', 'pcs', 'unit'];
-
 interface DraftRecipeRow {
+  rowKey: string;
   ingredientId: string;
   quantity: string;
-  unit: Unit;
+}
+
+function parseLocaleNumber(raw: string): number {
+  const cleaned = raw.trim().replace(',', '.');
+  if (!cleaned) return Number.NaN;
+  return Number(cleaned);
+}
+
+function formatBaseUnitLabel(unit: Unit): string {
+  if (unit === 'l') return 'liter';
+  if (unit === 'pcs') return 'buah/pcs';
+  return unit;
 }
 
 export function ProductsPage() {
@@ -40,12 +52,17 @@ export function ProductsPage() {
   const navigate = useNavigate();
 
   const today = getJakartaToday();
+  const rowSeqRef = useRef(0);
+  const nextRowKey = () => {
+    rowSeqRef.current += 1;
+    return `row-${rowSeqRef.current}`;
+  };
+
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [prodName, setProdName] = useState('');
   const [sellingPriceStr, setSellingPriceStr] = useState('');
-  const [pricingMode, setPricingMode] = useState<'portion' | 'batch'>('portion');
-  const [batchYieldStr, setBatchYieldStr] = useState('1');
+  const [sellingPriceError, setSellingPriceError] = useState<string | null>(null);
   const [extraCostStr, setExtraCostStr] = useState('0');
   const [assumedVolStr, setAssumedVolStr] = useState('');
   const [targetMarginStr, setTargetMarginStr] = useState('');
@@ -78,8 +95,7 @@ export function ProductsPage() {
     setEditingId(undefined);
     setProdName('');
     setSellingPriceStr('');
-    setPricingMode('portion');
-    setBatchYieldStr('1');
+    setSellingPriceError(null);
     setExtraCostStr('0');
     setAssumedVolStr('');
     setTargetMarginStr(
@@ -89,9 +105,9 @@ export function ProductsPage() {
       usableIngredients[0]
         ? [
             {
+              rowKey: nextRowKey(),
               ingredientId: usableIngredients[0].id,
-              quantity: '1',
-              unit: usableIngredients[0].baseUnit,
+              quantity: usableIngredients[0].baseUnit === 'pcs' ? '1' : '0.1',
             },
           ]
         : []
@@ -102,20 +118,31 @@ export function ProductsPage() {
 
   const openEditModal = (prod: Product) => {
     const items = activeRecipeItems.filter((r) => r.productId === prod.id);
+    const oldYield = prod.batchYield > 1 ? prod.batchYield : 1;
     setEditingId(prod.id);
     setProdName(prod.name);
-    setSellingPriceStr(String(prod.sellingPriceRp));
-    setPricingMode(prod.pricingMode);
-    setBatchYieldStr(String(prod.batchYield));
-    setExtraCostStr(String(prod.extraProductionCostRp));
+    setSellingPriceStr(prod.sellingPriceRp > 0 ? String(prod.sellingPriceRp) : '');
+    setSellingPriceError(null);
+    setExtraCostStr(
+      String(oldYield > 1 ? roundToDecimals(prod.extraProductionCostRp / oldYield, 2) : prod.extraProductionCostRp)
+    );
     setAssumedVolStr(prod.assumedDailyVolume != null ? String(prod.assumedDailyVolume) : '');
     setTargetMarginStr(prod.targetMarginPct != null ? String(prod.targetMarginPct) : '');
     setRows(
-      items.map((i) => ({
-        ingredientId: i.ingredientId,
-        quantity: String(i.quantity),
-        unit: i.unit,
-      }))
+      items.map((i) => {
+        const ing = activeIngredients.find((a) => a.id === i.ingredientId);
+        let qty = i.quantity;
+        if (ing && i.unit !== ing.baseUnit) {
+          const conv = convertUnit(i.quantity, i.unit, ing.baseUnit);
+          if (conv.ok) qty = conv.value;
+        }
+        if (oldYield > 1) qty = qty / oldYield;
+        return {
+          rowKey: nextRowKey(),
+          ingredientId: i.ingredientId,
+          quantity: String(roundToDecimals(qty, 6)),
+        };
+      })
     );
     setFormError(null);
     setEditorOpen(true);
@@ -124,23 +151,28 @@ export function ProductsPage() {
   const handleSaveProduct = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setSellingPriceError(null);
 
-    const sellingPrice = Number(sellingPriceStr);
-    const yieldNum = pricingMode === 'portion' ? 1 : Number(batchYieldStr);
-    const extraCost = Number(extraCostStr || '0');
-    const assumedVol = assumedVolStr.trim() ? Number(assumedVolStr) : null;
-    const targetMargin = targetMarginStr.trim() ? Number(targetMarginStr) : null;
+    const sellingPrice = parseLocaleNumber(sellingPriceStr);
+    const extraCost = extraCostStr.trim() === '' ? 0 : parseLocaleNumber(extraCostStr);
+    const assumedVol = assumedVolStr.trim() ? parseLocaleNumber(assumedVolStr) : null;
+    const targetMargin = targetMarginStr.trim() ? parseLocaleNumber(targetMarginStr) : null;
 
     if (!prodName.trim()) {
       setFormError('Nama produk wajib diisi.');
       return;
     }
-    if (!Number.isInteger(yieldNum) || yieldNum <= 0) {
-      setFormError('Jumlah hasil produksi (yield) wajib bilangan bulat > 0.');
+    if (!sellingPriceStr.trim() || !Number.isFinite(sellingPrice) || sellingPrice <= 0) {
+      setSellingPriceError('Harga jual harus lebih dari Rp0.');
+      setFormError('Harga jual harus lebih dari Rp0.');
       return;
     }
-    if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
-      setFormError('Harga jual harus angka valid >= 0.');
+    if (!Number.isFinite(extraCost) || extraCost < 0) {
+      setFormError('Biaya produksi tambahan per porsi tidak boleh negatif.');
+      return;
+    }
+    if (assumedVol !== null && (!Number.isInteger(assumedVol) || assumedVol < 0)) {
+      setFormError('Perkiraan penjualan harian harus bilangan bulat 0 atau lebih.');
       return;
     }
     if (rows.length === 0) {
@@ -151,18 +183,21 @@ export function ProductsPage() {
       targetMargin !== null &&
       (!Number.isFinite(targetMargin) || targetMargin < 0 || targetMargin >= 100)
     ) {
-      setFormError('Target margin harus di antara 0% sampai 99,99%.');
+      setFormError('Target persentase keuntungan harus di antara 0% sampai 99,99%.');
       return;
     }
 
-    const parsedItems = rows.map((r) => ({
-      ingredientId: r.ingredientId,
-      quantity: Number(r.quantity),
-      unit: r.unit,
-    }));
+    const parsedItems = rows.map((r) => {
+      const ing = usableIngredients.find((u) => u.id === r.ingredientId);
+      return {
+        ingredientId: r.ingredientId,
+        quantity: parseLocaleNumber(r.quantity),
+        unit: (ing?.baseUnit ?? 'kg') as Unit,
+      };
+    });
 
     if (parsedItems.some((i) => !Number.isFinite(i.quantity) || i.quantity <= 0)) {
-      setFormError('Semua takaran bahan harus lebih besar dari 0.');
+      setFormError('Semua takaran bahan dalam resep harus lebih besar dari 0.');
       return;
     }
 
@@ -178,8 +213,8 @@ export function ProductsPage() {
       productId: editingId,
       name: prodName,
       sellingPriceRp: sellingPrice,
-      pricingMode,
-      batchYield: yieldNum,
+      pricingMode: 'portion',
+      batchYield: 1,
       extraProductionCostRp: extraCost,
       assumedDailyVolume: assumedVol,
       targetMarginPct: targetMargin,
@@ -199,7 +234,7 @@ export function ProductsPage() {
     <div className="mg-page-enter space-y-5">
       <PageHeader
         title="Produk & Resep (Hitung HPP)"
-        subtitle="HPP adalah biaya untuk menghasilkan satu porsi produk — dihitung transparan berdasarkan harga beli terakhir bahan baku Anda."
+        subtitle="HPP adalah biaya yang diperlukan untuk membuat satu porsi produk — dihitung otomatis dari harga beli terakhir bahan baku Anda."
         actions={
           <Button
             onClick={openCreateModal}
@@ -266,16 +301,12 @@ export function ProductsPage() {
                       <StatusBadge tone={calc.status === 'complete' ? 'success' : 'danger'}>
                         {calc.status === 'complete' ? 'HPP Lengkap' : 'HPP belum lengkap'}
                       </StatusBadge>
-                      <StatusBadge tone="neutral">
-                        {prod.pricingMode === 'batch'
-                          ? `Batch (${prod.batchYield} porsi)`
-                          : 'Per porsi'}
-                      </StatusBadge>
+                      <StatusBadge tone="neutral">Resep 1 porsi</StatusBadge>
                     </div>
                     <p className="mt-1 text-xs text-[var(--foreground-muted)]">
-                      {calc.costBasisLabel} • Versi resep v{prod.recipeVersion}
+                      {calc.costBasisLabel} • Revisi resep ke-{prod.recipeVersion}
                       {prod.assumedDailyVolume
-                        ? ` • Asumsi volume ${prod.assumedDailyVolume} porsi/hari`
+                        ? ` • Perkiraan penjualan ${prod.assumedDailyVolume} porsi/hari`
                         : ''}
                     </p>
                   </div>
@@ -327,36 +358,33 @@ export function ProductsPage() {
                   </InlineAlert>
                 )}
 
-                {/* Headline numbers (Larger Editorial Hierarchy) */}
+                {/* Headline numbers (Hybrid Oritics Display Numerals + Pill-Tick Margin Meter) */}
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+                  <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
                     <p className="text-xs font-medium text-[var(--foreground-muted)]">
                       Harga Jual Aktual
                     </p>
-                    <p className="mt-1.5 text-2xl font-semibold tracking-[-0.02em] text-[var(--foreground)] tabular-nums">
+                    <p className="mg-kpi-num mt-1.5 text-[1.6rem] font-normal text-[var(--foreground)]">
                       {formatRp(prod.sellingPriceRp)}
                     </p>
                   </div>
-                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+                  <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
                     <p className="text-xs font-medium text-[var(--foreground-muted)]">HPP / Porsi</p>
                     <p
                       data-testid={`product-hpp-${prod.id}`}
-                      className="mt-1.5 text-2xl font-semibold tracking-[-0.02em] text-[var(--foreground)] tabular-nums"
+                      className="mg-kpi-num mt-1.5 text-[1.6rem] font-normal text-[var(--foreground)]"
                     >
-                      {calc.hppPerPortionRp !== null ? formatRp(calc.hppPerPortionRp) : 'N/A'}
+                      {calc.hppPerPortionRp !== null
+                        ? formatRp(calc.hppPerPortionRp)
+                        : 'Belum dapat dihitung'}
                     </p>
-                    {prod.batchYield > 1 && calc.hppPerBatchRp !== null && (
-                      <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)] tabular-nums">
-                        Total batch: {formatRp(calc.hppPerBatchRp)}
-                      </p>
-                    )}
                   </div>
-                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+                  <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
                     <p className="text-xs font-medium text-[var(--foreground-muted)]">
-                      Laba Kotor / Porsi
+                      Keuntungan Kotor / Porsi
                     </p>
                     <p
-                      className={`mt-1.5 text-2xl font-semibold tracking-[-0.02em] tabular-nums ${
+                      className={`mg-kpi-num mt-1.5 text-[1.6rem] font-normal ${
                         calc.grossProfitPerPortionRp !== null && calc.grossProfitPerPortionRp <= 0
                           ? 'text-[var(--danger-text)]'
                           : 'text-[var(--success-text)]'
@@ -364,19 +392,58 @@ export function ProductsPage() {
                     >
                       {calc.grossProfitPerPortionRp !== null
                         ? formatRp(calc.grossProfitPerPortionRp)
-                        : 'N/A'}
+                        : 'Belum dapat dihitung'}
                     </p>
                   </div>
-                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
-                    <p className="text-xs font-medium text-[var(--foreground-muted)]">
-                      Margin Kotor
-                    </p>
-                    <p className="mt-1.5 text-2xl font-semibold tracking-[-0.02em] text-[var(--foreground)] tabular-nums">
+                  <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-[var(--foreground-muted)]">
+                        Persentase Keuntungan
+                      </p>
+                      {effectiveTarget !== null && (
+                        <span className="text-[11px] text-[var(--foreground-subtle)] tabular-nums">
+                          Target {effectiveTarget}%
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`mg-kpi-num mt-1.5 text-[1.6rem] font-normal ${
+                        calc.grossMarginPct !== null && calc.grossMarginPct < 0
+                          ? 'text-[var(--danger-text)]'
+                          : 'text-[var(--foreground)]'
+                      }`}
+                    >
                       {formatPct(calc.grossMarginPct)}
                     </p>
-                    {effectiveTarget !== null && (
-                      <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)] tabular-nums">
-                        Target: {effectiveTarget}%
+                    {calc.grossMarginPct !== null ? (
+                      <div className="mt-2.5 space-y-1.5">
+                        <TickMeter
+                          percent={Math.max(0, Math.min(100, calc.grossMarginPct))}
+                          targetPct={effectiveTarget}
+                          ticks={20}
+                          ariaLabel={`Persentase keuntungan ${prod.name}`}
+                          tone={
+                            calc.grossMarginPct <= 0
+                              ? 'danger'
+                              : effectiveTarget !== null && calc.grossMarginPct < effectiveTarget
+                                ? 'warning'
+                                : 'positive'
+                          }
+                          heightClass="h-2.5"
+                        />
+                        <p className="text-[11px] font-medium text-[var(--foreground-muted)]">
+                          {calc.grossMarginPct <= 0
+                            ? 'Rugi — harga jual di bawah atau sama dengan HPP'
+                            : effectiveTarget === null
+                              ? 'Target keuntungan belum diatur'
+                              : calc.grossMarginPct >= effectiveTarget
+                                ? 'Target tercapai'
+                                : `Di bawah target (${(effectiveTarget - calc.grossMarginPct).toFixed(1).replace('.', ',')} poin)`}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-[11px] text-[var(--foreground-muted)]">
+                        Lengkapi harga bahan &amp; harga jual untuk menghitung.
                       </p>
                     )}
                   </div>
@@ -391,9 +458,7 @@ export function ProductsPage() {
                         <th className="py-2 pr-3 font-medium">Takaran</th>
                         <th className="py-2 pr-3 font-medium">Harga Beli Terakhir</th>
                         <th className="py-2 pr-3 font-medium">Cara Pantau</th>
-                        <th className="py-2 text-right font-medium">
-                          Biaya ({prod.batchYield > 1 ? 'Batch' : 'Porsi'})
-                        </th>
+                        <th className="py-2 text-right font-medium">Biaya / Porsi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
@@ -430,7 +495,9 @@ export function ProductsPage() {
                             )}
                           </td>
                           <td className="py-2.5 text-right font-medium">
-                            {item.itemCostBatchRp !== null ? formatRp(item.itemCostBatchRp) : 'N/A'}
+                            {item.itemCostPerPortionRp !== null
+                              ? formatRp(item.itemCostPerPortionRp)
+                              : 'Belum dapat dihitung'}
                           </td>
                         </tr>
                       ))}
@@ -439,7 +506,7 @@ export function ProductsPage() {
                           className="px-2 py-2.5 font-medium text-[var(--foreground-secondary)]"
                           colSpan={4}
                         >
-                          Biaya Produksi Tambahan (gas, listrik, bumbu pelengkap per batch)
+                          Biaya Produksi Tambahan / Porsi (gas, listrik, bumbu pelengkap)
                         </td>
                         <td className="px-2 py-2.5 text-right font-semibold">
                           {formatRp(prod.extraProductionCostRp)}
@@ -483,8 +550,13 @@ export function ProductsPage() {
         title={editingId ? 'Edit Produk & Resep' : 'Tambah Produk & Resep Baru'}
         onClose={() => setEditorOpen(false)}
       >
-        <form onSubmit={handleSaveProduct} className="space-y-4">
+        <form onSubmit={handleSaveProduct} noValidate className="space-y-4">
           {formError && <InlineAlert tone="danger">{formError}</InlineAlert>}
+
+          <InlineAlert tone="info">
+            Masukkan takaran bahan untuk membuat <strong>1 porsi produk</strong>. Satuan otomatis
+            mengikuti satuan utama bahan baku yang Anda pilih.
+          </InlineAlert>
 
           <div>
             <label
@@ -504,7 +576,7 @@ export function ProductsPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="prod-sell"
@@ -515,20 +587,36 @@ export function ProductsPage() {
               <input
                 id="prod-sell"
                 type="number"
-                min="0"
+                min="1"
                 step="1"
                 value={sellingPriceStr}
-                onChange={(e) => setSellingPriceStr(e.target.value)}
+                onChange={(e) => {
+                  setSellingPriceStr(e.target.value);
+                  if (sellingPriceError) setSellingPriceError(null);
+                }}
+                aria-invalid={Boolean(sellingPriceError)}
+                aria-describedby={sellingPriceError ? 'prod-sell-error' : undefined}
+                placeholder="12000"
                 className="mg-input mt-1 px-3 py-2"
                 required
               />
+              {sellingPriceError && (
+                <p
+                  id="prod-sell-error"
+                  data-testid="prod-sell-error"
+                  role="alert"
+                  className="mt-1 text-xs font-medium text-[var(--danger-text)]"
+                >
+                  {sellingPriceError}
+                </p>
+              )}
             </div>
             <div>
               <label
                 htmlFor="prod-extra"
                 className="block text-xs font-semibold text-[var(--foreground-secondary)]"
               >
-                Biaya Produksi Tambahan / Batch (Rp)
+                Biaya Produksi Tambahan / Porsi (Rp)
               </label>
               <input
                 id="prod-extra"
@@ -537,60 +625,19 @@ export function ProductsPage() {
                 step="1"
                 value={extraCostStr}
                 onChange={(e) => setExtraCostStr(e.target.value)}
+                placeholder="0 (boleh nol)"
                 className="mg-input mt-1 px-3 py-2"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="prod-mode"
-                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
-              >
-                Mode Resep
-              </label>
-              <select
-                id="prod-mode"
-                value={pricingMode}
-                onChange={(e) => {
-                  const m = e.target.value as 'portion' | 'batch';
-                  setPricingMode(m);
-                  if (m === 'portion') setBatchYieldStr('1');
-                }}
-                className="mg-select mt-1 px-3 py-2"
-              >
-                <option value="portion">Per Porsi (yield = 1)</option>
-                <option value="batch">Per Batch (beberapa porsi)</option>
-              </select>
-            </div>
-            <div>
-              <label
-                htmlFor="prod-yield"
-                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
-              >
-                Yield (jumlah porsi)
-              </label>
-              <input
-                id="prod-yield"
-                type="number"
-                min="1"
-                step="1"
-                disabled={pricingMode === 'portion'}
-                value={pricingMode === 'portion' ? '1' : batchYieldStr}
-                onChange={(e) => setBatchYieldStr(e.target.value)}
-                className="mg-input mt-1 px-3 py-2"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="prod-vol"
                 className="block text-xs font-semibold text-[var(--foreground-secondary)]"
               >
-                Asumsi Volume Harian (opsional)
+                Perkiraan Penjualan Harian (porsi, opsional)
               </label>
               <input
                 id="prod-vol"
@@ -608,7 +655,7 @@ export function ProductsPage() {
                 htmlFor="prod-target"
                 className="block text-xs font-semibold text-[var(--foreground-secondary)]"
               >
-                Target Margin Produk % (opsional)
+                Target Persentase Keuntungan % (opsional)
               </label>
               <input
                 id="prod-target"
@@ -624,96 +671,97 @@ export function ProductsPage() {
             </div>
           </div>
 
-          {/* Recipe Rows */}
+          {/* Recipe Rows — 1-Portion Single-Unit Consistent Input */}
           <div className="space-y-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-[var(--foreground)]">
-                Daftar Bahan dalam Resep
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-[var(--foreground)]">
+                  Kebutuhan Bahan untuk 1 Porsi
+                </p>
+                <p className="text-[11px] text-[var(--foreground-muted)]">
+                  Contoh: 100 gram = 0,1 kg • 50 gram = 0,05 kg • 250 ml = 0,25 liter
+                </p>
+              </div>
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => {
-                  const first = usableIngredients[0];
+                  const first =
+                    usableIngredients.find(
+                      (u) => !rows.some((existing) => existing.ingredientId === u.id)
+                    ) ?? usableIngredients[0];
                   if (!first) return;
                   setRows((prev) => [
                     ...prev,
-                    { ingredientId: first.id, quantity: '1', unit: first.baseUnit },
+                    {
+                      rowKey: nextRowKey(),
+                      ingredientId: first.id,
+                      quantity: first.baseUnit === 'pcs' ? '1' : '0.1',
+                    },
                   ]);
                 }}
               >
-                + Tambah Baris
+                + Tambah Bahan
               </Button>
             </div>
 
             {rows.map((row, idx) => {
               const ing = usableIngredients.find((i) => i.id === row.ingredientId);
-              const compatibleUnits = ing
-                ? ALL_UNITS.filter((u) => areUnitsCompatible(u, ing.baseUnit))
-                : ALL_UNITS;
+              const unitText = ing ? formatBaseUnitLabel(ing.baseUnit) : 'kg';
 
               return (
-                <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                <div key={row.rowKey} className="grid grid-cols-12 items-center gap-2">
                   <select
                     aria-label={`Bahan baris ${idx + 1}`}
                     value={row.ingredientId}
                     onChange={(e) => {
-                      const nextIng = usableIngredients.find((i) => i.id === e.target.value);
+                      const nextId = e.target.value;
                       setRows((prev) =>
-                        prev.map((r, i) =>
-                          i === idx
-                            ? {
-                                ...r,
-                                ingredientId: e.target.value,
-                                unit: nextIng ? nextIng.baseUnit : r.unit,
-                              }
-                            : r
+                        prev.map((r) =>
+                          r.rowKey === row.rowKey ? { ...r, ingredientId: nextId } : r
                         )
                       );
                     }}
-                    className="mg-select col-span-5 px-2 py-2 text-xs"
+                    className="mg-select col-span-6 px-2.5 py-2 text-xs"
                   >
                     {usableIngredients.map((i) => (
                       <option key={i.id} value={i.id}>
-                        {i.name} ({i.baseUnit})
+                        {i.name} ({formatBaseUnitLabel(i.baseUnit)})
                       </option>
                     ))}
                   </select>
-                  <input
-                    aria-label={`Takaran baris ${idx + 1}`}
-                    type="number"
-                    step="any"
-                    min="0.001"
-                    value={row.quantity}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r))
-                      )
-                    }
-                    className="mg-input col-span-3 px-2 py-2 text-xs"
-                  />
-                  <select
-                    aria-label={`Satuan baris ${idx + 1}`}
-                    value={row.unit}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((r, i) =>
-                          i === idx ? { ...r, unit: e.target.value as Unit } : r
-                        )
-                      )
-                    }
-                    className="mg-select col-span-3 px-2 py-2 text-xs"
-                  >
-                    {compatibleUnits.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="col-span-5 flex items-center gap-1.5">
+                    <input
+                      aria-label={`Takaran baris ${idx + 1}`}
+                      type="text"
+                      inputMode="decimal"
+                      value={row.quantity}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (/^[0-9]*[.,]?[0-9]*$/.test(val)) {
+                          setRows((prev) =>
+                            prev.map((r) =>
+                              r.rowKey === row.rowKey ? { ...r, quantity: val } : r
+                            )
+                          );
+                        }
+                      }}
+                      placeholder="0.05"
+                      className="mg-input min-w-0 flex-1 px-2.5 py-2 text-xs tabular-nums"
+                    />
+                    <span
+                      data-testid={`recipe-unit-badge-${idx}`}
+                      className="shrink-0 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs font-semibold text-[var(--foreground-secondary)]"
+                    >
+                      {unitText}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     aria-label={`Hapus baris ${idx + 1}`}
-                    onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
+                    onClick={() =>
+                      setRows((prev) => prev.filter((r) => r.rowKey !== row.rowKey))
+                    }
                     className="col-span-1 flex h-9 cursor-pointer items-center justify-center rounded-[6px] text-[var(--foreground-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />

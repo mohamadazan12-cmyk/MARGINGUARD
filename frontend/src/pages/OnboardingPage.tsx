@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../app/AppProvider';
 import { fetchMarketRegions } from '../services/apiClient';
 import type { ReferenceRegion, Region } from '../domain/types';
-import { Button, Card, InlineAlert, PageHeader } from '../components/ui';
+import { BrandMark, Button, Card, InlineAlert, PageHeader } from '../components/ui';
 
 const BUSINESS_TYPES = [
   'Mi Ayam / Bakso',
@@ -136,17 +136,34 @@ export function OnboardingPage() {
   };
 
   return (
-    <main className="mg-page-enter min-h-dvh bg-transparent px-4 py-8 text-[var(--foreground)]">
-      <div className="mx-auto max-w-2xl space-y-5">
-        <PageHeader
-          title="Setup Profil Usaha Baru"
-          subtitle="Profil lokal dimulai kosong tanpa data simulasi. Seluruh data tersimpan lokal di browser perangkat ini."
-          actions={
-            <Button variant="secondary" size="sm" onClick={() => navigate('/')}>
-              Kembali
-            </Button>
-          }
-        />
+    <div className="min-h-dvh bg-transparent text-[var(--foreground)]">
+      <header className="border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-15 max-w-2xl items-center justify-between gap-3 px-4">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="flex cursor-pointer items-center gap-2.5 text-left"
+          >
+            <BrandMark size="sm" />
+            <div>
+              <p className="text-sm font-semibold tracking-tight text-[var(--foreground)]">
+                MarginGuard 2.0
+              </p>
+              <p className="text-[11px] text-[var(--foreground-muted)]">Jaga Untung Usaha</p>
+            </div>
+          </button>
+          <Button variant="secondary" size="sm" onClick={() => navigate('/')}>
+            Kembali
+          </Button>
+        </div>
+      </header>
+
+      <main className="mg-page-enter px-4 py-8">
+        <div className="mx-auto max-w-2xl space-y-5">
+          <PageHeader
+            title="Setup Profil Usaha Baru"
+            subtitle="Profil lokal dimulai kosong tanpa data simulasi. Seluruh data tersimpan lokal di browser perangkat ini."
+          />
 
         <Card>
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
@@ -215,7 +232,7 @@ export function OnboardingPage() {
             </div>
 
             {/* Reference Region */}
-            <fieldset className="space-y-3 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+            <fieldset className="space-y-3 rounded-[16px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
               <legend className="px-1 text-sm font-semibold text-[var(--foreground)]">
                 Wilayah Referensi Harga Pasar (PIHPS)
               </legend>
@@ -318,7 +335,7 @@ export function OnboardingPage() {
             </fieldset>
 
             {/* Optional Target Margin */}
-            <fieldset className="space-y-3 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
+            <fieldset className="space-y-3 rounded-[16px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
               <legend className="px-1 text-sm font-semibold text-[var(--foreground)]">
                 Target Margin Kotor (opsional)
               </legend>
@@ -385,7 +402,8 @@ export function OnboardingPage() {
             </div>
           </form>
         </Card>
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   );
 }

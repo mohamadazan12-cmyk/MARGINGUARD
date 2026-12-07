@@ -1,6 +1,6 @@
 export function formatRp(value: number | null | undefined, options?: { showSign?: boolean }): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'N/A';
+    return 'Belum dapat dihitung';
   }
   const rounded = Math.round(value);
   const abs = Math.abs(rounded);
@@ -15,7 +15,7 @@ export function formatPct(
   options?: { suffix?: string; showSign?: boolean }
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'N/A';
+    return 'Belum dapat dihitung';
   }
   const suffix = options?.suffix ?? '%';
   const sign = options?.showSign && value > 0 ? '+' : value < 0 ? '-' : '';
@@ -25,9 +25,9 @@ export function formatPct(
 
 export function formatNumberId(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'N/A';
+    return 'Belum dapat dihitung';
   }
-  return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 }).format(value);
 }
 
 export function formatDateId(dateStr: string | null | undefined): string {

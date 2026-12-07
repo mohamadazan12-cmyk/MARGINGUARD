@@ -257,13 +257,13 @@ export function MarketPage() {
           <Card className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-[var(--foreground)]">Komoditas</h2>
-              <div className="flex rounded-[8px] border border-[var(--border)] bg-[var(--surface-muted)] p-0.5 text-xs">
+              <div className="flex rounded-full border border-[var(--border)] bg-[var(--surface-muted)] p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setFilterScope('mapped')}
-                  className={`cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors ${
+                  className={`cursor-pointer rounded-full px-3 py-1 font-medium transition-colors ${
                     filterScope === 'mapped'
-                      ? 'bg-[var(--surface)] text-[var(--foreground)] shadow-[var(--shadow-xs)]'
+                      ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[var(--shadow-xs)]'
                       : 'text-[var(--foreground-muted)]'
                   }`}
                 >
@@ -272,9 +272,9 @@ export function MarketPage() {
                 <button
                   type="button"
                   onClick={() => setFilterScope('all')}
-                  className={`cursor-pointer rounded-[6px] px-2.5 py-1 font-medium transition-colors ${
+                  className={`cursor-pointer rounded-full px-3 py-1 font-medium transition-colors ${
                     filterScope === 'all'
-                      ? 'bg-[var(--surface)] text-[var(--foreground)] shadow-[var(--shadow-xs)]'
+                      ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[var(--shadow-xs)]'
                       : 'text-[var(--foreground-muted)]'
                   }`}
                 >
@@ -312,7 +312,7 @@ export function MarketPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedCommodityId(com.externalId)}
-                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border px-3 py-2 text-left text-xs transition-colors ${
+                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5 text-left text-xs transition-colors ${
                           active
                             ? 'border-[var(--primary-soft-border)] bg-[var(--primary-soft)] font-semibold text-[var(--primary-text)]'
                             : 'border-transparent text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
@@ -360,16 +360,16 @@ export function MarketPage() {
               </div>
             </div>
 
-            {/* Days selector (Master Reference Solid Active Pill) */}
+            {/* Days selector (Full-Pill Segmented Control) */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex gap-1 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-1">
+              <div className="inline-flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] p-1">
                 {([7, 30, 90] as const).map((d) => (
                   <button
                     key={d}
                     type="button"
                     aria-pressed={days === d}
                     onClick={() => setDays(d)}
-                    className={`min-h-[32px] cursor-pointer rounded-[7px] px-3 text-xs font-medium transition-colors ${
+                    className={`min-h-[32px] cursor-pointer rounded-full px-3.5 text-xs font-medium transition-colors ${
                       days === d
                         ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
                         : 'text-[var(--foreground-secondary)] hover:text-[var(--foreground)]'
@@ -411,19 +411,21 @@ export function MarketPage() {
             ) : (
               <>
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5">
+                  <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5">
                     <p className="text-xs text-[var(--foreground-muted)]">Observasi Terakhir</p>
-                    <p className="mt-1 text-2xl font-semibold tracking-[-0.025em] text-[var(--foreground)] tabular-nums">
-                      {latestPoint ? `${formatRp(latestPoint.priceRp)}/${latestPoint.unit}` : 'N/A'}
+                    <p className="mg-kpi-num mt-1.5 text-[1.55rem] font-normal text-[var(--foreground)]">
+                      {latestPoint
+                        ? `${formatRp(latestPoint.priceRp)}/${latestPoint.unit}`
+                        : 'Belum dapat dihitung'}
                     </p>
                   </div>
-                  <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                  <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5">
                     <p className="text-xs text-[var(--foreground-muted)]">Tanggal Observasi</p>
-                    <p className="mt-0.5 text-sm font-semibold text-[var(--foreground)]">
+                    <p className="mt-1.5 text-sm font-semibold text-[var(--foreground)]">
                       {formatDateId(latestPoint?.observedDate)}
                     </p>
                   </div>
-                  <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                  <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5">
                     <p className="text-xs text-[var(--foreground-muted)]">Sumber &amp; Waktu Ambil</p>
                     <p className="mt-0.5 text-xs font-medium text-[var(--foreground)]">
                       {isShowingDemoSeries

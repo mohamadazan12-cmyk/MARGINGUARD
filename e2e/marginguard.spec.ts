@@ -638,14 +638,13 @@ test.describe('MarginGuard 2.0 — Core P0 End-to-End Journeys', () => {
     await page.getByTestId('submit-new-ingredient').click();
     await expect(page.getByRole('heading', { name: 'Daging Ayam Lokal' })).toBeVisible();
 
-    // 3. Add product (Nasi Ayam Spesial, sell Rp15.000, 100g ayam -> HPP Rp4.000)
+    // 3. Add product (Nasi Ayam Spesial, sell Rp15.000, 0.1 kg ayam -> HPP Rp4.000)
     await page.goto('/app/produk');
     await page.getByTestId('btn-add-product').click();
     await page.fill('#prod-name', 'Nasi Ayam Spesial');
     await page.fill('#prod-sell', '15000');
     await page.fill('#prod-vol', '20');
-    await page.getByLabel('Takaran baris 1').fill('100');
-    await page.getByLabel('Satuan baris 1').selectOption('g');
+    await page.getByLabel('Takaran baris 1').fill('0.1');
     await page.getByTestId('submit-product-recipe').click();
     await expect(page.getByRole('heading', { name: 'Nasi Ayam Spesial' })).toBeVisible();
     await expect(page.locator('[data-testid^="product-hpp-"]').first()).toHaveText('Rp4.000');
@@ -878,23 +877,19 @@ test.describe('MarginGuard 2.0 — Core P0 End-to-End Journeys', () => {
     await page.getByTestId('submit-new-ingredient').click();
     await expect(page.getByRole('heading', { name: 'Susu UHT Full Cream' })).toBeVisible();
 
-    // 3. Create Batch Product: "Es Kopi Susu Batch 10" (yield 10 cups, 500g gula = Rp9.000 + 1000ml susu = Rp20.000 + extra Rp11.000 = Rp40.000/batch -> Rp4.000/porsi)
+    // 3. Create 1-Portion Single-Unit Product: "Es Kopi Susu" (0.05 kg gula = Rp900 + 0.1 l susu = Rp2.000 + extra Rp1.100 = Rp4.000/porsi)
     await page.goto('/app/produk');
     await page.getByTestId('btn-add-product').click();
-    await page.fill('#prod-name', 'Es Kopi Susu Batch');
+    await page.fill('#prod-name', 'Es Kopi Susu');
     await page.fill('#prod-sell', '12000');
-    await page.selectOption('#prod-mode', 'batch');
-    await page.fill('#prod-yield', '10');
-    await page.fill('#prod-extra', '11000');
-    await page.getByLabel('Takaran baris 1').fill('500');
-    await page.getByLabel('Satuan baris 1').selectOption('g');
-    await page.getByRole('button', { name: /\+ Tambah Baris/ }).click();
-    await page.getByLabel('Bahan baris 2').selectOption({ label: 'Susu UHT Full Cream (l)' });
-    await page.getByLabel('Takaran baris 2').fill('1000');
-    await page.getByLabel('Satuan baris 2').selectOption('ml');
+    await page.fill('#prod-extra', '1100');
+    await page.getByLabel('Takaran baris 1').fill('0,05');
+    await page.getByRole('button', { name: /\+ Tambah Bahan/ }).click();
+    await page.getByLabel('Bahan baris 2').selectOption({ label: 'Susu UHT Full Cream (liter)' });
+    await page.getByLabel('Takaran baris 2').fill('0,1');
     await page.getByTestId('submit-product-recipe').click();
 
-    await expect(page.getByRole('heading', { name: 'Es Kopi Susu Batch' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Es Kopi Susu' })).toBeVisible();
     await expect(page.locator('[data-testid^="product-hpp-"]').first()).toHaveText('Rp4.000');
 
     // 4. Record 20 cups sale -> Omzet Rp240.000

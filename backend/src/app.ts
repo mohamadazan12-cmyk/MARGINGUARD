@@ -13,6 +13,7 @@ import { createHealthRouter } from './routes/health.js';
 import { createMarketRouter } from './routes/market.js';
 import { createAiRouter } from './routes/ai.js';
 import {
+  AiDailyUserQuotaTracker,
   AiQuotaLimiter,
   AiRequestDeduplicator,
   AiResponseCache,
@@ -33,6 +34,7 @@ export interface CreateAppOptions {
   aiCache?: AiResponseCache;
   aiDeduplicator?: AiRequestDeduplicator;
   aiQuotaLimiter?: AiQuotaLimiter;
+  aiUserQuotaTracker?: AiDailyUserQuotaTracker;
   aiRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
   aiMaxConcurrency?: number;
   marketRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
@@ -90,6 +92,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use(
     cors({
       origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      allowedHeaders: ['Content-Type', 'X-MG-Client-Id'],
       credentials: false,
     })
   );
@@ -106,6 +109,12 @@ export function createApp(options: CreateAppOptions = {}) {
     new AiQuotaLimiter({
       maxRpm: env.AI_RATE_LIMIT_RPM,
       maxRpd: env.AI_RATE_LIMIT_RPD,
+    });
+
+  const aiUserQuotaTracker =
+    options.aiUserQuotaTracker ??
+    new AiDailyUserQuotaTracker({
+      dailyLimit: env.AI_DAILY_USER_QUOTA,
     });
 
   const aiCache = options.aiCache ?? new AiResponseCache();
@@ -143,6 +152,7 @@ export function createApp(options: CreateAppOptions = {}) {
       cache: aiCache,
       deduplicator: aiDeduplicator,
       quotaLimiter: aiQuotaLimiter,
+      userQuotaTracker: aiUserQuotaTracker,
     })
   );
 
@@ -192,6 +202,7 @@ export function createApp(options: CreateAppOptions = {}) {
     aiCache,
     aiDeduplicator,
     aiQuotaLimiter,
+    aiUserQuotaTracker,
     marketLimiter,
     aiLimiter,
     aiConcurrencyLimiter,

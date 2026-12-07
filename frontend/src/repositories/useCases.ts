@@ -32,7 +32,7 @@ import {
   evaluateMarketRiskAlerts,
   type MarketInsightItem,
 } from '../domain/riskRadar';
-import { roundRp } from '../domain/math';
+import { roundRp, roundToDecimals } from '../domain/math';
 import { generateId } from '../lib/format';
 import { createDemoSeedByKey, PUTRA_BUSINESS_ID, RANI_BUSINESS_ID } from './demoSeeds';
 import { DomainOwnershipError } from './types';
@@ -728,17 +728,25 @@ export function saveProductWithRecipeState(
     throw new Error('Nama produk wajib diisi.');
   }
   if (!Number.isInteger(input.batchYield) || input.batchYield <= 0) {
-    throw new Error('Jumlah hasil produksi (yield) wajib bilangan bulat > 0 (F03.2).');
+    throw new Error('Jumlah porsi resep wajib bilangan bulat lebih dari 0.');
   }
-  if (!Number.isFinite(input.sellingPriceRp) || input.sellingPriceRp < 0) {
-    throw new Error('Harga jual harus berupa angka valid >= 0.');
+  if (!Number.isFinite(input.sellingPriceRp) || input.sellingPriceRp <= 0) {
+    throw new Error('Harga jual harus lebih dari Rp0.');
   }
   if (!Number.isFinite(input.extraProductionCostRp) || input.extraProductionCostRp < 0) {
-    throw new Error('Biaya produksi tambahan harus angka valid >= 0.');
+    throw new Error('Biaya produksi tambahan harus angka valid Rp0 atau lebih.');
   }
+
+  // Normalize to 1-portion mode & ingredient baseUnit (preserving exact HPP if legacy batchYield > 1 passed)
+  const effectiveYield = input.pricingMode === 'portion' ? 1 : input.batchYield;
+  const normalizedExtraCostRp =
+    effectiveYield > 1
+      ? roundToDecimals(input.extraProductionCostRp / effectiveYield, 2)
+      : roundRp(input.extraProductionCostRp);
 
   // Verify EVERY ingredient belongs to active business, has no duplicate rows, and unit matches dimension (BR02, BR21)
   const seenIngredientIds = new Set<string>();
+  const normalizedItems: Array<{ ingredientId: string; quantity: number; unit: Unit }> = [];
   for (const item of input.items) {
     if (seenIngredientIds.has(item.ingredientId)) {
       const dupIng = assertIngredientOwned(state, input.businessId, item.ingredientId);
@@ -752,6 +760,18 @@ export function saveProductWithRecipeState(
     if (!conv.ok) {
       throw new Error(`"${ing.name}": ${conv.error}`);
     }
+    const qtyPerPortion = roundToDecimals(
+      effectiveYield > 1 ? conv.value / effectiveYield : conv.value,
+      6
+    );
+    if (!Number.isFinite(qtyPerPortion) || qtyPerPortion <= 0) {
+      throw new Error(`Takaran "${ing.name}" harus lebih besar dari 0.`);
+    }
+    normalizedItems.push({
+      ingredientId: item.ingredientId,
+      quantity: qtyPerPortion,
+      unit: ing.baseUnit,
+    });
   }
 
   const nowIso = new Date().toISOString();
@@ -764,9 +784,9 @@ export function saveProductWithRecipeState(
       ...existing,
       name: trimmedName,
       sellingPriceRp: roundRp(input.sellingPriceRp),
-      pricingMode: input.pricingMode,
-      batchYield: input.pricingMode === 'portion' ? 1 : input.batchYield,
-      extraProductionCostRp: roundRp(input.extraProductionCostRp),
+      pricingMode: 'portion',
+      batchYield: 1,
+      extraProductionCostRp: normalizedExtraCostRp,
       targetMarginPct: input.targetMarginPct ?? null,
       assumedDailyVolume: input.assumedDailyVolume ?? null,
       recipeVersion: existing.recipeVersion + 1,
@@ -779,9 +799,9 @@ export function saveProductWithRecipeState(
       businessId: input.businessId,
       name: trimmedName,
       sellingPriceRp: roundRp(input.sellingPriceRp),
-      pricingMode: input.pricingMode,
-      batchYield: input.pricingMode === 'portion' ? 1 : input.batchYield,
-      extraProductionCostRp: roundRp(input.extraProductionCostRp),
+      pricingMode: 'portion',
+      batchYield: 1,
+      extraProductionCostRp: normalizedExtraCostRp,
       targetMarginPct: input.targetMarginPct ?? null,
       assumedDailyVolume: input.assumedDailyVolume ?? null,
       recipeVersion: 1,
@@ -794,7 +814,7 @@ export function saveProductWithRecipeState(
 
   const nextRecipeItems: RecipeItem[] = [
     ...state.recipeItems.filter((ri) => ri.productId !== product.id),
-    ...input.items.map((item) => ({
+    ...normalizedItems.map((item) => ({
       id: generateId('ri'),
       businessId: input.businessId,
       productId: product.id,
@@ -824,7 +844,7 @@ export function applyProductSellingPriceState(
   assertBusinessExists(state, businessId);
   const product = assertProductOwned(state, businessId, productId);
   if (!Number.isFinite(newSellingPriceRp) || newSellingPriceRp <= 0) {
-    throw new Error('Harga jual baru harus lebih besar dari Rp0.');
+    throw new Error('Harga jual harus lebih dari Rp0.');
   }
   const updated: Product = {
     ...product,
@@ -907,7 +927,7 @@ export function recordSaleState(
   const sellPrice =
     input.sellPriceRpOverride !== undefined ? input.sellPriceRpOverride : product.sellingPriceRp;
   if (!Number.isFinite(sellPrice) || sellPrice <= 0) {
-    throw new Error('Harga jual snapshot harus lebih besar dari Rp0.');
+    throw new Error('Harga jual harus lebih dari Rp0.');
   }
 
   let hppSnapshot: number;
@@ -991,7 +1011,7 @@ export function editSaleState(
     throw new Error('Jumlah terjual harus bilangan bulat > 0.');
   }
   if (!Number.isFinite(input.sellPriceRpSnapshot) || input.sellPriceRpSnapshot <= 0) {
-    throw new Error('Harga jual harus > 0.');
+    throw new Error('Harga jual harus lebih dari Rp0.');
   }
   if (!Number.isFinite(input.hppRpSnapshot) || input.hppRpSnapshot < 0) {
     throw new Error('HPP harus >= 0.');

@@ -13,6 +13,7 @@ import {
   clearAiBackendCache,
   fetchAiHealth,
   type AiHealthStatus,
+  type UserDailyQuotaDto,
 } from '../services/apiClient';
 import { formatPct, formatRp } from '../lib/format';
 import {
@@ -73,17 +74,33 @@ export function AiAnalystPage() {
   const [question, setQuestion] = useState('');
   const [questionErr, setQuestionErr] = useState<string | null>(null);
   const [aiHealth, setAiHealth] = useState<AiHealthStatus | null>(null);
+  const [liveUserQuota, setLiveUserQuota] = useState<UserDailyQuotaDto | null>(null);
   const [showMoreQuestions, setShowMoreQuestions] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [deleteSinglePairId, setDeleteSinglePairId] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchAiHealth(controller.signal)
-      .then((res) => setAiHealth(res))
+    fetchAiHealth(controller.signal, { bypassCache: true })
+      .then((res) => {
+        setAiHealth(res);
+        if (res.userQuota) setLiveUserQuota(res.userQuota);
+      })
       .catch(() => setAiHealth(null));
     return () => controller.abort();
   }, [aiSession.result?.generatedAt]);
+
+  useEffect(() => {
+    if (aiSession.result?.userQuota) {
+      setLiveUserQuota(aiSession.result.userQuota);
+    }
+  }, [aiSession.result?.userQuota]);
+
+  const effectiveQuota = liveUserQuota ?? aiHealth?.userQuota ?? null;
+  const isQuotaExhausted = Boolean(effectiveQuota && effectiveQuota.remaining <= 0);
+  const quotaUsedPct = effectiveQuota
+    ? Math.max(0, Math.min(100, Math.round((effectiveQuota.used / effectiveQuota.limit) * 100)))
+    : 0;
 
   const businessId = activeBusiness?.id ?? '';
 
@@ -200,6 +217,13 @@ export function AiAnalystPage() {
       }
     }
 
+    if (isQuotaExhausted) {
+      setQuestionErr(
+        'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.'
+      );
+      return;
+    }
+
     if (!canInvokeAi) {
       setQuestionErr(
         'Centang persetujuan pengiriman ringkasan data ke layanan AI terlebih dahulu, atau gunakan fitur analisis otomatis non-AI.'
@@ -245,23 +269,24 @@ export function AiAnalystPage() {
   };
 
   const healthBadge = (() => {
-    if (!aiHealth) return <StatusBadge tone="neutral">Memeriksa status MarginGuard AI...</StatusBadge>;
+    if (isQuotaExhausted) return <StatusBadge tone="warning">Kuota Hari Ini Habis</StatusBadge>;
+    if (!aiHealth) return <StatusBadge tone="neutral">Memeriksa status...</StatusBadge>;
     if (aiHealth.status === 'available') {
-      return <StatusBadge tone="success">MarginGuard AI Aktif</StatusBadge>;
+      return <StatusBadge tone="success">Aktif</StatusBadge>;
     }
     if (aiHealth.status === 'configured_unverified') {
-      return <StatusBadge tone="info">MarginGuard AI Siap Digunakan</StatusBadge>;
+      return <StatusBadge tone="info">Aktif</StatusBadge>;
     }
     if (aiHealth.status === 'fallback_active' || aiHealth.status === 'provider_unavailable') {
-      return <StatusBadge tone="warning">Analisis Otomatis Sederhana Aktif</StatusBadge>;
+      return <StatusBadge tone="warning">Analisis Otomatis Aktif</StatusBadge>;
     }
-    return <StatusBadge tone="warning">Mode Analisis Otomatis Sederhana</StatusBadge>;
+    return <StatusBadge tone="warning">Mode Analisis Otomatis</StatusBadge>;
   })();
 
   return (
     <div className="mg-page-enter space-y-5">
       <PageHeader
-        title="MarginGuard AI — Asisten Bisnis"
+        title="Asisten AI MarginGuard"
         subtitle="Tanyakan tentang harga bahan, biaya produksi (HPP), keuntungan, arus kas, risiko, atau strategi usaha Anda. Jawaban disusun dari data usaha aktif tanpa mengubah transaksi."
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -281,6 +306,71 @@ export function AiAnalystPage() {
         }
       />
 
+      {/* Daily AI Quota Indicator Card (Section 15) */}
+      <Card data-testid="ai-quota-card" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-[var(--foreground)]">
+              Asisten AI MarginGuard
+            </span>
+            {healthBadge}
+          </div>
+          {effectiveQuota && (
+            <span
+              data-testid="ai-quota-counter"
+              className="text-xs font-semibold text-[var(--foreground)] tabular-nums"
+            >
+              Kuota AI harian: {effectiveQuota.used}/{effectiveQuota.limit} pesan
+            </span>
+          )}
+        </div>
+
+        {effectiveQuota ? (
+          <div className="space-y-1.5">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+              <div
+                data-testid="ai-quota-progress"
+                role="progressbar"
+                aria-label="Penggunaan kuota AI harian"
+                aria-valuemin={0}
+                aria-valuemax={effectiveQuota.limit}
+                aria-valuenow={effectiveQuota.used}
+                className="h-full rounded-full transition-[width] duration-200"
+                style={{
+                  width: `${quotaUsedPct}%`,
+                  backgroundColor: isQuotaExhausted
+                    ? 'var(--danger)'
+                    : quotaUsedPct >= 80
+                      ? 'var(--warning)'
+                      : 'var(--primary)',
+                }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p
+                data-testid="ai-quota-status-text"
+                className={
+                  isQuotaExhausted
+                    ? 'font-medium text-[var(--danger-text)]'
+                    : 'text-[var(--foreground-secondary)]'
+                }
+              >
+                {isQuotaExhausted
+                  ? 'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.'
+                  : `Sisa ${effectiveQuota.remaining} pesan hari ini. Kuota diperbarui pukul ${effectiveQuota.resetAtLabel}.`}
+              </p>
+              <span className="text-[11px] text-[var(--foreground-subtle)]">
+                Berlaku per perangkat • Fallback &amp; jawaban cepat lokal tidak memotong kuota
+              </span>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-[var(--foreground-muted)]">
+            Memuat informasi kuota AI harian... Kuota diperbarui pukul 00.00 WIB.
+          </p>
+        )}
+      </Card>
+
       {/* Grounded Active-Profile Context Summary Strip */}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -292,37 +382,39 @@ export function AiAnalystPage() {
           </span>
         </div>
         <div className="mt-3 grid gap-2.5 text-xs tabular-nums sm:grid-cols-3 lg:grid-cols-5">
-          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
-            <span className="block text-[11px] text-[var(--foreground-muted)]">Omzet</span>
-            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
+            <span className="block text-[11px] text-[var(--foreground-muted)]">Total Penjualan</span>
+            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
               {summary.hasData ? formatRp(summary.revenueRp) : 'Belum ada data'}
             </strong>
           </div>
-          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
+          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
             <span className="block text-[11px] text-[var(--foreground-muted)]">
-              Estimasi Laba Ops
+              Estimasi Laba Usaha
             </span>
-            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
               {summary.hasData ? formatRp(summary.estimatedOperatingProfitRp) : 'Belum ada data'}
             </strong>
           </div>
-          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
+          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
             <span className="block text-[11px] text-[var(--foreground-muted)]">
               Arus Kas Bersih
             </span>
-            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
               {summary.hasData ? formatRp(summary.netCashflowRp) : 'Belum ada data'}
             </strong>
           </div>
-          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
-            <span className="block text-[11px] text-[var(--foreground-muted)]">Margin Kotor</span>
-            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
+            <span className="block text-[11px] text-[var(--foreground-muted)]">
+              Persentase Keuntungan
+            </span>
+            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
               {formatPct(summary.weightedGrossMarginPct)}
             </strong>
           </div>
-          <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5">
+          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
             <span className="block text-[11px] text-[var(--foreground-muted)]">Risiko Aktif</span>
-            <strong className="mt-0.5 block text-[15px] font-semibold text-[var(--foreground)]">
+            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
               {activeAlerts.filter((a) => a.status !== 'resolved').length} sinyal
             </strong>
           </div>
@@ -422,7 +514,7 @@ export function AiAnalystPage() {
 
           {showMoreQuestions && (
             <div
-              className="grid gap-3.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5 sm:grid-cols-2"
+              className="grid gap-3.5 rounded-[16px] border border-[var(--border)] bg-[var(--surface-muted)] p-4 sm:grid-cols-2"
               data-testid="ai-categorized-questions"
             >
               {suggestedBundle.categories.map((cat) => (
@@ -440,7 +532,7 @@ export function AiAnalystPage() {
                           setShowMoreQuestions(false);
                           ask(qItem.kind, qItem.label);
                         }}
-                        className="cursor-pointer rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-xs font-medium text-[var(--foreground-secondary)] transition-colors hover:border-[var(--primary-soft-border)] hover:bg-[var(--primary-soft)] hover:text-[var(--primary-text)] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="cursor-pointer rounded-[12px] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-left text-xs font-medium text-[var(--foreground-secondary)] transition-colors hover:border-[var(--primary-soft-border)] hover:bg-[var(--primary-soft)] hover:text-[var(--primary-text)] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {qItem.label}
                       </button>
@@ -463,8 +555,8 @@ export function AiAnalystPage() {
                 setQuestion(e.target.value);
                 if (questionErr) setQuestionErr(null);
               }}
-              placeholder="Ketik pertanyaan Anda sendiri, misal: Harga sawi berapa? atau Produk mana paling untung?"
-              className="mg-input flex-1 px-3.5 py-2.5"
+              placeholder="Tanyakan tentang usaha Anda..."
+              className="mg-input flex-1 !rounded-full px-4 py-2.5"
               data-testid="ai-question-input"
             />
             <Button
@@ -522,7 +614,7 @@ export function AiAnalystPage() {
               return (
                 <div
                   key={pair.id}
-                  className="space-y-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5 sm:p-4"
+                  className="space-y-3 rounded-[18px] border border-[var(--border)] bg-[var(--surface-muted)] p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--foreground-muted)]">
                     <span className="inline-flex items-center gap-1.5">
@@ -545,7 +637,7 @@ export function AiAnalystPage() {
                   </div>
 
                   {pair.userEntry && (
-                    <div className="ml-auto max-w-2xl rounded-[10px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] px-4 py-3 text-sm text-[var(--foreground)]">
+                    <div className="ml-auto max-w-2xl rounded-[14px] border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] px-4 py-3 text-sm text-[var(--foreground)]">
                       <p className="text-[11px] font-semibold tracking-wide text-[var(--primary-text)] uppercase">
                         Pertanyaan Anda
                       </p>

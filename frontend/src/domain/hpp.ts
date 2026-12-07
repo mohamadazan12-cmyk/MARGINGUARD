@@ -2,6 +2,7 @@ import type {
   Ingredient,
   IngredientPriceEntry,
   MappingType,
+  PersistedAppState,
   Product,
   RecipeItem,
   Unit,
@@ -93,7 +94,7 @@ export function calculateProductHpp(
 
   const validYield = Number.isInteger(product.batchYield) && product.batchYield > 0;
   if (!validYield) {
-    incompleteReasons.push('Jumlah hasil produksi (yield) harus bilangan bulat lebih dari 0 (BR04).');
+    incompleteReasons.push('Jumlah porsi resep harus bilangan bulat lebih dari 0.');
   }
 
   if (!Number.isFinite(product.extraProductionCostRp) || product.extraProductionCostRp < 0) {
@@ -445,5 +446,98 @@ export function calculateTargetPrice(
     recommendedPriceRp,
     roundingStepRp,
     actualMarginAfterRoundingPct,
+  };
+}
+
+/**
+ * Non-destructive migration of legacy batch recipes (batchYield > 1) and sub-unit recipe items (g/ml/unit)
+ * into MarginGuard's simplified single-portion (yield = 1) + ingredient baseUnit format.
+ *
+ * Economic invariant:
+ * - Ingredient quantities and extraProductionCostRp are divided by oldYield so per-portion HPP stays identical.
+ * - Sub-unit quantities (g -> kg, ml -> l, unit -> pcs) convert cleanly to ingredient.baseUnit.
+ * - Cross-dimension items (e.g. kg <-> l) are NEVER blindly converted so BR04 catches them honestly.
+ * - Historical sales snapshots are NEVER modified.
+ */
+export function migrateLegacyRecipesState(state: PersistedAppState): {
+  state: PersistedAppState;
+  migratedProductsCount: number;
+  migratedItemsCount: number;
+} {
+  let migratedProductsCount = 0;
+  let migratedItemsCount = 0;
+
+  const oldYieldByProductId = new Map<string, number>();
+  const ingredientsByBizAndId = new Map<string, Ingredient>();
+  for (const ing of state.ingredients) {
+    ingredientsByBizAndId.set(`${ing.businessId}:${ing.id}`, ing);
+  }
+
+  const nextProducts = state.products.map((prod) => {
+    const validOldYield =
+      Number.isInteger(prod.batchYield) && prod.batchYield > 0 ? prod.batchYield : 1;
+    oldYieldByProductId.set(prod.id, validOldYield);
+
+    if (prod.pricingMode === 'batch' || validOldYield > 1) {
+      migratedProductsCount += 1;
+      const nextExtra =
+        validOldYield > 1
+          ? roundToDecimals(prod.extraProductionCostRp / validOldYield, 2)
+          : prod.extraProductionCostRp;
+      return {
+        ...prod,
+        pricingMode: 'portion' as const,
+        batchYield: 1,
+        extraProductionCostRp: nextExtra,
+      };
+    }
+    return prod;
+  });
+
+  const nextRecipeItems = state.recipeItems.map((item) => {
+    const oldYield = oldYieldByProductId.get(item.productId) ?? 1;
+    const ing = ingredientsByBizAndId.get(`${item.businessId}:${item.ingredientId}`);
+
+    let nextQty = item.quantity;
+    let nextUnit: Unit = item.unit;
+
+    if (ing) {
+      const converted = convertUnit(item.quantity, item.unit, ing.baseUnit);
+      if (converted.ok) {
+        nextQty = converted.value;
+        nextUnit = ing.baseUnit;
+      }
+    }
+
+    if (oldYield > 1) {
+      nextQty = nextQty / oldYield;
+    }
+
+    // Preserve up to 6 decimal places to avoid IEEE 754 drift (e.g. 0.05 kg, 0.005 kg)
+    nextQty = roundToDecimals(nextQty, 6);
+
+    if (nextQty !== item.quantity || nextUnit !== item.unit) {
+      migratedItemsCount += 1;
+      return {
+        ...item,
+        quantity: nextQty,
+        unit: nextUnit,
+      };
+    }
+    return item;
+  });
+
+  if (migratedProductsCount === 0 && migratedItemsCount === 0) {
+    return { state, migratedProductsCount: 0, migratedItemsCount: 0 };
+  }
+
+  return {
+    state: {
+      ...state,
+      products: nextProducts,
+      recipeItems: nextRecipeItems,
+    },
+    migratedProductsCount,
+    migratedItemsCount,
   };
 }

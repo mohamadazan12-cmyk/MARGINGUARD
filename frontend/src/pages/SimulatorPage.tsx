@@ -26,6 +26,7 @@ import {
   PageHeader,
   Skeleton,
   StatusBadge,
+  TickMeter,
 } from '../components/ui';
 import { AiAnalysisResultView } from '../components/AiExplainDrawer';
 
@@ -34,6 +35,70 @@ const SimulatorSensitivityChart = lazy(() =>
     default: m.SimulatorSensitivityChart,
   }))
 );
+
+function NumericDraftInput({
+  value,
+  onValueChange,
+  min = 0,
+  step = 1,
+  ariaLabel,
+  className = '',
+  invalid = false,
+}: {
+  value: number;
+  onValueChange: (nextVal: number) => void;
+  min?: number;
+  step?: number;
+  ariaLabel: string;
+  className?: string;
+  invalid?: boolean;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(String(value));
+    }
+  }, [value, focused]);
+
+  return (
+    <input
+      aria-label={ariaLabel}
+      aria-invalid={invalid || undefined}
+      type="number"
+      min={min}
+      step={step}
+      value={focused ? draft : String(value)}
+      onFocus={() => {
+        setFocused(true);
+        setDraft(String(value));
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = Number(draft);
+        if (draft.trim() === '' || !Number.isFinite(parsed)) {
+          setDraft(String(value));
+        } else {
+          onValueChange(parsed);
+        }
+      }}
+      onChange={(e) => {
+        const nextStr = e.target.value;
+        setDraft(nextStr);
+        if (nextStr.trim() === '') {
+          onValueChange(0);
+          return;
+        }
+        const parsed = Number(nextStr);
+        if (Number.isFinite(parsed)) {
+          onValueChange(parsed);
+        }
+      }}
+      className={className}
+    />
+  );
+}
 
 function buildDefaultCandidates(
   baseline: ScenarioBaselineSnapshot,
@@ -57,7 +122,7 @@ function buildDefaultCandidates(
       id: 'cand-2',
       label: riskIngredientName
         ? `Opsi B: Pertahankan Harga (${riskIngredientName} ${clampedStress > 0 ? '+' : ''}${clampedStress}%)`
-        : `Opsi B: Pertahankan Harga (Stres Bahan +${clampedStress}%)`,
+        : `Opsi B: Pertahankan Harga (Kenaikan Bahan +${clampedStress}%)`,
       sellingPriceRp: baseline.sellingPriceRp,
       dailyVolume: baseline.dailyVolume,
       dailyOperatingExpenseRp: baseline.dailyOperatingExpenseRp,
@@ -82,6 +147,7 @@ export function SimulatorPage() {
     activeScenarios,
     saveScenario,
     deleteScenario,
+    pushToast,
     aiSession,
     aiExternalConsent,
     activeDataFingerprint,
@@ -254,6 +320,10 @@ export function SimulatorPage() {
         : `Simulasi ${selectedProduct.name}`
     );
     setConfirmRelockOpen(false);
+    pushToast(
+      'success',
+      'Simulasi selesai. Hasil ini merupakan perkiraan dan tidak mengubah data usaha Anda.'
+    );
   };
 
   const handleLockBaseline = () => {
@@ -273,6 +343,16 @@ export function SimulatorPage() {
 
   const handleSaveScenario = () => {
     if (!baseline || !selectedProduct || results.length === 0) return;
+    const invalidCandidate = candidates.find(
+      (c) => !Number.isFinite(c.sellingPriceRp) || c.sellingPriceRp <= 0
+    );
+    if (invalidCandidate) {
+      pushToast(
+        'error',
+        `Harga jual pada "${invalidCandidate.label}" harus lebih dari Rp0 sebelum disimpan.`
+      );
+      return;
+    }
     const scenario: Scenario = {
       id: generateId('scen'),
       businessId: activeBusiness.id,
@@ -331,8 +411,8 @@ export function SimulatorPage() {
   return (
     <div className="mg-page-enter space-y-5">
       <PageHeader
-        title="Decision Simulator (Simulasi Keputusan)"
-        subtitle="Skenario, bukan transaksi — uji perubahan harga jual, biaya bahan, dan volume penjualan terhadap kondisi awal (baseline) tanpa mengubah data nyata."
+        title="Simulasi Bisnis (Decision Simulator)"
+        subtitle="Uji perubahan harga jual, kenaikan harga bahan, dan jumlah penjualan terhadap kondisi awal tanpa mengubah data usaha Anda."
       />
 
       {linkedAlert && (
@@ -355,10 +435,11 @@ export function SimulatorPage() {
       ) : (
         <>
           {/* Step 1: Select Product & Lock Baseline */}
+          <div id="simulator-form-section">
           <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-[var(--foreground)]">
-                1. Tetapkan &amp; Kunci Kondisi Awal (Baseline)
+                1. Tetapkan &amp; Kunci Kondisi Awal
               </h2>
               {baseline && (
                 <StatusBadge tone="accent">
@@ -470,18 +551,19 @@ export function SimulatorPage() {
               </Button>
             </div>
           </Card>
+          </div>
 
           {/* Step 2: Baseline vs Candidate Scenarios */}
           {baseline && (
             <>
-              {/* Frozen Baseline Summary (Master Reference Spotlight Contrast Strip) */}
-              <div className="mg-spotlight-card rounded-[16px] p-5">
+              {/* Frozen Baseline Summary (Oritics Midnight Spotlight + Inverted TickMeter) */}
+              <div className="mg-spotlight-card space-y-4 rounded-[20px] p-5 sm:p-6">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div>
                     <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white">
                       Kondisi Awal Terkunci • Resep v{baseline.recipeVersion}
                     </span>
-                    <h2 className="mt-2 text-lg font-semibold text-white">
+                    <h2 className="mt-2 text-lg font-semibold tracking-tight text-white">
                       {baseline.productName}
                     </h2>
                     <p className="mt-0.5 text-xs text-[var(--spotlight-muted)]">
@@ -492,19 +574,19 @@ export function SimulatorPage() {
                   <div className="grid grid-cols-2 gap-4 text-xs tabular-nums sm:flex sm:flex-wrap sm:gap-6">
                     <div>
                       <span className="text-[var(--spotlight-muted)]">Harga / HPP</span>
-                      <p className="mt-0.5 text-[15px] font-semibold text-white">
+                      <p className="mg-kpi-num mt-0.5 text-[15px] font-medium text-white">
                         {formatRp(baseline.sellingPriceRp)} / {formatRp(baseline.hppPerPortionRp)}
                       </p>
                     </div>
                     <div>
                       <span className="text-[var(--spotlight-muted)]">Volume / Biaya Ops</span>
-                      <p className="mt-0.5 text-[15px] font-semibold text-white">
+                      <p className="mg-kpi-num mt-0.5 text-[15px] font-medium text-white">
                         {baseline.dailyVolume} porsi / {formatRp(baseline.dailyOperatingExpenseRp)}
                       </p>
                     </div>
                     <div>
                       <span className="text-[var(--spotlight-muted)]">Margin Kotor</span>
-                      <p className="mt-0.5 text-[15px] font-semibold text-white">
+                      <p className="mg-kpi-num mt-0.5 text-[15px] font-medium text-white">
                         {formatPct(baseline.grossMarginPct)}
                       </p>
                     </div>
@@ -512,17 +594,35 @@ export function SimulatorPage() {
                       <span className="text-[var(--spotlight-muted)]">Laba Ops Kondisi Awal</span>
                       <p
                         data-testid="baseline-operating-profit"
-                        className="mt-0.5 text-lg font-semibold text-white"
+                        className="mg-kpi-num mt-0.5 text-xl font-normal text-white"
                       >
                         {formatRp(baseline.operatingProfitRp)}
                       </p>
                     </div>
                   </div>
                 </div>
+                <div className="space-y-1.5 border-t border-white/15 pt-3.5">
+                  <div className="flex items-center justify-between text-[11px] text-[var(--spotlight-muted)] tabular-nums">
+                    <span>Skala Margin Kondisi Awal</span>
+                    <span className="font-medium text-white">
+                      {formatPct(baseline.grossMarginPct)}
+                      {baseline.targetMarginPct != null
+                        ? ` (Target ${baseline.targetMarginPct}%)`
+                        : ''}
+                    </span>
+                  </div>
+                  <TickMeter
+                    inverted
+                    percent={baseline.grossMarginPct ?? 0}
+                    targetPct={baseline.targetMarginPct}
+                    ticks={34}
+                    heightClass="h-4"
+                  />
+                </div>
               </div>
 
               {/* Candidate Scenario Cards */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div id="simulator-results-section" className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-[var(--foreground)]">
                   2. Bandingkan Skenario ({candidates.length}/3)
                 </h2>
@@ -599,7 +699,7 @@ export function SimulatorPage() {
                               onClick={() =>
                                 setCandidates((prev) => prev.filter((c) => c.id !== cand.id))
                               }
-                              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[var(--foreground-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
+                              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--foreground-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -611,35 +711,42 @@ export function SimulatorPage() {
                             <label className="block font-medium text-[var(--foreground-secondary)]">
                               Harga Jual (Rp)
                             </label>
-                            <input
-                              aria-label={`Harga jual ${cand.label}`}
-                              type="number"
-                              min="0"
-                              step="500"
+                            <NumericDraftInput
+                              ariaLabel={`Harga jual ${cand.label}`}
+                              min={1}
+                              step={500}
                               value={cand.sellingPriceRp}
-                              onChange={(e) =>
+                              invalid={cand.sellingPriceRp <= 0}
+                              onValueChange={(nextVal) =>
                                 updateCandidate(cand.id, (p) => ({
                                   ...p,
-                                  sellingPriceRp: Number(e.target.value) || 0,
+                                  sellingPriceRp: nextVal,
                                 }))
                               }
                               className="mg-input mt-1 px-2.5 py-1.5"
                             />
+                            {cand.sellingPriceRp <= 0 && (
+                              <p
+                                role="alert"
+                                className="mt-1 text-[11px] font-medium text-[var(--danger-text)]"
+                              >
+                                Harga jual harus lebih dari Rp0.
+                              </p>
+                            )}
                           </div>
                           <div>
                             <label className="block font-medium text-[var(--foreground-secondary)]">
-                              Asumsi Volume / Hari
+                              Perkiraan Terjual / Hari
                             </label>
-                            <input
-                              aria-label={`Volume harian ${cand.label}`}
-                              type="number"
-                              min="0"
-                              step="1"
+                            <NumericDraftInput
+                              ariaLabel={`Volume harian ${cand.label}`}
+                              min={0}
+                              step={1}
                               value={cand.dailyVolume}
-                              onChange={(e) =>
+                              onValueChange={(nextVal) =>
                                 updateCandidate(cand.id, (p) => ({
                                   ...p,
-                                  dailyVolume: Number(e.target.value) || 0,
+                                  dailyVolume: Math.max(0, Math.round(nextVal)),
                                 }))
                               }
                               className="mg-input mt-1 px-2.5 py-1.5"
@@ -651,42 +758,59 @@ export function SimulatorPage() {
                           <label className="block font-medium text-[var(--foreground-secondary)]">
                             Biaya Operasional / Hari (Rp)
                           </label>
-                          <input
-                            aria-label={`Biaya operasional ${cand.label}`}
-                            type="number"
-                            min="0"
-                            step="5000"
+                          <NumericDraftInput
+                            ariaLabel={`Biaya operasional ${cand.label}`}
+                            min={0}
+                            step={5000}
                             value={cand.dailyOperatingExpenseRp}
-                            onChange={(e) =>
+                            onValueChange={(nextVal) =>
                               updateCandidate(cand.id, (p) => ({
                                 ...p,
-                                dailyOperatingExpenseRp: Number(e.target.value) || 0,
+                                dailyOperatingExpenseRp: Math.max(0, nextVal),
                               }))
                             }
                             className="mg-input mt-1 px-2.5 py-1.5"
                           />
                         </div>
 
-                        {/* Ingredient Stress Sliders */}
+                        {/* Simulasi Kenaikan Harga Bahan (Section 14) */}
                         {productIngredients.length > 0 && cand.manualHppOverrideRp === null && (
-                          <div className="space-y-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3 text-xs">
-                            <p className="font-semibold text-[var(--foreground-secondary)]">
-                              Stres Harga Bahan (±30%)
-                            </p>
+                          <div className="space-y-2.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3 text-xs">
+                            <div>
+                              <p className="font-semibold text-[var(--foreground)]">
+                                Simulasi Kenaikan Harga Bahan
+                              </p>
+                              <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--foreground-muted)]">
+                                Coba lihat bagaimana keuntungan usaha Anda berubah apabila harga bahan baku mengalami kenaikan.
+                              </p>
+                            </div>
                             {productIngredients.slice(0, 3).map((ing) => {
                               const pct = cand.ingredientPriceAdjustmentsPct[ing.id] ?? 0;
+                              const baseUnitPrice = baseline.ingredientUnitPrices[ing.id];
+                              const simUnitPrice =
+                                baseUnitPrice !== undefined
+                                  ? Math.round(baseUnitPrice * (1 + pct / 100))
+                                  : null;
                               return (
-                                <div key={ing.id}>
+                                <div key={ing.id} className="space-y-1">
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="truncate text-[var(--foreground-secondary)]">
+                                    <span className="truncate font-medium text-[var(--foreground-secondary)]">
                                       {ing.name}
                                     </span>
                                     <span className="font-semibold text-[var(--foreground)] tabular-nums">
                                       {pct > 0 ? `+${pct}%` : `${pct}%`}
                                     </span>
                                   </div>
+                                  {baseUnitPrice !== undefined && simUnitPrice !== null && (
+                                    <p className="text-[11px] text-[var(--foreground-muted)] tabular-nums">
+                                      Harga bahan: {formatRp(baseUnitPrice)}/{ing.baseUnit} →{' '}
+                                      <strong className="text-[var(--foreground)]">
+                                        {formatRp(simUnitPrice)}/{ing.baseUnit}
+                                      </strong>
+                                    </p>
+                                  )}
                                   <input
-                                    aria-label={`Stres harga ${ing.name} untuk ${cand.label}`}
+                                    aria-label={`Simulasi kenaikan harga ${ing.name} untuk ${cand.label}`}
                                     type="range"
                                     min={-30}
                                     max={30}
@@ -702,7 +826,7 @@ export function SimulatorPage() {
                                         },
                                       }));
                                     }}
-                                    className="mt-1 w-full cursor-pointer accent-[var(--primary)]"
+                                    className="w-full cursor-pointer accent-[var(--primary)]"
                                   />
                                 </div>
                               );
@@ -725,19 +849,18 @@ export function SimulatorPage() {
                                 }))
                               }
                             />
-                            Override HPP manual (nonaktifkan stres bahan)
+                            Masukkan biaya produksi (HPP) manual
                           </label>
-                          {cand.manualHppOverrideRp !== null && (
-                            <input
-                              aria-label={`HPP manual ${cand.label}`}
-                              type="number"
-                              min="0"
-                              step="100"
+                          {cand.manualHppOverrideRp != null && (
+                            <NumericDraftInput
+                              ariaLabel={`HPP manual ${cand.label}`}
+                              min={0}
+                              step={100}
                               value={cand.manualHppOverrideRp}
-                              onChange={(e) =>
+                              onValueChange={(nextVal) =>
                                 updateCandidate(cand.id, (p) => ({
                                   ...p,
-                                  manualHppOverrideRp: Number(e.target.value) || 0,
+                                  manualHppOverrideRp: Math.max(0, nextVal),
                                 }))
                               }
                               className="mg-input mt-1.5 px-2.5 py-1.5"
@@ -759,26 +882,41 @@ export function SimulatorPage() {
                           ))}
 
                           <div className="grid grid-cols-2 gap-2.5">
-                            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
-                              <span className="text-[var(--foreground-muted)]">HPP Simulasi</span>
-                              <p className="mt-1 text-[15px] font-semibold text-[var(--foreground)]">
+                            <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                              <span className="text-[var(--foreground-muted)]">Biaya Produksi (HPP)</span>
+                              <p className="mg-kpi-num mt-1 text-[16px] font-medium text-[var(--foreground)]">
                                 {formatRp(res.hppPerPortionRp)}
                               </p>
-                            </div>
-                            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
-                              <span className="text-[var(--foreground-muted)]">
-                                Perkiraan Margin Keuntungan
-                              </span>
-                              <p className="mt-1 text-[15px] font-semibold text-[var(--foreground)]">
-                                {formatPct(res.grossMarginPct)}
+                              <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                                {res.hppPerPortionRp === baseline.hppPerPortionRp
+                                  ? 'Sama dengan kondisi awal'
+                                  : `${formatRp(res.hppPerPortionRp - baseline.hppPerPortionRp, { showSign: true })} vs awal`}
                               </p>
                             </div>
-                            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                            <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
                               <span className="text-[var(--foreground-muted)]">
-                                Perkiraan Laba Ops / Hari
+                                Keuntungan / Porsi
+                              </span>
+                              <p className="mg-kpi-num mt-1 text-[16px] font-medium text-[var(--foreground)]">
+                                {formatRp(res.sellingPriceRp - res.hppPerPortionRp)}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                                {formatPct(res.grossMarginPct)} (
+                                {formatRp(
+                                  res.sellingPriceRp -
+                                    res.hppPerPortionRp -
+                                    baseline.grossProfitPerPortionRp,
+                                  { showSign: true }
+                                )}
+                                )
+                              </p>
+                            </div>
+                            <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                              <span className="text-[var(--foreground-muted)]">
+                                Estimasi Laba / Hari
                               </span>
                               <p
-                                className={`mt-1 text-[16px] font-semibold ${
+                                className={`mg-kpi-num mt-1 text-[17px] font-medium ${
                                   res.operatingProfitRp < 0
                                     ? 'text-[var(--danger-text)]'
                                     : 'text-[var(--success-text)]'
@@ -787,12 +925,12 @@ export function SimulatorPage() {
                                 {formatRp(res.operatingProfitRp)}
                               </p>
                             </div>
-                            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+                            <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
                               <span className="text-[var(--foreground-muted)]">
                                 Selisih vs Kondisi Awal
                               </span>
                               <p
-                                className={`mt-1 text-[16px] font-semibold ${
+                                className={`mg-kpi-num mt-1 text-[17px] font-medium ${
                                   res.operatingProfitDeltaRp >= 0
                                     ? 'text-[var(--success-text)]'
                                     : 'text-[var(--danger-text)]'
@@ -803,7 +941,7 @@ export function SimulatorPage() {
                             </div>
                           </div>
 
-                          <div className="rounded-[8px] border border-[var(--info-border)] bg-[var(--info-bg)] p-3 text-[var(--info-text)]">
+                          <div className="rounded-[14px] border border-[var(--info-border)] bg-[var(--info-bg)] p-3 text-[var(--info-text)]">
                             <p className="font-semibold">
                               Minimal Penjualan agar Keuntungan Tetap Sama
                             </p>
@@ -886,6 +1024,7 @@ export function SimulatorPage() {
                   requestPayload={aiSession.lastRequestPayload}
                   loading={aiSession.loading}
                   error={aiSession.error}
+                  contextQuery={{ productId: selectedProduct?.id }}
                   onCancel={cancelAiAnalysis}
                   onRetry={handleAiCompare}
                 />
@@ -960,7 +1099,7 @@ export function SimulatorPage() {
                 {activeScenarios.map((sc) => (
                   <div
                     key={sc.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5 text-xs"
+                    className="mg-pill-row flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
                   >
                     <div>
                       <p className="font-semibold text-[var(--foreground)]">{sc.title}</p>
@@ -1004,7 +1143,7 @@ export function SimulatorPage() {
       >
         <div className="space-y-4">
           <p className="text-sm leading-relaxed text-[var(--foreground-secondary)]">
-            Mengunci ulang kondisi awal (baseline) akan mengganti patokan saat ini dan mereset
+            Mengunci ulang kondisi awal akan mengganti patokan saat ini dan mereset
             rancangan skenario yang sedang diedit (skenario yang sudah disimpan tidak terhapus).
             Lanjutkan?
           </p>

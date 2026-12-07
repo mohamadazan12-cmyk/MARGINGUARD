@@ -160,16 +160,29 @@ export const AiUsageSchema = z.object({
   totalTokens: z.number().int().nonnegative().optional(),
 });
 
+export const UserDailyQuotaSchema = z.object({
+  used: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  remaining: z.number().int().nonnegative(),
+  resetAtLabel: z.string(),
+  timezone: z.literal('Asia/Jakarta'),
+  dayKey: z.string(),
+  scope: z.literal('per_device'),
+  scopeNote: z.string(),
+});
+
 export const AiAnalyzeResponseSchema = AiModelRawOutputSchema.extend({
   mode: z.enum(['ai_live', 'rule_fallback']),
   provider: z.string().optional(),
   model: z.string().optional(),
   fallbackReason: z.string().optional(),
+  quotaExhausted: z.boolean().optional(),
   retryAfterSec: z.number().int().positive().optional(),
   latencyMs: z.number().int().nonnegative().optional(),
   cacheHit: z.boolean().optional(),
   upstreamAttempts: z.number().int().nonnegative().optional(),
   usage: AiUsageSchema.optional(),
+  userQuota: UserDailyQuotaSchema.optional(),
   generatedAt: z.string(),
 });
 

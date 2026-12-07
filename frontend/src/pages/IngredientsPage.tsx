@@ -45,6 +45,7 @@ export function IngredientsPage() {
 
   const today = getJakartaToday();
   const [searchFilter, setSearchFilter] = useState('');
+  const [mappingFilter, setMappingFilter] = useState<'all' | 'monitored' | 'manual'>('all');
   const [deleteIngTarget, setDeleteIngTarget] = useState<Ingredient | null>(null);
   const [showAdvancedAdd, setShowAdvancedAdd] = useState(false);
 
@@ -98,8 +99,13 @@ export function IngredientsPage() {
 
   if (!activeBusiness) return null;
 
-  const filteredIngredients = activeIngredients.filter((ing) => {
-    if (ing.archivedAt) return false;
+  const activeNonArchived = activeIngredients.filter((ing) => !ing.archivedAt);
+  const monitoredCount = activeNonArchived.filter((ing) => ing.mappingType !== 'manual').length;
+  const manualCount = activeNonArchived.filter((ing) => ing.mappingType === 'manual').length;
+
+  const filteredIngredients = activeNonArchived.filter((ing) => {
+    if (mappingFilter === 'monitored' && ing.mappingType === 'manual') return false;
+    if (mappingFilter === 'manual' && ing.mappingType !== 'manual') return false;
     if (!searchFilter.trim()) return true;
     const q = searchFilter.toLowerCase();
     return (
@@ -301,11 +307,39 @@ export function IngredientsPage() {
         }
       />
 
-      {/* Search Bar */}
+      {/* Pill Filter Tabs + Search Bar (Hybrid Design 1 + Oritics) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative min-w-[220px] max-w-md flex-1">
+        <div
+          role="group"
+          aria-label="Filter jenis pemantauan bahan"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {(
+            [
+              ['all', `Semua Bahan (${activeNonArchived.length})`],
+              ['monitored', `Pantau Harga Pasar (${monitoredCount})`],
+              ['manual', `Catat Manual (${manualCount})`],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              aria-pressed={mappingFilter === val}
+              onClick={() => setMappingFilter(val)}
+              className={`min-h-[36px] cursor-pointer rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                mappingFilter === val
+                  ? 'border-[var(--nav-active-bg)] bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[var(--shadow-xs)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative min-w-[200px] max-w-xs flex-1">
           <Search
-            className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[var(--foreground-subtle)]"
+            className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-[var(--foreground-subtle)]"
             aria-hidden="true"
           />
           <input
@@ -314,13 +348,9 @@ export function IngredientsPage() {
             onChange={(e) => setSearchFilter(e.target.value)}
             placeholder="Cari bahan baku..."
             aria-label="Cari daftar bahan"
-            className="mg-input py-2.5 pl-9 pr-3"
+            className="mg-input rounded-full py-2 pl-9 pr-3.5 text-xs"
           />
         </div>
-        <p className="text-xs text-[var(--foreground-muted)] tabular-nums">
-          Menampilkan <strong className="text-[var(--foreground)]">{filteredIngredients.length}</strong>{' '}
-          bahan aktif
-        </p>
       </div>
 
       {filteredIngredients.length === 0 ? (
@@ -339,7 +369,7 @@ export function IngredientsPage() {
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <div id="ingredients-list-section" className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {filteredIngredients.map((ing) => {
             const latest = getLatestPriceEntry(activePriceEntries, ing.id, activeBusiness.id);
             const staleInfo = isManualPriceStale(
@@ -380,7 +410,7 @@ export function IngredientsPage() {
                       <p className="text-[11px] font-medium text-[var(--foreground-muted)]">
                         Harga beli kamu
                       </p>
-                      <p className="mt-0.5 text-xl font-semibold tracking-[-0.02em] text-[var(--foreground)]">
+                      <p className="mg-kpi-num mt-0.5 text-xl font-medium text-[var(--foreground)]">
                         {latest
                           ? `${formatRp(latest.unitPricePerBaseRp)}/${ing.baseUnit}`
                           : 'Belum ada'}
@@ -1008,7 +1038,13 @@ export function IngredientsPage() {
                     </span>
                     <div className="flex items-center gap-1.5">
                       {idx === 0 && <StatusBadge tone="success">Harga Aktif Terbaru</StatusBadge>}
-                      <StatusBadge tone="neutral">{entry.kind}</StatusBadge>
+                      <StatusBadge tone="neutral">
+                        {entry.kind === 'opening'
+                          ? 'Harga awal'
+                          : entry.kind === 'purchase'
+                            ? 'Pembelian aktual'
+                            : 'Penawaran pemasok'}
+                      </StatusBadge>
                     </div>
                   </div>
                   <p className="mt-1 text-[var(--foreground-muted)] tabular-nums">

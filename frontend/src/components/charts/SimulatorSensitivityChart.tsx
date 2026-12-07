@@ -14,8 +14,8 @@ import { formatRp } from '../../lib/format';
 
 const SCENARIO_STROKES = [
   'var(--chart-primary)',
+  'var(--danger-bar)',
   'var(--chart-secondary)',
-  'var(--chart-tertiary)',
 ];
 
 export function SimulatorSensitivityChart({
@@ -31,7 +31,7 @@ export function SimulatorSensitivityChart({
       aria-label="Grafik perbandingan laba operasional vs volume penjualan"
     >
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
+        <LineChart data={data} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
           <XAxis
             dataKey="volume"
@@ -49,17 +49,20 @@ export function SimulatorSensitivityChart({
           <Tooltip
             contentStyle={{
               backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border-strong)',
-              borderRadius: '10px',
+              borderColor: 'var(--border)',
+              borderRadius: '14px',
               color: 'var(--foreground)',
               fontSize: '12px',
               boxShadow: 'var(--shadow-md)',
+              padding: '10px 12px',
             }}
             labelStyle={{ color: 'var(--foreground-muted)', marginBottom: '4px', fontWeight: 600 }}
             formatter={(v: number) => formatRp(v)}
             labelFormatter={(l) => `${l} porsi/hari`}
           />
           <Legend
+            iconType="circle"
+            iconSize={8}
             wrapperStyle={{ fontSize: '12px', color: 'var(--foreground-secondary)', paddingTop: '8px' }}
           />
           <Line
@@ -79,7 +82,7 @@ export function SimulatorSensitivityChart({
               dataKey={r.candidateId}
               name={r.label}
               stroke={SCENARIO_STROKES[i % SCENARIO_STROKES.length]}
-              strokeWidth={2.25}
+              strokeWidth={2.5}
               dot={false}
               isAnimationActive={false}
             />

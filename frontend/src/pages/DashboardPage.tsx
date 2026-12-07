@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -9,6 +9,7 @@ import {
   Calculator,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Loader2,
   Plus,
   ShoppingCart,
@@ -29,7 +30,16 @@ import { calculateProductHpp } from '../domain/hpp';
 import { getJakartaToday } from '../domain/pricing';
 import { buildBusinessAiContext } from '../domain/aiContextBuilder';
 import { formatDateId, formatPct, formatRp } from '../lib/format';
-import { Button, Card, EmptyState, Skeleton } from '../components/ui';
+import {
+  Button,
+  Card,
+  CardCornerLink,
+  EmptyState,
+  MiniEqualizer,
+  Skeleton,
+  SplitTickBar,
+  TickMeter,
+} from '../components/ui';
 import { AiAnalysisResultView } from '../components/AiExplainDrawer';
 
 // Lazy-load Recharts bundle below initial KPIs (fixed h-56 skeleton fallback guarantees 0 CLS)
@@ -113,7 +123,7 @@ export function DashboardPage() {
           observer.disconnect();
         }
       },
-      { rootMargin: '0px' }
+      { rootMargin: '240px 0px' }
     );
     observer.observe(node);
     return () => observer.disconnect();
@@ -188,24 +198,42 @@ export function DashboardPage() {
   const priorityAlert = activeUnreadAlerts[0] ?? null;
   const primaryImpact = priorityAlert?.productImpacts[0] ?? null;
 
-  // Target margin comparison for Left Hero Card
   const targetMargin = activeBusiness.targetMarginPct ?? null;
   const actualMargin = summary.weightedGrossMarginPct;
   const marginGapPp =
     actualMargin !== null && targetMargin !== null ? actualMargin - targetMargin : null;
-  const clampedMarginBar = actualMargin !== null ? Math.max(0, Math.min(100, actualMargin)) : 0;
-  const clampedTargetTick = targetMargin !== null ? Math.max(4, Math.min(96, targetMargin)) : null;
+  const clampedMarginBar = actualMargin !== null ? Math.max(0, Math.min(100, actualMargin)) : null;
+  const clampedTargetTick = targetMargin !== null ? Math.max(0, Math.min(100, targetMargin)) : null;
 
-  // Real waterfall breakdown percentages for Center Analysis Card
   const revenueBase = summary.revenueRp > 0 ? summary.revenueRp : 0;
   const cogsSharePct = revenueBase > 0 ? (summary.estimatedCogsRp / revenueBase) * 100 : 0;
   const opexSharePct = revenueBase > 0 ? (summary.operatingExpensesRp / revenueBase) * 100 : 0;
   const opProfitSharePct =
     revenueBase > 0 ? (summary.estimatedOperatingProfitRp / revenueBase) * 100 : 0;
 
-  // Recipe ingredient cost breakdown for impacted or top product
-  const highlightedProductId = primaryImpact?.productId ?? topProducts[0]?.productId ?? productCalcs[0]?.productId;
+  // Strictly proportional real ratios (never decorative constants or 100% for negatives!)
+  const cashRetentionPct =
+    !summary.hasData
+      ? null
+      : summary.totalCashInRp > 0
+        ? Math.max(0, Math.min(100, (summary.netCashflowRp / summary.totalCashInRp) * 100))
+        : 0;
+  const opProfitPct =
+    !summary.hasData || revenueBase <= 0
+      ? null
+      : Math.max(0, Math.min(100, (summary.estimatedOperatingProfitRp / revenueBase) * 100));
+  const grossProfitRatioPct =
+    !summary.hasData || revenueBase <= 0
+      ? null
+      : Math.max(0, Math.min(100, (summary.grossProfitRp / revenueBase) * 100));
+
+  const highlightedProductId =
+    primaryImpact?.productId ?? topProducts[0]?.productId ?? productCalcs[0]?.productId;
   const highlightedCalc = productCalcs.find((c) => c.productId === highlightedProductId) ?? null;
+
+  const monitoredIngredientsCount = activeIngredients.filter(
+    (i) => !i.archivedAt && i.mappingType !== 'manual' && i.confirmedAt
+  ).length;
 
   const handleAiHealth = () => {
     if (activeBusiness.mode === 'local' && !aiExternalConsent) {
@@ -247,27 +275,35 @@ export function DashboardPage() {
   return (
     <div className="min-w-0 space-y-5">
       {/* =====================================================================
-          TOP EDITORIAL HEADER BAR (Title left • Inline Period & Quick Actions right)
+          HYBRID HEADER BAR (Oritics Context Chips + MarginGuard Pill Toolbar)
          ===================================================================== */}
       <header className="mg-stagger-1 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="min-w-0">
-          <h1 className="truncate text-[1.35rem] font-semibold tracking-[-0.03em] text-[var(--foreground)] sm:text-[1.45rem] 2xl:text-[1.8rem] sm:leading-tight">
-            Ringkasan — {activeBusiness.name}
-          </h1>
-          <p className="mt-0.5 truncate text-xs text-[var(--foreground-muted)] sm:text-[13px]">
-            {activeBusiness.type} • {range.label} (WIB) • Data terakhir:{' '}
-            <span className="font-medium text-[var(--foreground-secondary)]">
-              {formatDateId(summary.lastActivityDate)}
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="truncate text-[1.35rem] font-semibold tracking-[-0.03em] text-[var(--foreground)] sm:text-[1.6rem] sm:leading-tight">
+              Ringkasan — {activeBusiness.name}
+            </h1>
+            <span className="mg-context-chip hidden sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" aria-hidden="true" />
+              {activeBusiness.type}
+              {activeBusiness.referenceRegion ? ` • ${activeBusiness.referenceRegion.name}` : ''}
             </span>
+            <span className="mg-context-chip hidden md:inline-flex">
+              <Clock className="h-3 w-3 text-[var(--foreground-subtle)]" aria-hidden="true" />
+              Data terakhir: {formatDateId(summary.lastActivityDate)}
+            </span>
+          </div>
+          <p className="truncate text-xs text-[var(--foreground-muted)] sm:hidden">
+            {activeBusiness.type} • {range.label} (WIB) • {formatDateId(summary.lastActivityDate)}
           </p>
         </div>
 
-        {/* Inline Toolbar matching Master Reference top-right strip — fits 1 row on 1440px+ */}
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {/* Pill Period Filter + Quick Actions */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <div
             role="group"
             aria-label="Filter periode analisis"
-            className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-[11px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]"
+            className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]"
           >
             {(
               [
@@ -283,7 +319,7 @@ export function DashboardPage() {
                 type="button"
                 aria-pressed={preset === val}
                 onClick={() => setPreset(val)}
-                className={`min-h-[32px] cursor-pointer rounded-[8px] px-2 py-1 text-xs font-medium transition-colors duration-150 ${
+                className={`min-h-[30px] cursor-pointer rounded-full px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
                   preset === val
                     ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
                     : 'text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'
@@ -294,15 +330,15 @@ export function DashboardPage() {
             ))}
           </div>
 
-          <Button size="sm" className="px-2.5" onClick={() => navigate('/app/keuangan')}>
+          <Button size="sm" onClick={() => navigate('/app/keuangan')}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Catat Penjualan
           </Button>
-          <Button size="sm" variant="secondary" className="px-2.5" onClick={() => navigate('/app/bahan')}>
+          <Button size="sm" variant="secondary" onClick={() => navigate('/app/bahan')}>
             <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
             Pembelian
           </Button>
-          <Button size="sm" variant="secondary" className="px-2.5" onClick={() => navigate('/app/simulasi')}>
+          <Button size="sm" variant="secondary" onClick={() => navigate('/app/simulasi')}>
             <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
             Simulasi
           </Button>
@@ -310,7 +346,7 @@ export function DashboardPage() {
       </header>
 
       {preset === 'custom' && (
-        <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-xs text-[var(--foreground-muted)] shadow-[var(--shadow-xs)]">
+        <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs text-[var(--foreground-muted)] shadow-[var(--shadow-xs)]">
           <span className="font-medium text-[var(--foreground-secondary)]">Rentang kustom:</span>
           <input
             aria-label="Tanggal mulai"
@@ -331,205 +367,431 @@ export function DashboardPage() {
       )}
 
       {/* =====================================================================
-          MASTER REFERENCE 3-COLUMN ASYMMETRIC BENTO DASHBOARD
-          Col 1 (4/12): Business Overview Hero + Hatched Daily Trend Chart
-          Col 2 (4/12): Tall Margin & Cost Breakdown Waterfall Analysis
-          Col 3 (4/12): Hero Profit Risk Spotlight + "Perlu Perhatian Anda" List
+          ROW 1: ORITICS-INSPIRED UNIFIED 4-KPI TELEMETRY STRIP WITH TICK METERS
+         ===================================================================== */}
+      <section
+        aria-label="Ringkasan kesehatan keuangan"
+        className="mg-stagger-2 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-sm)]"
+      >
+        <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+          {/* KPI 1: Total Penjualan */}
+          <div className="flex flex-col justify-between p-5" data-testid="kpi-revenue">
+            <div>
+              <p className="text-[12.5px] font-medium text-[var(--foreground-muted)]">
+                Total Penjualan
+              </p>
+              <p className="mg-kpi-num mt-2 text-[1.85rem] font-normal text-[var(--foreground)] sm:text-[2.1rem]">
+                {summary.hasData ? formatRp(summary.revenueRp) : 'Belum ada data'}
+              </p>
+            </div>
+            <div className="mt-4 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                <span className="truncate text-[var(--foreground-muted)]">
+                  {summary.hasData ? `Terjual ${summary.totalUnitsSold} porsi` : 'Belum ada penjualan'}
+                </span>
+                <span className="shrink-0 whitespace-nowrap font-semibold text-[var(--foreground-secondary)]">
+                  {grossProfitRatioPct !== null
+                    ? `Laba kotor ${grossProfitRatioPct.toFixed(1).replace('.', ',')}%`
+                    : '—'}
+                </span>
+              </div>
+              {grossProfitRatioPct !== null ? (
+                <TickMeter
+                  percent={grossProfitRatioPct}
+                  ticks={26}
+                  tone="primary"
+                  heightClass="h-4"
+                  ariaLabel="Porsi laba kotor dari total penjualan"
+                />
+              ) : (
+                <p className="text-[11px] text-[var(--foreground-subtle)]">
+                  Catat penjualan pertama untuk melihat grafik perbandingan.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* KPI 2: Persentase Keuntungan */}
+          <div
+            className="flex flex-col justify-between border-t border-[var(--border-subtle)] p-5 sm:border-t-0 sm:border-l lg:border-l-0"
+            data-testid="kpi-margin"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12.5px] font-medium text-[var(--foreground-muted)]">
+                  Persentase Keuntungan
+                </p>
+                {marginGapPp !== null && (
+                  <span
+                    className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${
+                      marginGapPp >= 0
+                        ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]'
+                        : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
+                    }`}
+                  >
+                    {marginGapPp >= 0 ? (
+                      <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <ArrowDownRight className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    {marginGapPp >= 0 ? 'Target tercapai' : 'Di bawah target'}
+                  </span>
+                )}
+              </div>
+              <p
+                className={`mg-kpi-num mt-2 text-[1.85rem] font-normal sm:text-[2.1rem] ${
+                  actualMargin !== null && actualMargin < 0
+                    ? 'text-[var(--danger-text)]'
+                    : 'text-[var(--foreground)]'
+                }`}
+              >
+                {actualMargin !== null ? formatPct(actualMargin) : 'Belum dapat dihitung'}
+              </p>
+            </div>
+            <div className="mt-4 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                <span className="truncate text-[var(--foreground-muted)]">
+                  {targetMargin !== null
+                    ? `Target${activeBusiness.targetMarginIsExample ? ' (contoh)' : ''}`
+                    : 'Target keuntungan'}
+                </span>
+                <span className="shrink-0 whitespace-nowrap font-semibold text-[var(--foreground-secondary)]">
+                  {targetMargin !== null ? `${targetMargin}%` : 'Belum diatur'}
+                </span>
+              </div>
+              {clampedMarginBar !== null ? (
+                <TickMeter
+                  percent={clampedMarginBar}
+                  ticks={26}
+                  tone={
+                    actualMargin !== null && actualMargin <= 0
+                      ? 'danger'
+                      : marginGapPp !== null && marginGapPp < 0
+                        ? 'warning'
+                        : 'positive'
+                  }
+                  targetPct={clampedTargetTick}
+                  heightClass="h-4"
+                  ariaLabel="Persentase keuntungan terhadap target"
+                />
+              ) : (
+                <p className="text-[11px] text-[var(--foreground-subtle)]">
+                  Belum cukup data penjualan untuk menghitung persentase keuntungan.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* KPI 3: Estimasi Laba Usaha */}
+          <div
+            className="flex flex-col justify-between border-t border-[var(--border-subtle)] p-5 lg:border-t-0"
+            data-testid="kpi-operating-profit"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12.5px] font-medium text-[var(--foreground-muted)]">
+                  Estimasi Laba Usaha
+                </p>
+                {summary.hasData && (
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+                      summary.estimatedOperatingProfitRp < 0
+                        ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
+                        : summary.estimatedOperatingProfitRp > 0
+                          ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]'
+                          : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground-muted)]'
+                    }`}
+                  >
+                    {summary.estimatedOperatingProfitRp < 0
+                      ? 'Rugi'
+                      : summary.estimatedOperatingProfitRp > 0
+                        ? 'Untung'
+                        : 'Impas'}
+                  </span>
+                )}
+              </div>
+              <p
+                className={`mg-kpi-num mt-2 text-[1.85rem] font-normal sm:text-[2.1rem] ${
+                  summary.estimatedOperatingProfitRp < 0
+                    ? 'text-[var(--danger-text)]'
+                    : 'text-[var(--foreground)]'
+                }`}
+              >
+                {summary.hasData ? formatRp(summary.estimatedOperatingProfitRp) : 'Belum ada data'}
+              </p>
+            </div>
+            <div className="mt-4 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                <span className="truncate text-[var(--foreground-muted)]">Biaya operasional</span>
+                <span className="shrink-0 font-semibold text-[var(--foreground-secondary)]">
+                  {formatRp(summary.operatingExpensesRp)}
+                </span>
+              </div>
+              {opProfitPct !== null ? (
+                <TickMeter
+                  percent={opProfitPct}
+                  ticks={26}
+                  tone={
+                    summary.estimatedOperatingProfitRp < 0
+                      ? 'danger'
+                      : summary.estimatedOperatingProfitRp > 0
+                        ? 'positive'
+                        : 'neutral'
+                  }
+                  heightClass="h-4"
+                  ariaLabel="Rasio estimasi laba usaha terhadap penjualan"
+                />
+              ) : (
+                <p className="text-[11px] text-[var(--foreground-subtle)]">
+                  Estimasi sebelum pajak &amp; biaya lain.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* KPI 4: Arus Kas Bersih */}
+          <div
+            className="flex flex-col justify-between border-t border-[var(--border-subtle)] p-5 sm:border-l lg:border-t-0 lg:border-l-0"
+            data-testid="kpi-net-cashflow"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12.5px] font-medium text-[var(--foreground-muted)]">
+                  Arus Kas Bersih
+                </p>
+                {summary.hasData && (
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+                      summary.netCashflowRp < 0
+                        ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
+                        : summary.netCashflowRp > 0
+                          ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]'
+                          : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground-muted)]'
+                    }`}
+                  >
+                    {summary.netCashflowRp < 0
+                      ? 'Kas keluar > masuk'
+                      : summary.netCashflowRp > 0
+                        ? 'Surplus'
+                        : 'Seimbang'}
+                  </span>
+                )}
+              </div>
+              <p
+                className={`mg-kpi-num mt-2 text-[1.85rem] font-normal sm:text-[2.1rem] ${
+                  summary.netCashflowRp < 0
+                    ? 'text-[var(--danger-text)]'
+                    : summary.netCashflowRp > 0
+                      ? 'text-[var(--success-text)]'
+                      : 'text-[var(--foreground)]'
+                }`}
+              >
+                {summary.hasData ? formatRp(summary.netCashflowRp) : 'Belum ada data'}
+              </p>
+            </div>
+            <div className="mt-4 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                <span className="truncate text-[var(--foreground-muted)]">Uang masuk − keluar</span>
+                <span className="shrink-0 font-semibold text-[var(--foreground-secondary)]">
+                  {formatRp(summary.totalCashInRp)} − {formatRp(summary.totalCashOutRp)}
+                </span>
+              </div>
+              {cashRetentionPct !== null ? (
+                <TickMeter
+                  percent={cashRetentionPct}
+                  ticks={26}
+                  tone={
+                    summary.netCashflowRp < 0
+                      ? 'danger'
+                      : summary.netCashflowRp > 0
+                        ? 'positive'
+                        : 'neutral'
+                  }
+                  heightClass="h-4"
+                  ariaLabel="Rasio sisa arus kas bersih terhadap uang masuk"
+                />
+              ) : (
+                <p className="text-[11px] text-[var(--foreground-subtle)]">
+                  Selisih uang masuk &amp; keluar periode ini.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          ROW 2: 3-COLUMN HYBRID BENTO GRID
+          Col 1 (4/12): Deep Midnight Cobalt Spotlight (Oritics × MarginGuard) + Daily Trend
+          Col 2 (4/12): Struktur Biaya & Margin (SplitTickBar + Hatched Waterfall + HPP Drivers)
+          Col 3 (4/12): Perlu Perhatian Anda (Oritics Pill-Rows + MiniEqualizer)
          ===================================================================== */}
       <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
         {/* ===================================================================
-            COLUMN 1 (LEFT) — BUSINESS OVERVIEW & TREND
+            COLUMN 1 (LEFT) — DEEP MIDNIGHT SPOTLIGHT + DAILY TREND CHART
            =================================================================== */}
         <section
-          aria-label="Ringkasan kesehatan keuangan"
-          className="mg-stagger-2 flex min-w-0 flex-col gap-5 xl:col-span-4"
+          aria-label="Profit Risk Radar dan tren harian"
+          className="mg-stagger-3 flex min-w-0 flex-col gap-5 xl:col-span-4"
         >
-          {/* Hero Financial Overview Card */}
-          <Card className="flex flex-col justify-between space-y-5">
+          {/* Hybrid Hero Spotlight Card (Oritics Deep Cobalt Bloom + White Pill-Tick Gauge + MarginGuard Risk Action) */}
+          <div className="mg-spotlight-card relative flex min-h-[280px] flex-col justify-between overflow-hidden rounded-[20px] p-5">
             <div>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--foreground)]">
-                    Margin Kotor Tertimbang
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[var(--foreground-muted)]">
-                    {range.label} • {summary.salesCount > 0 ? `${summary.totalUnitsSold} porsi terjual` : 'Belum ada transaksi'}
-                  </p>
-                </div>
-                <Link
-                  to="/app/keuangan"
-                  className="inline-flex items-center gap-0.5 text-xs font-medium text-[var(--foreground-muted)] transition-colors hover:text-[var(--foreground)]"
-                >
-                  Rincian
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/12 px-2.5 py-1 text-[11px] font-medium text-white">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  {priorityAlert ? 'Risiko Laba Terdeteksi' : 'Profit Risk Radar'}
+                </span>
+                <span className="text-[11px] font-medium text-white/75 tabular-nums">
+                  {activeUnreadAlerts.length > 0
+                    ? `${activeUnreadAlerts.length} sinyal aktif`
+                    : '0 sinyal aktif'}
+                </span>
               </div>
 
-              {/* Giant Editorial Hero Numeral */}
-              <div className="mt-4" data-testid="kpi-margin">
-                <p className="text-[2.75rem] font-medium tracking-[-0.035em] text-[var(--foreground)] tabular-nums leading-none sm:text-[3.1rem]">
-                  {actualMargin !== null ? formatPct(actualMargin) : '—'}
-                </p>
-
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                  {marginGapPp !== null ? (
-                    <>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold tabular-nums ${
-                          marginGapPp >= 0
-                            ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]'
-                            : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
-                        }`}
-                      >
-                        {marginGapPp >= 0 ? (
-                          <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-                        ) : (
-                          <ArrowDownRight className="h-3 w-3" aria-hidden="true" />
-                        )}
-                        {formatPct(marginGapPp, { suffix: ' pp', showSign: true })}
-                      </span>
-                      <span className="text-[var(--foreground-muted)]">
-                        vs target {targetMargin}%{activeBusiness.targetMarginIsExample ? ' (contoh)' : ''}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-[var(--foreground-muted)]">
-                      {summary.hasData
-                        ? 'Σ laba kotor / Σ omzet (target margin belum diatur)'
-                        : 'Catat penjualan untuk menghitung margin usaha'}
+              {priorityAlert ? (
+                <div className="mt-4 space-y-2">
+                  <div className="flex flex-wrap items-baseline gap-2.5">
+                    <p className="mg-kpi-num text-[2.15rem] font-normal text-white">
+                      {primaryImpact?.dailyProfitDeltaRp != null
+                        ? `${formatRp(primaryImpact.dailyProfitDeltaRp, { showSign: true })}`
+                        : formatPct(priorityAlert.sourceSnapshot.changePct, { showSign: true })}
+                    </p>
+                    <span className="rounded-full bg-white/16 px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">
+                      {formatPct(priorityAlert.sourceSnapshot.changePct, { showSign: true })}
                     </span>
-                  )}
-                </div>
-
-                {/* Editorial Target Progress Track (directly echoing Reference top-left bar) */}
-                {summary.hasData && (
-                  <div className="mt-4">
-                    <div className="relative h-2.5 w-full overflow-visible rounded-full bg-[var(--surface-muted)]">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${clampedMarginBar}%`,
-                          backgroundColor:
-                            marginGapPp !== null && marginGapPp < 0
-                              ? 'var(--warning)'
-                              : 'var(--primary)',
-                        }}
-                      />
-                      {clampedTargetTick !== null && (
-                        <span
-                          aria-hidden="true"
-                          title={`Target margin ${targetMargin}%`}
-                          className="absolute -top-1 bottom-[-4px] w-[2px] rounded-full bg-[var(--foreground)]"
-                          style={{ left: `${clampedTargetTick}%` }}
-                        />
-                      )}
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-[var(--foreground-subtle)] tabular-nums">
-                      <span>0%</span>
-                      <span>
-                        {targetMargin !== null ? `Target ${targetMargin}%` : 'Skala Margin 0–100%'}
-                      </span>
-                    </div>
                   </div>
+
+                  <h2 className="text-[15.5px] font-semibold leading-snug text-white">
+                    {priorityAlert.ingredientName} menekan {primaryImpact?.productName ?? 'margin produk'}
+                  </h2>
+
+                  <p className="text-xs leading-relaxed text-[var(--spotlight-muted)]">
+                    {primaryImpact && !primaryImpact.incomplete && !primaryImpact.trendOnly
+                      ? `Proyeksi HPP ${formatRp(primaryImpact.oldHppRp)} → ${formatRp(primaryImpact.projectedHppRp)}/porsi (${formatPct(primaryImpact.deltaMarginPp, { suffix: ' pp', showSign: true })}). Harga beli aktual Anda belum berubah.`
+                      : 'Tinjau rincian risiko dan konfirmasi harga beli pemasok Anda.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-4 space-y-2">
+                  <div className="flex flex-wrap items-baseline gap-2.5">
+                    <p className="mg-kpi-num text-[2.15rem] font-normal text-white">
+                      {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
+                        ? '+20% Ayam'
+                        : 'Aman'}
+                    </p>
+                    <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white/90">
+                      {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
+                        ? 'skenario uji demo'
+                        : 'pemantauan aktif'}
+                    </span>
+                  </div>
+
+                  <h2 className="text-[15.5px] font-semibold leading-snug text-white">
+                    {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
+                      ? 'Uji dampak kenaikan harga ayam langsung ke HPP Mi Ayam'
+                      : 'Belum ada sinyal lonjakan biaya bahan aktif'}
+                  </h2>
+
+                  <p className="text-xs leading-relaxed text-[var(--spotlight-muted)]">
+                    {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
+                      ? 'Klik tombol simulasi di bawah untuk melihat bagaimana Profit Risk Radar menelusuri perubahan harga pasar ke proyeksi laba harian.'
+                      : 'Pantau referensi harga pangan atau perbarui harga beli pemasok untuk mendeteksi tekanan margin secara dini.'}
+                  </p>
+                </div>
+              )}
+
+              {/* Oritics-Style Inverted White TickMeter inside Dark Spotlight Card */}
+              <div className="mt-4 space-y-1.5">
+                <div className="flex items-center justify-between text-[10.5px] text-white/75 tabular-nums">
+                  <span>
+                    {primaryImpact?.projectedMarginPct != null
+                      ? 'Proyeksi keuntungan setelah lonjakan'
+                      : 'Persentase keuntungan usaha'}
+                  </span>
+                  <span className="font-semibold text-white">
+                    {primaryImpact?.projectedMarginPct != null
+                      ? formatPct(primaryImpact.projectedMarginPct)
+                      : actualMargin !== null
+                        ? formatPct(actualMargin)
+                        : 'Belum ada data'}
+                  </span>
+                </div>
+                {primaryImpact?.projectedMarginPct != null || clampedMarginBar !== null ? (
+                  <TickMeter
+                    percent={
+                      primaryImpact?.projectedMarginPct != null
+                        ? Math.max(0, Math.min(100, primaryImpact.projectedMarginPct))
+                        : clampedMarginBar
+                    }
+                    ticks={30}
+                    inverted
+                    targetPct={clampedTargetTick}
+                    heightClass="h-4"
+                    ariaLabel="Skala persentase keuntungan"
+                  />
+                ) : (
+                  <p className="text-[11px] text-white/75">
+                    Catat resep dan penjualan untuk melihat ketahanan keuntungan.
+                  </p>
                 )}
               </div>
             </div>
 
-            {/* Clean Editorial Key Financial Ledger Rows (All 5 remaining KPIs preserved with testids!) */}
-            <dl className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] pt-1 text-[13.5px]">
-              <div
-                className="flex items-center justify-between gap-3 py-2.5"
-                data-testid="kpi-revenue"
-              >
-                <dt className="text-[var(--foreground-muted)]">Omzet Periode</dt>
-                <dd className="text-right font-semibold text-[var(--foreground)] tabular-nums">
-                  {summary.hasData ? formatRp(summary.revenueRp) : 'Belum ada data'}
-                </dd>
-              </div>
-
-              <div
-                className="flex items-center justify-between gap-3 py-2.5"
-                data-testid="kpi-cogs"
-              >
-                <dt className="text-[var(--foreground-muted)]">Estimasi HPP Penjualan</dt>
-                <dd className="text-right font-semibold text-[var(--foreground)] tabular-nums">
-                  {summary.hasData ? formatRp(summary.estimatedCogsRp) : 'Belum ada data'}
-                </dd>
-              </div>
-
-              <div
-                className="flex items-center justify-between gap-3 py-2.5"
-                data-testid="kpi-gross-profit"
-              >
-                <dt className="text-[var(--foreground-muted)]">Laba Kotor</dt>
-                <dd
-                  className={`text-right font-semibold tabular-nums ${
-                    summary.grossProfitRp < 0
-                      ? 'text-[var(--danger-text)]'
-                      : summary.grossProfitRp > 0
-                        ? 'text-[var(--success-text)]'
-                        : 'text-[var(--foreground)]'
-                  }`}
-                >
-                  {summary.hasData ? formatRp(summary.grossProfitRp) : 'Belum ada data'}
-                </dd>
-              </div>
-
-              <div
-                className="flex items-center justify-between gap-3 py-2.5"
-                data-testid="kpi-operating-profit"
-              >
-                <dt className="min-w-0">
-                  <span className="block text-[var(--foreground-muted)]">
-                    Laba Operasional (Estimasi)
-                  </span>
-                  <span className="block text-[11px] text-[var(--foreground-subtle)]">
-                    Biaya ops {formatRp(summary.operatingExpensesRp)} • bukan laba bersih pajak
-                  </span>
-                </dt>
-                <dd className="shrink-0 text-right tabular-nums">
-                  <span
-                    className={`font-semibold ${
-                      summary.estimatedOperatingProfitRp < 0
-                        ? 'text-[var(--danger-text)]'
-                        : summary.estimatedOperatingProfitRp > 0
-                          ? 'text-[var(--success-text)]'
-                          : 'text-[var(--foreground)]'
+            {/* Crisp White Pill CTA Row */}
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              {priorityAlert ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/risiko')}
+                    className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-[var(--spotlight-pill-bg)] px-4 py-2 text-xs font-semibold text-[var(--spotlight-pill-fg)] shadow-xs transition-opacity hover:opacity-90"
+                  >
+                    Lihat Rincian Risiko
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openPrioritySimulator}
+                    className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                  >
+                    Simulasikan Solusi
+                  </button>
+                </>
+              ) : (
+                <>
+                  {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra' && (
+                    <button
+                      type="button"
+                      data-testid="dashboard-simulate-shock"
+                      onClick={() => {
+                        simulateDemoShock('com_7', 20);
+                        navigate('/app/risiko');
+                      }}
+                      className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-[var(--spotlight-pill-bg)] px-4 py-2 text-xs font-semibold text-[var(--spotlight-pill-fg)] shadow-xs transition-opacity hover:opacity-90"
+                    >
+                      <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      Simulasikan Ayam +20% (Demo)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/risiko')}
+                    className={`inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                      activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
+                        ? 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
+                        : 'bg-[var(--spotlight-pill-bg)] text-[var(--spotlight-pill-fg)] hover:opacity-90'
                     }`}
                   >
-                    {summary.hasData ? formatRp(summary.estimatedOperatingProfitRp) : 'Belum ada data'}
-                  </span>
-                </dd>
-              </div>
+                    Buka Radar Risiko
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
 
-              <div
-                className="flex items-center justify-between gap-3 pt-2.5"
-                data-testid="kpi-net-cashflow"
-              >
-                <dt className="min-w-0">
-                  <span className="block text-[var(--foreground-muted)]">Kas Bersih Periode</span>
-                  <span className="block text-[11px] text-[var(--foreground-subtle)]">
-                    Masuk {formatRp(summary.totalCashInRp)} − Keluar {formatRp(summary.totalCashOutRp)}
-                  </span>
-                </dt>
-                <dd className="shrink-0 text-right tabular-nums">
-                  <span
-                    className={`font-semibold ${
-                      summary.netCashflowRp < 0
-                        ? 'text-[var(--danger-text)]'
-                        : summary.netCashflowRp > 0
-                          ? 'text-[var(--success-text)]'
-                          : 'text-[var(--foreground)]'
-                    }`}
-                  >
-                    {summary.hasData ? formatRp(summary.netCashflowRp) : 'Belum ada data'}
-                  </span>
-                </dd>
-              </div>
-            </dl>
-          </Card>
-
-          {/* Bottom-Left Compact Trend Chart Card (Hatched Reference Aesthetic) */}
+          {/* Bottom-Left Compact Trend Chart Card */}
           <Card className="flex flex-1 flex-col justify-between">
             <div className="mb-3 flex items-start justify-between gap-2">
               <div>
@@ -542,7 +804,7 @@ export function DashboardPage() {
               </div>
               <Button
                 size="sm"
-                variant="ghost"
+                variant="secondary"
                 className="shrink-0"
                 onClick={() => setShowChartTable((v) => !v)}
               >
@@ -552,7 +814,7 @@ export function DashboardPage() {
             </div>
 
             {!summary.hasData ? (
-              <div className="rounded-[12px] border border-dashed border-[var(--border)] p-5 text-center text-xs text-[var(--foreground-muted)]">
+              <div className="rounded-[14px] border border-dashed border-[var(--border)] p-5 text-center text-xs text-[var(--foreground-muted)]">
                 Belum ada transaksi di rentang tanggal ini.
               </div>
             ) : (
@@ -597,19 +859,19 @@ export function DashboardPage() {
         </section>
 
         {/* ===================================================================
-            COLUMN 2 (CENTER) — TALL MARGIN & COST BREAKDOWN ANALYSIS CARD
-            (Master Reference Centerpiece Waterfall + Recipe Cost Drivers)
+            COLUMN 2 (CENTER) — STRUKTUR BIAYA & PEMBENTUK MARGIN
+            (Hybrid: Oritics SplitTickBar + MarginGuard Hatched Waterfall)
            =================================================================== */}
         <section
           aria-label="Analisis struktur margin dan biaya"
           className="mg-stagger-3 flex min-w-0 flex-col xl:col-span-4"
         >
           <Card className="flex flex-1 flex-col justify-between space-y-5">
-            <div className="space-y-5">
-              {/* Header */}
+            <div className="space-y-4">
+              {/* Header with Oritics circular corner arrow */}
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--foreground)]">
+                  <h2 className="text-[15.5px] font-semibold tracking-[-0.015em] text-[var(--foreground)]">
                     {priorityAlert
                       ? 'Analisis Tekanan Margin & HPP'
                       : 'Struktur Biaya & Pembentuk Margin'}
@@ -620,14 +882,78 @@ export function DashboardPage() {
                       : `Alokasi setiap Rupiah omzet pada ${range.label}`}
                   </p>
                 </div>
-                <Link
+                <CardCornerLink
                   to={priorityAlert ? '/app/risiko' : '/app/produk'}
-                  className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-[var(--foreground-muted)] transition-colors hover:text-[var(--foreground)]"
-                >
-                  {priorityAlert ? 'Radar Risiko' : 'Resep & HPP'}
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                  label={priorityAlert ? 'Buka Profit Risk Radar' : 'Buka Produk & Resep'}
+                />
               </div>
+
+              {/* Compact HPP & Gross Profit Stat Row (Preserves kpi-cogs & kpi-gross-profit testids!) */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div
+                  data-testid="kpi-cogs"
+                  className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5"
+                >
+                  <p className="text-[11px] font-medium text-[var(--foreground-muted)]">
+                    Estimasi HPP Penjualan
+                  </p>
+                  <p className="mg-kpi-num mt-1 text-lg font-semibold text-[var(--foreground)]">
+                    {summary.hasData ? formatRp(summary.estimatedCogsRp) : 'Belum ada data'}
+                  </p>
+                </div>
+                <div
+                  data-testid="kpi-gross-profit"
+                  className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-2.5"
+                >
+                  <p className="text-[11px] font-medium text-[var(--foreground-muted)]">
+                    Laba Kotor
+                  </p>
+                  <p
+                    className={`mg-kpi-num mt-1 text-lg font-semibold ${
+                      summary.grossProfitRp < 0
+                        ? 'text-[var(--danger-text)]'
+                        : summary.grossProfitRp > 0
+                          ? 'text-[var(--success-text)]'
+                          : 'text-[var(--foreground)]'
+                    }`}
+                  >
+                    {summary.hasData ? formatRp(summary.grossProfitRp) : 'Belum ada data'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Oritics Payment-Channels-Style Proportional Split Tick Bar */}
+              {summary.hasData && revenueBase > 0 && (
+                <div className="space-y-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--foreground-secondary)]">
+                      <span className="h-2 w-2 rounded-full bg-[var(--danger-bar)]" aria-hidden="true" />
+                      HPP {cogsSharePct.toFixed(0)}%
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--foreground-secondary)]">
+                      <span className="h-2 w-2 rounded-full bg-[var(--warning)]" aria-hidden="true" />
+                      Biaya Ops {opexSharePct.toFixed(0)}%
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--foreground-secondary)]">
+                      <span className="h-2 w-2 rounded-full bg-[var(--primary)]" aria-hidden="true" />
+                      Laba Ops {Math.max(0, opProfitSharePct).toFixed(0)}%
+                    </span>
+                  </div>
+                  <SplitTickBar
+                    ticks={44}
+                    segments={[
+                      { key: 'cogs', label: 'HPP', sharePct: cogsSharePct, color: 'var(--danger-bar)' },
+                      { key: 'opex', label: 'Biaya Ops', sharePct: opexSharePct, color: 'var(--warning)' },
+                      {
+                        key: 'profit',
+                        label: 'Laba Ops',
+                        sharePct: Math.max(0, opProfitSharePct),
+                        color: 'var(--primary)',
+                      },
+                    ]}
+                  />
+                </div>
+              )}
 
               {/* Bridge / Waterfall Visual Rows */}
               {!summary.hasData && !priorityAlert ? (
@@ -642,77 +968,81 @@ export function DashboardPage() {
                 />
               ) : (
                 <div className="space-y-4">
-                  {/* Waterfall Section 1: Period P&L Bridge or Active Risk Margin Bridge */}
                   {priorityAlert && primaryImpact && !primaryImpact.incomplete && !primaryImpact.trendOnly ? (
-                    <div className="space-y-3.5">
-                      {/* Row 1: Aktual Margin */}
+                    <div className="space-y-3">
                       <div className="space-y-1.5">
                         <div className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="font-medium text-[var(--foreground)]">
-                            Margin Aktual — {primaryImpact.productName}
+                            Keuntungan Saat Ini — {primaryImpact.productName}
                           </span>
                           <span className="font-semibold text-[var(--foreground)] tabular-nums">
                             {formatPct(primaryImpact.oldMarginPct)}
                           </span>
                         </div>
-                        <div className="h-5 w-full overflow-hidden rounded-[6px] bg-[var(--surface-muted)]">
+                        <div className="h-4.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
                           <div
-                            className="mg-hatch-neutral h-full rounded-[6px]"
+                            className="mg-hatch-neutral h-full rounded-full"
                             style={{
-                              width: `${Math.max(8, Math.min(100, primaryImpact.oldMarginPct ?? 0))}%`,
+                              width: `${Math.max(0, Math.min(100, primaryImpact.oldMarginPct ?? 0))}%`,
                             }}
                           />
                         </div>
                       </div>
 
-                      {/* Row 2: Tekanan Harga Bahan (Hatched Danger Leakage Bar) */}
                       <div className="space-y-1.5">
                         <div className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="font-medium text-[var(--foreground-secondary)]">
-                            Kenaikan {priorityAlert.ingredientName}
+                            Dampak Kenaikan {priorityAlert.ingredientName}
                           </span>
                           <span className="font-semibold text-[var(--danger-text)] tabular-nums">
                             {formatPct(primaryImpact.deltaMarginPp, { suffix: ' pp', showSign: true })} •{' '}
                             {formatRp(primaryImpact.deltaHppRp, { showSign: true })}/porsi
                           </span>
                         </div>
-                        <div className="relative h-5 w-full overflow-hidden rounded-[6px] bg-[var(--surface-muted)]">
-                          <div
-                            className="mg-hatch-danger h-full rounded-[6px]"
-                            style={{
-                              marginLeft: `${Math.max(0, Math.min(88, primaryImpact.projectedMarginPct ?? 0))}%`,
-                              width: `${Math.max(
-                                8,
-                                Math.min(
-                                  100,
-                                  Math.abs(primaryImpact.deltaMarginPp ?? 0) * 2.2
-                                )
-                              )}%`,
-                            }}
-                          />
+                        <div className="relative h-4.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                          {(() => {
+                            const oldM = Math.max(0, Math.min(100, primaryImpact.oldMarginPct ?? 0));
+                            const projM = Math.max(0, Math.min(100, primaryImpact.projectedMarginPct ?? 0));
+                            const startPct = Math.min(oldM, projM);
+                            const spanPct = Math.max(0, Math.abs(oldM - projM));
+                            return (
+                              <div
+                                className="mg-hatch-danger h-full rounded-full"
+                                style={{
+                                  marginLeft: `${startPct}%`,
+                                  width: `${Math.min(100 - startPct, spanPct)}%`,
+                                }}
+                              />
+                            );
+                          })()}
                         </div>
                       </div>
 
-                      {/* Row 3: Proyeksi Margin Baru (Solid Primary Anchor Bar) */}
                       <div className="space-y-1.5">
                         <div className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="font-semibold text-[var(--foreground)]">
-                            Proyeksi Margin (jika beli ikut naik)
+                            Proyeksi Keuntungan (jika harga beli ikut naik)
                           </span>
-                          <span className="font-semibold text-[var(--primary-text)] tabular-nums">
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              (primaryImpact.projectedMarginPct ?? 0) < 0
+                                ? 'text-[var(--danger-text)]'
+                                : 'text-[var(--primary-text)]'
+                            }`}
+                          >
                             {formatPct(primaryImpact.projectedMarginPct)}
                           </span>
                         </div>
-                        <div className="h-5 w-full overflow-hidden rounded-[6px] bg-[var(--surface-muted)]">
+                        <div className="h-4.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
                           <div
-                            className="h-full rounded-[6px] bg-[var(--primary)]"
+                            className="h-full rounded-full bg-[var(--primary)]"
                             style={{
-                              width: `${Math.max(6, Math.min(100, primaryImpact.projectedMarginPct ?? 0))}%`,
+                              width: `${Math.max(0, Math.min(100, primaryImpact.projectedMarginPct ?? 0))}%`,
                             }}
                           />
                         </div>
                         <p className="text-[11px] text-[var(--foreground-muted)] tabular-nums">
-                          HPP Aktual {formatRp(primaryImpact.oldHppRp)} → Proyeksi{' '}
+                          HPP Saat Ini {formatRp(primaryImpact.oldHppRp)} → Proyeksi{' '}
                           <strong className="text-[var(--foreground)]">
                             {formatRp(primaryImpact.projectedHppRp)}/porsi
                           </strong>
@@ -720,63 +1050,49 @@ export function DashboardPage() {
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-3.5">
-                      {/* Row 1: Omzet 100% */}
-                      <div className="space-y-1.5">
-                        <div className="flex items-baseline justify-between gap-2 text-xs">
-                          <span className="font-medium text-[var(--foreground)]">Omzet Penjualan</span>
-                          <span className="font-semibold text-[var(--foreground)] tabular-nums">
-                            100% • {formatRp(summary.revenueRp)}
-                          </span>
-                        </div>
-                        <div className="mg-hatch-neutral h-5 w-full rounded-[6px]" />
-                      </div>
-
-                      {/* Row 2: Estimasi HPP */}
-                      <div className="space-y-1.5">
+                    <div className="space-y-3">
+                      <div className="space-y-1">
                         <div className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="font-medium text-[var(--foreground-secondary)]">
-                            Estimasi HPP Bahan &amp; Produksi
+                            Biaya Produksi (HPP)
                           </span>
                           <span className="font-semibold text-[var(--danger-text)] tabular-nums">
-                            −{cogsSharePct.toFixed(1).replace('.', ',')}% • −
+                            {cogsSharePct.toFixed(1).replace('.', ',')}% •{' '}
                             {formatRp(summary.estimatedCogsRp)}
                           </span>
                         </div>
-                        <div className="h-5 w-full overflow-hidden rounded-[6px] bg-[var(--surface-muted)]">
+                        <div className="h-4 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
                           <div
-                            className="mg-hatch-danger h-full rounded-[6px]"
-                            style={{ width: `${Math.max(4, Math.min(100, cogsSharePct))}%` }}
+                            className="mg-hatch-danger h-full rounded-full"
+                            style={{ width: `${Math.max(0, Math.min(100, cogsSharePct))}%` }}
                           />
                         </div>
                       </div>
 
-                      {/* Row 3: Biaya Operasional */}
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         <div className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="font-medium text-[var(--foreground-secondary)]">
                             Biaya Operasional
                           </span>
                           <span className="font-semibold text-[var(--warning-text)] tabular-nums">
-                            −{opexSharePct.toFixed(1).replace('.', ',')}% • −
+                            {opexSharePct.toFixed(1).replace('.', ',')}% •{' '}
                             {formatRp(summary.operatingExpensesRp)}
                           </span>
                         </div>
-                        <div className="h-5 w-full overflow-hidden rounded-[6px] bg-[var(--surface-muted)]">
+                        <div className="h-4 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
                           <div
-                            className="mg-hatch-warning h-full rounded-[6px]"
+                            className="mg-hatch-warning h-full rounded-full"
                             style={{
-                              width: `${opexSharePct > 0 ? Math.max(4, Math.min(100, opexSharePct)) : 0}%`,
+                              width: `${Math.max(0, Math.min(100, opexSharePct))}%`,
                             }}
                           />
                         </div>
                       </div>
 
-                      {/* Row 4: Sisa Laba Operasional (Solid Primary Anchor) */}
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         <div className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="font-semibold text-[var(--foreground)]">
-                            Estimasi Laba Operasional
+                            Estimasi Laba Usaha
                           </span>
                           <span
                             className={`font-semibold tabular-nums ${
@@ -789,29 +1105,32 @@ export function DashboardPage() {
                             {formatRp(summary.estimatedOperatingProfitRp)}
                           </span>
                         </div>
-                        <div className="h-5 w-full overflow-hidden rounded-[6px] bg-[var(--surface-muted)]">
+                        <div className="h-4 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
                           <div
-                            className="h-full rounded-[6px]"
+                            className="h-full rounded-full"
                             style={{
-                              width: `${Math.max(
-                                4,
-                                Math.min(100, Math.abs(opProfitSharePct))
-                              )}%`,
-                              backgroundColor:
-                                summary.estimatedOperatingProfitRp < 0
-                                  ? 'var(--danger)'
-                                  : 'var(--primary)',
+                              width: `${
+                                summary.estimatedOperatingProfitRp <= 0
+                                  ? 0
+                                  : Math.min(100, opProfitSharePct)
+                              }%`,
+                              backgroundColor: 'var(--primary)',
                             }}
                           />
                         </div>
+                        {summary.estimatedOperatingProfitRp < 0 && (
+                          <p className="text-[11px] font-medium text-[var(--danger-text)]">
+                            Biaya melebihi penjualan (estimasi rugi pada periode ini).
+                          </p>
+                        )}
                       </div>
                     </div>
                   )}
 
-                  {/* Section 2: Top Recipe Cost Drivers & Product Profit Contribution */}
-                  <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+                  {/* Top Recipe Cost Drivers */}
+                  <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold tracking-wide text-[var(--foreground-muted)] uppercase">
+                      <h3 className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
                         {highlightedCalc
                           ? `Porsi Biaya HPP — ${highlightedCalc.productName}`
                           : 'Kontribusi Laba Kotor Menu'}
@@ -824,7 +1143,7 @@ export function DashboardPage() {
                     </div>
 
                     {highlightedCalc && highlightedCalc.status === 'complete' && highlightedCalc.hppPerBatchRp ? (
-                      <ul className="space-y-2.5">
+                      <ul className="space-y-2">
                         {[...highlightedCalc.items]
                           .filter((it) => it.valid && it.itemCostBatchRp !== null)
                           .sort((a, b) => (b.itemCostBatchRp ?? 0) - (a.itemCostBatchRp ?? 0))
@@ -858,7 +1177,7 @@ export function DashboardPage() {
                                     className={`h-full rounded-full ${
                                       isRiskIngredient ? 'mg-hatch-danger' : 'mg-hatch-primary'
                                     }`}
-                                    style={{ width: `${Math.max(5, Math.min(100, sharePct))}%` }}
+                                    style={{ width: `${Math.max(0, Math.min(100, sharePct))}%` }}
                                   />
                                 </div>
                               </li>
@@ -867,10 +1186,9 @@ export function DashboardPage() {
                       </ul>
                     ) : null}
 
-                    {/* Compact Top Product Contribution Summary */}
                     {topProducts.length > 0 && (
                       <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-3">
-                        <p className="text-[11px] font-semibold tracking-wide text-[var(--foreground-muted)] uppercase">
+                        <p className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
                           Kontribusi Laba Kotor ({range.label})
                         </p>
                         {topProducts.slice(0, 3).map((p, idx) => (
@@ -900,8 +1218,8 @@ export function DashboardPage() {
               )}
             </div>
 
-            {/* Bottom Inset Editorial Takeaway Box (Master Reference Signature Detail — unique cost/margin takeaway) */}
-            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5 text-xs leading-relaxed">
+            {/* Bottom Inset Editorial Takeaway Box */}
+            <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5 text-xs leading-relaxed">
               {priorityAlert && primaryImpact && !primaryImpact.incomplete && !primaryImpact.trendOnly ? (
                 <>
                   <p className="font-semibold text-[var(--foreground)]">
@@ -956,143 +1274,18 @@ export function DashboardPage() {
         </section>
 
         {/* ===================================================================
-            COLUMN 3 (RIGHT) — HERO PROFIT RISK SPOTLIGHT + "PERLU PERHATIAN ANDA"
+            COLUMN 3 (RIGHT) — ORITICS RISK MONITORING PILL-ROWS & QUICK ACTIONS
            =================================================================== */}
         <section
-          aria-label="Profit Risk Radar dan tindakan cepat"
-          className="mg-stagger-4 flex min-w-0 flex-col gap-5 xl:col-span-4"
+          aria-label="Sinyal bisnis dan tindakan cepat"
+          className="mg-stagger-4 flex min-w-0 flex-col xl:col-span-4"
         >
-          {/* Top-Right Iconic Editorial Spotlight Card (Profit Risk Radar) */}
-          <div className="mg-spotlight-card relative flex min-h-[264px] flex-col justify-between overflow-hidden rounded-[16px] p-5">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/12 px-2.5 py-1 text-[11px] font-medium text-white">
-                  <Sparkles className="h-3 w-3" aria-hidden="true" />
-                  {priorityAlert ? 'Risiko Laba Terdeteksi' : 'Profit Risk Radar'}
-                </span>
-                <span className="text-[11px] font-medium text-white/75 tabular-nums">
-                  {activeUnreadAlerts.length > 0
-                    ? `${activeUnreadAlerts.length} sinyal aktif`
-                    : '0 sinyal aktif'}
-                </span>
-              </div>
-
-              {priorityAlert ? (
-                <div className="mt-5 space-y-2.5">
-                  <div className="flex flex-wrap items-baseline gap-2.5">
-                    <p className="text-[2.1rem] font-medium tracking-[-0.03em] text-white tabular-nums leading-none">
-                      {primaryImpact?.dailyProfitDeltaRp != null
-                        ? `${formatRp(primaryImpact.dailyProfitDeltaRp, { showSign: true })}`
-                        : formatPct(priorityAlert.sourceSnapshot.changePct, { showSign: true })}
-                    </p>
-                    <span className="text-xs font-medium text-white/80">
-                      {primaryImpact?.dailyProfitDeltaRp != null
-                        ? 'estimasi dampak / hari'
-                        : 'perubahan harga bahan'}
-                    </span>
-                  </div>
-
-                  <h2 className="text-[16px] font-semibold leading-snug text-white">
-                    {priorityAlert.ingredientName} naik{' '}
-                    {formatPct(priorityAlert.sourceSnapshot.changePct, { showSign: true })} menekan{' '}
-                    {primaryImpact?.productName ?? 'margin produk'}
-                  </h2>
-
-                  <p className="text-xs leading-relaxed text-[var(--spotlight-muted)]">
-                    {primaryImpact && !primaryImpact.incomplete && !primaryImpact.trendOnly
-                      ? `Proyeksi HPP naik ${formatRp(primaryImpact.oldHppRp)} → ${formatRp(primaryImpact.projectedHppRp)}/porsi (${formatPct(primaryImpact.deltaMarginPp, { suffix: ' pp', showSign: true })}). Harga beli aktual Anda belum berubah.`
-                      : 'Tinjau rincian risiko dan konfirmasi harga beli pemasok Anda.'}
-                  </p>
-                </div>
-              ) : (
-                <div className="mt-5 space-y-2.5">
-                  <div className="flex flex-wrap items-baseline gap-2.5">
-                    <p className="text-[2.1rem] font-medium tracking-[-0.03em] text-white tabular-nums leading-none">
-                      {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
-                        ? '+20% Ayam'
-                        : 'Aman'}
-                    </p>
-                    <span className="text-xs font-medium text-white/80">
-                      {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
-                        ? 'skenario uji demo'
-                        : 'pemantauan aktif'}
-                    </span>
-                  </div>
-
-                  <h2 className="text-[16px] font-semibold leading-snug text-white">
-                    {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
-                      ? 'Uji dampak kenaikan harga ayam langsung ke HPP Mi Ayam'
-                      : 'Belum ada sinyal lonjakan biaya bahan aktif'}
-                  </h2>
-
-                  <p className="text-xs leading-relaxed text-[var(--spotlight-muted)]">
-                    {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
-                      ? 'Klik tombol simulasi di bawah untuk melihat bagaimana Profit Risk Radar menelusuri perubahan harga pasar ke proyeksi laba harian.'
-                      : 'Pantau referensi harga pangan atau perbarui harga beli pemasok untuk mendeteksi tekanan margin secara dini.'}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Crisp White Pill CTA Row (Master Reference Bottom Action Anchor) */}
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              {priorityAlert ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/app/risiko')}
-                    className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--spotlight-pill-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--spotlight-pill-fg)] shadow-xs transition-opacity hover:opacity-90"
-                  >
-                    Lihat Rincian Risiko
-                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openPrioritySimulator}
-                    className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20"
-                  >
-                    Simulasikan Solusi
-                  </button>
-                </>
-              ) : (
-                <>
-                  {activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra' && (
-                    <button
-                      type="button"
-                      data-testid="dashboard-simulate-shock"
-                      onClick={() => {
-                        simulateDemoShock('com_7', 20);
-                        navigate('/app/risiko');
-                      }}
-                      className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--spotlight-pill-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--spotlight-pill-fg)] shadow-xs transition-opacity hover:opacity-90"
-                    >
-                      <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-                      Simulasikan Ayam +20% (Demo)
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => navigate('/app/risiko')}
-                    className={`inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold transition-colors ${
-                      activeBusiness.mode === 'demo' && activeBusiness.demoKey === 'putra'
-                        ? 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
-                        : 'bg-[var(--spotlight-pill-bg)] text-[var(--spotlight-pill-fg)] hover:opacity-90'
-                    }`}
-                  >
-                    Buka Radar Risiko
-                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Bottom-Right "Perlu Perhatian Anda" Interactive Action List (Master Reference "Needs you") */}
-          <Card className="flex flex-1 flex-col justify-between">
-            <div>
-              <div className="mb-3 flex items-start justify-between gap-2">
+          <Card className="flex flex-1 flex-col justify-between space-y-4">
+            <div className="space-y-4">
+              {/* Header with Oritics MiniEqualizer + Corner Arrow */}
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--foreground)]">
+                  <h2 className="text-[15.5px] font-semibold tracking-[-0.015em] text-[var(--foreground)]">
                     Perlu Perhatian Anda
                   </h2>
                   <p className="mt-0.5 text-xs text-[var(--foreground-muted)]">
@@ -1101,10 +1294,22 @@ export function DashboardPage() {
                       : 'Aksi cepat & analisis sesuai permintaan'}
                   </p>
                 </div>
+                <div className="flex items-center gap-2.5">
+                  <MiniEqualizer
+                    tone={
+                      priorityAlert?.severity === 'critical'
+                        ? 'danger'
+                        : priorityAlert
+                          ? 'warning'
+                          : 'primary'
+                    }
+                  />
+                  <CardCornerLink to="/app/risiko" label="Buka daftar lengkap risiko" />
+                </div>
               </div>
 
-              <ul className="divide-y divide-[var(--border-subtle)]">
-                {/* Real Health Signals from Business Engine */}
+              {/* Oritics Pill-Row Action List */}
+              <ul className="space-y-2.5">
                 {signals.slice(0, 3).map((sig) => {
                   const toneColors =
                     sig.severity === 'critical'
@@ -1121,7 +1326,7 @@ export function DashboardPage() {
                       <button
                         type="button"
                         onClick={() => navigate(sig.ctaPath)}
-                        className="group flex w-full cursor-pointer items-center gap-3 py-3 text-left transition-colors hover:opacity-85"
+                        className="mg-pill-row group flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left"
                       >
                         <span
                           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${toneColors}`}
@@ -1129,7 +1334,7 @@ export function DashboardPage() {
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13.5px] font-semibold text-[var(--foreground)]">
+                          <span className="block truncate text-[13px] font-semibold text-[var(--foreground)]">
                             {sig.title}
                           </span>
                           <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[var(--foreground-muted)]">
@@ -1152,7 +1357,7 @@ export function DashboardPage() {
                     onClick={handleAiHealth}
                     disabled={aiSession.loading}
                     data-testid="dashboard-ai-health-btn"
-                    className="group flex w-full cursor-pointer items-center gap-3 py-3 text-left transition-colors hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mg-pill-row group flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]">
                       {aiSession.loading ? (
@@ -1162,7 +1367,7 @@ export function DashboardPage() {
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13.5px] font-semibold text-[var(--foreground)]">
+                      <span className="block text-[13px] font-semibold text-[var(--foreground)]">
                         {aiSession.loading
                           ? 'Menganalisis Kesehatan Usaha...'
                           : 'Analisis Kesehatan Usaha dengan AI'}
@@ -1183,13 +1388,13 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={openPrioritySimulator}
-                    className="group flex w-full cursor-pointer items-center gap-3 py-3 text-left transition-colors hover:opacity-85"
+                    className="mg-pill-row group flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left"
                   >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground-secondary)]">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground-secondary)]">
                       <Calculator className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13.5px] font-semibold text-[var(--foreground)]">
+                      <span className="block text-[13px] font-semibold text-[var(--foreground)]">
                         Uji Skenario di Decision Simulator
                       </span>
                       <span className="mt-0.5 block text-xs text-[var(--foreground-muted)]">
@@ -1208,13 +1413,13 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => navigate('/app/pasar')}
-                    className="group flex w-full cursor-pointer items-center gap-3 pt-3 text-left transition-colors hover:opacity-85"
+                    className="mg-pill-row group flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left"
                   >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground-secondary)]">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground-secondary)]">
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13.5px] font-semibold text-[var(--foreground)]">
+                      <span className="block text-[13px] font-semibold text-[var(--foreground)]">
                         Pantau Referensi Harga Pangan
                       </span>
                       <span className="mt-0.5 block text-xs text-[var(--foreground-muted)]">
@@ -1228,6 +1433,28 @@ export function DashboardPage() {
                   </button>
                 </li>
               </ul>
+            </div>
+
+            {/* Compact Operational Telemetry Footer */}
+            <div className="grid grid-cols-3 gap-2 border-t border-[var(--border-subtle)] pt-3.5 text-center tabular-nums">
+              <div className="rounded-[12px] bg-[var(--surface-muted)] px-2 py-2">
+                <p className="text-base font-semibold text-[var(--foreground)]">
+                  {productCalcs.length}
+                </p>
+                <p className="text-[10.5px] text-[var(--foreground-muted)]">Menu Aktif</p>
+              </div>
+              <div className="rounded-[12px] bg-[var(--surface-muted)] px-2 py-2">
+                <p className="text-base font-semibold text-[var(--foreground)]">
+                  {monitoredIngredientsCount}
+                </p>
+                <p className="text-[10.5px] text-[var(--foreground-muted)]">Pantau PIHPS</p>
+              </div>
+              <div className="rounded-[12px] bg-[var(--surface-muted)] px-2 py-2">
+                <p className="text-base font-semibold text-[var(--foreground)]">
+                  {activeScenarios.length}
+                </p>
+                <p className="text-[10.5px] text-[var(--foreground-muted)]">Skenario</p>
+              </div>
             </div>
           </Card>
         </section>

@@ -778,8 +778,8 @@ export function AppProvider({
         pushToast(
           'success',
           input.recordAsCashPurchase
-            ? `Bahan "${ingredient.name}" & transaksi pembelian berhasil dicatat.`
-            : `Bahan "${ingredient.name}" & referensi harga awal tersimpan (tanpa kas keluar).`
+            ? `Bahan "${ingredient.name}" & pembelian berhasil dicatat. Anda dapat menggunakannya dalam resep produk.`
+            : `Bahan "${ingredient.name}" berhasil ditambahkan. Anda dapat menggunakannya dalam resep produk.`
         );
         return ingredient;
       } catch (err) {
@@ -900,8 +900,8 @@ export function AppProvider({
         pushToast(
           'success',
           actualAlert
-            ? 'Pembelian aktual tercatat; HPP produksi berikutnya diperbarui dan muncul di Radar.'
-            : 'Pembelian bahan aktual berhasil dicatat.'
+            ? 'Pembelian berhasil dicatat. Harga bahan dan biaya produksi terkait telah diperbarui.'
+            : 'Pembelian berhasil dicatat. Harga bahan dan catatan arus kas telah diperbarui.'
         );
         return purchase;
       } catch (err) {
@@ -949,7 +949,10 @@ export function AppProvider({
           businessId: bid,
         });
         if (!commitState(nextState)) return null;
-        pushToast('success', `Resep & produk "${product.name}" berhasil disimpan.`);
+        pushToast(
+          'success',
+          `Resep "${product.name}" berhasil disimpan. Biaya produksi per porsi telah dihitung.`
+        );
         return product;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal menyimpan produk & resep.');
@@ -1021,7 +1024,10 @@ export function AppProvider({
         });
         if (deduplicated) return sale;
         if (!commitState(nextState)) return null;
-        pushToast('success', `Penjualan ${sale.quantity}× ${sale.productNameSnapshot} berhasil dicatat.`);
+        pushToast(
+          'success',
+          `Penjualan ${sale.quantity}× ${sale.productNameSnapshot} berhasil dicatat. Ringkasan usaha telah diperbarui.`
+        );
         return sale;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal mencatat penjualan.');

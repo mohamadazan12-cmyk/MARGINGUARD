@@ -1,3 +1,4 @@
+import { migrateLegacyRecipesState } from '../domain/hpp';
 import { PersistedAppStateSchema } from '../domain/schemas';
 import type { PersistedAppState } from '../domain/types';
 import { createInitialAppState } from './demoSeeds';
@@ -53,8 +54,16 @@ export class LocalStorageAppRepository implements AppStateRepository {
       const parsedJson = JSON.parse(raw) as unknown;
       const validated = PersistedAppStateSchema.safeParse(parsedJson);
       if (validated.success) {
+        const migrated = migrateLegacyRecipesState(validated.data as PersistedAppState);
+        if (migrated.migratedProductsCount > 0 || migrated.migratedItemsCount > 0) {
+          try {
+            this.save(migrated.state);
+          } catch {
+            // Non-fatal if storage is read-only; keep migrated state in memory
+          }
+        }
         return {
-          state: validated.data as PersistedAppState,
+          state: migrated.state,
           quarantinedNotice: null,
         };
       }

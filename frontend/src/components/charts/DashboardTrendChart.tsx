@@ -28,7 +28,7 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
       aria-label="Grafik tren harian omzet, laba operasional, dan arus kas bersih"
     >
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 6, left: -8, bottom: 0 }} barGap={3}>
+        <BarChart data={data} margin={{ top: 8, right: 6, left: -8, bottom: 0 }} barGap={4}>
           <defs>
             <pattern
               id="mgPrimaryHatch"
@@ -44,7 +44,7 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
                 x2="0"
                 y2="6"
                 stroke="var(--chart-primary)"
-                strokeWidth="2.4"
+                strokeWidth="2.2"
                 strokeOpacity="0.68"
               />
             </pattern>
@@ -65,30 +65,33 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
             tickFormatter={(v: number) => `${Math.round(v / 1000)}rb`}
           />
           <Tooltip
-            cursor={{ fill: 'var(--surface-muted)', opacity: 0.6 }}
+            cursor={{ fill: 'var(--surface-muted)', opacity: 0.55 }}
             contentStyle={{
               backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border-strong)',
-              borderRadius: '10px',
+              borderColor: 'var(--border)',
+              borderRadius: '14px',
               color: 'var(--foreground)',
               fontSize: '12px',
               boxShadow: 'var(--shadow-md)',
+              padding: '10px 12px',
             }}
             labelStyle={{ color: 'var(--foreground-muted)', marginBottom: '4px', fontWeight: 600 }}
             formatter={(val: number) => formatRp(val)}
           />
           <Legend
+            iconType="circle"
+            iconSize={8}
             wrapperStyle={{
               fontSize: '11.5px',
               color: 'var(--foreground-secondary)',
-              paddingTop: '6px',
+              paddingTop: '8px',
             }}
           />
           <Bar
             dataKey="revenueRp"
             name="Omzet"
-            radius={[5, 5, 0, 0]}
-            maxBarSize={24}
+            radius={[6, 6, 0, 0]}
+            maxBarSize={22}
             isAnimationActive={false}
           >
             {data.map((entry, idx) => (
@@ -102,16 +105,16 @@ export function DashboardTrendChart({ data }: { data: DailyTrendPoint[] }) {
             dataKey="operatingProfitRp"
             name="Laba Ops (Est.)"
             fill="var(--chart-secondary)"
-            radius={[5, 5, 0, 0]}
-            maxBarSize={20}
+            radius={[6, 6, 0, 0]}
+            maxBarSize={18}
             isAnimationActive={false}
           />
           <Bar
             dataKey="netCashflowRp"
             name="Kas Bersih"
             fill="var(--chart-tertiary)"
-            radius={[5, 5, 0, 0]}
-            maxBarSize={20}
+            radius={[6, 6, 0, 0]}
+            maxBarSize={18}
             isAnimationActive={false}
           />
         </BarChart>

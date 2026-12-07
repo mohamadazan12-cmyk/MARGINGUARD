@@ -243,12 +243,12 @@ export function createPutraDemoSeed(todayJakarta = getJakartaToday()): DemoBundl
     },
   ];
 
-  // Exact PRD 7.1 recipe: 50g ayam (2000) + 120g mi (1800) + 20ml racikan (800) + 40g sawi (400) + 1pcs kemasan (1000) + 500 extra = Rp6.500
+  // Exact PRD 7.1 recipe in base units: 0.05 kg ayam (2000) + 0.12 kg mi (1800) + 0.02 l racikan (800) + 0.04 kg sawi (400) + 1 pcs kemasan (1000) + 500 extra = Rp6.500
   const recipeItems: RecipeItem[] = [
-    { id: 'ri-putra-1', businessId: PUTRA_BUSINESS_ID, productId: 'prod-putra-mi-ayam', ingredientId: 'ing-putra-ayam', quantity: 50, unit: 'g' },
-    { id: 'ri-putra-2', businessId: PUTRA_BUSINESS_ID, productId: 'prod-putra-mi-ayam', ingredientId: 'ing-putra-mi', quantity: 120, unit: 'g' },
-    { id: 'ri-putra-3', businessId: PUTRA_BUSINESS_ID, productId: 'prod-putra-mi-ayam', ingredientId: 'ing-putra-racikan', quantity: 20, unit: 'ml' },
-    { id: 'ri-putra-4', businessId: PUTRA_BUSINESS_ID, productId: 'prod-putra-mi-ayam', ingredientId: 'ing-putra-sawi', quantity: 40, unit: 'g' },
+    { id: 'ri-putra-1', businessId: PUTRA_BUSINESS_ID, productId: 'prod-putra-mi-ayam', ingredientId: 'ing-putra-ayam', quantity: 0.05, unit: 'kg' },
+    { id: 'ri-putra-2', businessId: PUTRA_BUSINESS_ID, productId: 'prod-putra-mi-ayam', ingredientId: 'ing-putra-mi', quantity: 0.12, unit: 'kg' },
+    { id: 'ri-putra-3', businessId: PUTRA_BUSINESS_ID, productId: 'prod-putra-mi-ayam', ingredientId: 'ing-putra-racikan', quantity: 0.02, unit: 'l' },
+    { id: 'ri-putra-4', businessId: PUTRA_BUSINESS_ID, productId: 'prod-putra-mi-ayam', ingredientId: 'ing-putra-sawi', quantity: 0.04, unit: 'kg' },
     { id: 'ri-putra-5', businessId: PUTRA_BUSINESS_ID, productId: 'prod-putra-mi-ayam', ingredientId: 'ing-putra-kemasan', quantity: 1, unit: 'pcs' },
   ];
 
@@ -543,7 +543,7 @@ export function createRaniDemoSeed(todayJakarta = getJakartaToday()): DemoBundle
     },
   ];
 
-  // HPP per gelas: 50g gula (800) + 5g teh (300) + 100g es (300) + 1 pcs cup (500) + 100 extra = Rp2.000
+  // HPP per gelas in base units: 0.05 kg gula (800) + 0.005 kg teh (300) + 0.1 kg es (300) + 1 pcs cup (500) + 100 extra = Rp2.000
   const products: Product[] = [
     {
       id: 'prod-rani-es-teh',
@@ -563,9 +563,9 @@ export function createRaniDemoSeed(todayJakarta = getJakartaToday()): DemoBundle
   ];
 
   const recipeItems: RecipeItem[] = [
-    { id: 'ri-rani-1', businessId: RANI_BUSINESS_ID, productId: 'prod-rani-es-teh', ingredientId: 'ing-rani-gula', quantity: 50, unit: 'g' },
-    { id: 'ri-rani-2', businessId: RANI_BUSINESS_ID, productId: 'prod-rani-es-teh', ingredientId: 'ing-rani-teh', quantity: 5, unit: 'g' },
-    { id: 'ri-rani-3', businessId: RANI_BUSINESS_ID, productId: 'prod-rani-es-teh', ingredientId: 'ing-rani-es', quantity: 100, unit: 'g' },
+    { id: 'ri-rani-1', businessId: RANI_BUSINESS_ID, productId: 'prod-rani-es-teh', ingredientId: 'ing-rani-gula', quantity: 0.05, unit: 'kg' },
+    { id: 'ri-rani-2', businessId: RANI_BUSINESS_ID, productId: 'prod-rani-es-teh', ingredientId: 'ing-rani-teh', quantity: 0.005, unit: 'kg' },
+    { id: 'ri-rani-3', businessId: RANI_BUSINESS_ID, productId: 'prod-rani-es-teh', ingredientId: 'ing-rani-es', quantity: 0.1, unit: 'kg' },
     { id: 'ri-rani-4', businessId: RANI_BUSINESS_ID, productId: 'prod-rani-es-teh', ingredientId: 'ing-rani-cup', quantity: 1, unit: 'pcs' },
   ];
 

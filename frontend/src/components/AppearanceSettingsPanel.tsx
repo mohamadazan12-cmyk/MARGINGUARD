@@ -117,14 +117,14 @@ export function AppearanceSettingsPanel() {
                 aria-checked={active}
                 data-testid={`theme-mode-${opt.id}`}
                 onClick={() => handleModeChange(opt.id)}
-                className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-[10px] border p-3 text-left transition-colors duration-150 ${
+                className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-[16px] border p-3.5 text-left transition-colors duration-150 ${
                   active
                     ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--foreground)] ring-1 ring-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
                 <span
-                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border ${
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border ${
                     active
                       ? 'border-[var(--primary-soft-border)] bg-[var(--primary)] text-[var(--primary-foreground)]'
                       : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground-muted)]'
@@ -177,32 +177,43 @@ export function AppearanceSettingsPanel() {
                 aria-checked={active}
                 data-testid={`palette-card-${pal.id}`}
                 onClick={() => handlePaletteChange(pal.id)}
-                className={`group flex cursor-pointer flex-col justify-between rounded-[10px] border p-3 text-left transition-colors duration-150 ${
+                className={`group flex cursor-pointer flex-col justify-between rounded-[16px] border p-3 text-left transition-colors duration-150 ${
                   active
                     ? 'border-[var(--primary)] bg-[var(--primary-soft)] ring-1 ring-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
-                {/* Mini preview bento showing wallpaper + active ink pill + primary accent */}
+                {/* Mini preview bento showing wallpaper + active ink pill + Oritics tick accent */}
                 <div
-                  className="mb-2.5 flex h-12 w-full items-center justify-between gap-2 rounded-[8px] border border-black/10 px-2.5"
+                  className={`mb-2.5 flex h-12 w-full items-center justify-between gap-2 rounded-[11px] border px-2.5 ${
+                    effectiveTheme === 'dark' ? 'border-white/12' : 'border-black/10'
+                  }`}
                   style={{ backgroundColor: canvasPreview }}
                   aria-hidden="true"
                 >
                   <div className="flex items-center gap-1.5">
                     <span
-                      className="h-5 w-8 rounded-[5px] border border-black/10"
+                      className={`h-5 w-7 rounded-full border ${
+                        effectiveTheme === 'dark' ? 'border-white/15' : 'border-black/10'
+                      }`}
                       style={{ backgroundColor: pal.swatches.text }}
                     />
                     <span
-                      className="h-5 w-5 rounded-[5px] border border-black/10"
+                      className={`h-5 w-5 rounded-full border ${
+                        effectiveTheme === 'dark' ? 'border-white/15' : 'border-black/10'
+                      }`}
                       style={{ backgroundColor: pal.swatches.accent }}
                     />
                   </div>
-                  <span
-                    className="h-3 w-10 rounded-full opacity-90"
-                    style={{ backgroundColor: pal.swatches.accent }}
-                  />
+                  <div className="flex items-center gap-[2px]">
+                    {[1, 1, 1, 0.35, 0.35].map((op, i) => (
+                      <span
+                        key={i}
+                        className="h-3.5 w-[3px] rounded-full"
+                        style={{ backgroundColor: pal.swatches.accent, opacity: op }}
+                      />
+                    ))}
+                  </div>
                 </div>
 
                 <div>

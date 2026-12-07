@@ -22,6 +22,7 @@ import {
   Card,
   EmptyState,
   InlineAlert,
+  MiniEqualizer,
   Modal,
   PageHeader,
   StatusBadge,
@@ -214,8 +215,8 @@ export function RiskRadarPage() {
   return (
     <div className="mg-page-enter space-y-5">
       <PageHeader
-        title="Profit Risk Radar"
-        subtitle="Menelusuri perubahan harga bahan pangan dan pembelian aktual langsung ke proyeksi HPP, margin, serta dampak keuntungan tiap produk."
+        title="Radar Risiko Keuntungan (Profit Risk Radar)"
+        subtitle="Pantau kenaikan harga bahan pangan di pasar dan harga beli aktual agar Anda tahu lebih awal dampaknya terhadap biaya produksi (HPP) dan keuntungan."
         actions={
           <>
             {activeBusiness.mode === 'demo' && (
@@ -311,11 +312,11 @@ export function RiskRadarPage() {
         </InlineAlert>
       )}
 
-      {/* Filter Segmented Control (Master Reference Solid Active Pill) */}
+      {/* Filter Segmented Control (Full-Pill Hybrid Control) */}
       <div
         role="group"
         aria-label="Filter status risiko"
-        className="inline-flex flex-wrap items-center gap-1 rounded-[11px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]"
+        className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]"
       >
         {(
           [
@@ -329,7 +330,7 @@ export function RiskRadarPage() {
             type="button"
             aria-pressed={statusFilter === val}
             onClick={() => setStatusFilter(val)}
-            className={`min-h-[34px] cursor-pointer rounded-[8px] px-3 py-1 text-xs font-medium transition-colors duration-150 ${
+            className={`min-h-[34px] cursor-pointer rounded-full px-3.5 py-1 text-xs font-medium transition-colors duration-150 ${
               statusFilter === val
                 ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
                 : 'text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'
@@ -347,6 +348,10 @@ export function RiskRadarPage() {
           requestPayload={aiSession.lastRequestPayload}
           loading={aiSession.loading}
           error={aiSession.error}
+          contextQuery={{
+            productId: filteredAlerts[0]?.productImpacts[0]?.productId,
+            alertId: filteredAlerts[0]?.id,
+          }}
           onCancel={cancelAiAnalysis}
           onRetry={
             aiSession.lastRequestPayload
@@ -358,15 +363,15 @@ export function RiskRadarPage() {
 
       {filteredAlerts.length === 0 ? (
         <EmptyState
-          title="Belum ada notifikasi risiko pada filter ini"
+          title="Belum ada peringatan risiko pada filter ini"
           description={
             activeBusiness.mode === 'demo'
-              ? 'Klik tombol "Simulasikan Harga +20% (Demo)" di kanan atas untuk mencoba alur deteksi dampak harga bahan ke HPP dan margin produk.'
-              : 'Notifikasi muncul saat acuan pasar bahan terpantau naik melebihi ambang batas atau saat Anda mengonfirmasi pembelian aktual yang mengubah HPP.'
+              ? 'Klik tombol "Simulasikan Harga +20% (Demo)" di kanan atas untuk melihat dampak kenaikan harga bahan terhadap biaya produksi dan keuntungan produk.'
+              : 'Peringatan muncul saat harga acuan pasar bahan naik melebihi batas yang ditentukan atau saat Anda mencatat perubahan harga beli aktual.'
           }
         />
       ) : (
-        <div className="space-y-4">
+        <div id="risk-alerts-section" className="space-y-4">
           {filteredAlerts.map((alert) => {
             const isMarket = alert.type === 'market_reference';
             const severityBorder =
@@ -375,6 +380,33 @@ export function RiskRadarPage() {
                 : alert.severity === 'warning'
                   ? 'border-l-[4px] border-l-[var(--warning)]'
                   : 'border-l-[4px] border-l-[var(--info)]';
+            const topImpact = alert.productImpacts[0];
+            const priorityTitle =
+              alert.severity === 'critical'
+                ? 'Segera diperiksa'
+                : alert.severity === 'warning'
+                  ? 'Perlu diperhatikan'
+                  : 'Pantau secara berkala';
+            const priorityExplanation = (() => {
+              if (alert.severity === 'critical') {
+                if (topImpact && !topImpact.incomplete && !topImpact.trendOnly) {
+                  const impactPhrase =
+                    topImpact.dailyProfitDeltaRp !== null
+                      ? `keuntungan ${topImpact.productName} ${isMarket ? 'diperkirakan' : 'tercatat'} turun ${formatRp(Math.abs(topImpact.dailyProfitDeltaRp))} per hari`
+                      : `keuntungan ${topImpact.productName} turun ${formatRp(Math.abs(topImpact.deltaProfitPerPortionRp ?? 0))} per porsi`;
+                  return isMarket
+                    ? `Jika harga beli ${alert.ingredientName} mengikuti kenaikan pasar, ${impactPhrase} (proyeksi). Disarankan segera periksa harga pemasok atau uji skenario di Simulasi Bisnis.`
+                    : `Perubahan harga beli aktual ${alert.ingredientName} membuat ${impactPhrase} (sudah terjadi). Disarankan evaluasi harga jual di Simulasi Bisnis.`;
+                }
+                return `Kenaikan harga ${alert.ingredientName} berisiko menekan persentase keuntungan di bawah target. Periksa harga pemasok dan evaluasi harga jual.`;
+              }
+              if (alert.severity === 'warning') {
+                return isMarket
+                  ? `Harga ${alert.ingredientName} di pasar meningkat, tetapi dampaknya terhadap keuntungan masih berada dalam batas yang dapat ditoleransi berdasarkan aturan usaha Anda. Konfirmasi harga pemasok bila berbelanja lagi.`
+                  : `Harga beli aktual ${alert.ingredientName} naik dan sedikit menekan keuntungan, namun masih di atas batas kritis. Pantau belanja berikutnya.`;
+              }
+              return `Perubahan harga ${alert.ingredientName} belum menunjukkan risiko besar terhadap keuntungan${topImpact?.trendOnly ? ' (acuan perubahan harga saja)' : ''}. Tetap pantau secara berkala.`;
+            })();
 
             return (
               <Card key={alert.id} className={severityBorder}>
@@ -397,10 +429,21 @@ export function RiskRadarPage() {
                           {formatPct(alert.sourceSnapshot.changePct, { showSign: true })}
                         </span>
                       </h2>
+                      <StatusBadge
+                        tone={
+                          alert.severity === 'critical'
+                            ? 'danger'
+                            : alert.severity === 'warning'
+                              ? 'warning'
+                              : 'info'
+                        }
+                      >
+                        {priorityTitle}
+                      </StatusBadge>
                       <StatusBadge tone={isMarket ? 'warning' : 'info'}>
                         {isMarket
-                          ? 'Sinyal Pasar (Proyeksi — HPP Aktual Belum Berubah)'
-                          : 'Perubahan Harga Beli Aktual'}
+                          ? 'Harga Pasar (Proyeksi — HPP Aktual Belum Berubah)'
+                          : 'Harga Beli Aktual (Sudah Terjadi)'}
                       </StatusBadge>
                       {alert.sourceSnapshot.provenance === 'demo_simulation' && (
                         <StatusBadge tone="demo">Simulasi Demo</StatusBadge>
@@ -436,7 +479,24 @@ export function RiskRadarPage() {
                         </>
                       )}
                     </p>
+                    <p className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs leading-relaxed text-[var(--foreground-secondary)]">
+                      <strong className="text-[var(--foreground)]">{priorityTitle}</strong> —{' '}
+                      {priorityExplanation}
+                    </p>
                   </div>
+                  {alert.status !== 'resolved' && (
+                    <div className="hidden shrink-0 pt-1 sm:block">
+                      <MiniEqualizer
+                        tone={
+                          alert.severity === 'critical'
+                            ? 'danger'
+                            : alert.severity === 'warning'
+                              ? 'warning'
+                              : 'primary'
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Product Impacts */}
@@ -445,7 +505,7 @@ export function RiskRadarPage() {
                     <div
                       key={imp.productId}
                       data-testid={`risk-impact-${imp.productId}`}
-                      className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
+                      className="rounded-[16px] border border-[var(--border)] bg-[var(--surface-muted)] p-4"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-sm font-semibold text-[var(--foreground)]">
@@ -466,10 +526,12 @@ export function RiskRadarPage() {
                           {imp.incomplete
                             ? 'Belum dapat dihitung'
                             : imp.trendOnly
-                              ? 'Indikasi Tren Saja'
+                              ? 'Acuan Perubahan Harga'
                               : imp.severity === 'critical'
-                                ? 'Risiko Tinggi (Di Bawah Target / Negatif)'
-                                : 'Perlu Dipantau'}
+                                ? 'Segera diperiksa'
+                                : imp.severity === 'warning'
+                                  ? 'Perlu diperhatikan'
+                                  : 'Pantau secara berkala'}
                         </StatusBadge>
                       </div>
 
@@ -484,43 +546,43 @@ export function RiskRadarPage() {
                       ) : (
                         <div className="mt-3.5 space-y-3">
                           <div className="grid gap-3 text-xs tabular-nums sm:grid-cols-2 lg:grid-cols-4">
-                            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                            <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
                               <p className="text-[var(--foreground-muted)]">
                                 HPP Aktual → {isMarket ? 'Proyeksi' : 'Aktual Baru'}
                               </p>
-                              <p className="mt-1.5 text-[15px] font-semibold text-[var(--foreground)]">
+                              <p className="mg-kpi-num mt-1.5 text-[15px] font-semibold text-[var(--foreground)]">
                                 {formatRp(imp.oldHppRp)} → {formatRp(imp.projectedHppRp)}
                               </p>
                               <p className="mt-1 font-semibold text-[var(--danger-text)]">
                                 {formatRp(imp.deltaHppRp, { showSign: true })}/porsi
                               </p>
                             </div>
-                            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                            <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
                               <p className="text-[var(--foreground-muted)]">Margin Kotor</p>
-                              <p className="mt-1.5 text-[15px] font-semibold text-[var(--foreground)]">
+                              <p className="mg-kpi-num mt-1.5 text-[15px] font-semibold text-[var(--foreground)]">
                                 {formatPct(imp.oldMarginPct)} → {formatPct(imp.projectedMarginPct)}
                               </p>
                               <p className="mt-1 font-semibold text-[var(--danger-text)]">
                                 {formatPct(imp.deltaMarginPp, { suffix: ' pp', showSign: true })}
                               </p>
                             </div>
-                            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                            <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
                               <p className="text-[var(--foreground-muted)]">Dampak Laba / Porsi</p>
-                              <p className="mt-1.5 text-lg font-semibold text-[var(--danger-text)]">
+                              <p className="mg-kpi-num mt-1.5 text-lg font-medium text-[var(--danger-text)]">
                                 {formatRp(imp.deltaProfitPerPortionRp, { showSign: true })}
                               </p>
                               <p className="mt-0.5 text-[var(--foreground-muted)]">
                                 Laba kotor baru: {formatRp(imp.projectedGrossProfitPerPortionRp)}
                               </p>
                             </div>
-                            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                            <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
                               <p className="text-[var(--foreground-muted)]">
                                 Estimasi Dampak Harian
                                 {imp.assumedDailyVolume ? ` (${imp.assumedDailyVolume} porsi)` : ''}
                               </p>
                               {imp.dailyProfitDeltaRp !== null ? (
                                 <>
-                                  <p className="mt-1.5 text-lg font-semibold text-[var(--danger-text)]">
+                                  <p className="mg-kpi-num mt-1.5 text-lg font-medium text-[var(--danger-text)]">
                                     {formatRp(imp.dailyProfitDeltaRp, { showSign: true })}/hari
                                   </p>
                                   <p className="mt-0.5 text-[var(--foreground-muted)]">
@@ -536,36 +598,48 @@ export function RiskRadarPage() {
                             </div>
                           </div>
 
-                          {/* Hatched Margin Erosion Bar (Master Reference Visual Bridge) */}
+                          {/* Hatched Margin Erosion Bar (Exact Proportional Scale, Zero Distortion) */}
                           {imp.oldMarginPct !== null && imp.projectedMarginPct !== null && (
                             <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-2.5">
                               <div className="mb-1.5 flex items-center justify-between text-[11.5px] tabular-nums">
                                 <span className="font-medium text-[var(--foreground-secondary)]">
-                                  Visualisasi Tekanan Margin ({formatPct(imp.oldMarginPct)} →{' '}
+                                  Perubahan Persentase Keuntungan ({formatPct(imp.oldMarginPct)} →{' '}
                                   {formatPct(imp.projectedMarginPct)})
                                 </span>
                                 <span className="font-semibold text-[var(--danger-text)]">
                                   {formatPct(imp.deltaMarginPp, { suffix: ' pp', showSign: true })}
                                 </span>
                               </div>
-                              <div className="relative h-3 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                                <div
-                                  className="h-full rounded-l-full bg-[var(--primary)]"
-                                  style={{
-                                    width: `${Math.max(4, Math.min(100, imp.projectedMarginPct))}%`,
-                                  }}
-                                />
-                                <div
-                                  className="mg-hatch-danger absolute top-0 bottom-0 rounded-r-full"
-                                  style={{
-                                    left: `${Math.max(0, Math.min(96, imp.projectedMarginPct))}%`,
-                                    width: `${Math.max(
-                                      3,
-                                      Math.min(100, Math.abs(imp.oldMarginPct - imp.projectedMarginPct))
-                                    )}%`,
-                                  }}
-                                />
-                              </div>
+                              {(() => {
+                                const oldM = Math.max(0, Math.min(100, imp.oldMarginPct));
+                                const projM = Math.max(0, Math.min(100, imp.projectedMarginPct));
+                                const erosionStart = Math.min(oldM, projM);
+                                const erosionSpan = Math.max(0, Math.abs(oldM - projM));
+                                return (
+                                  <>
+                                    <div className="relative h-3 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                                      <div
+                                        className="h-full rounded-l-full bg-[var(--primary)]"
+                                        style={{ width: `${projM}%` }}
+                                      />
+                                      {erosionSpan > 0 && (
+                                        <div
+                                          className="mg-hatch-danger absolute top-0 bottom-0 rounded-r-full"
+                                          style={{
+                                            left: `${erosionStart}%`,
+                                            width: `${Math.min(100 - erosionStart, erosionSpan)}%`,
+                                          }}
+                                        />
+                                      )}
+                                    </div>
+                                    {imp.projectedMarginPct <= 0 && (
+                                      <p className="mt-1 text-[11px] font-medium text-[var(--danger-text)]">
+                                        Proyeksi keuntungan menjadi nol atau negatif (harga jual tidak menutup HPP).
+                                      </p>
+                                    )}
+                                  </>
+                                );
+                              })()}
                             </div>
                           )}
                         </div>
