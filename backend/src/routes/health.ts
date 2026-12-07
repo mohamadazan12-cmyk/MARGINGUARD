@@ -1,11 +1,16 @@
 import { Router } from 'express';
-import { APP_VERSION } from '../config/env.js';
+import { APP_VERSION, type AiDataPolicy } from '../config/env.js';
 import type { FoodPriceAdapter } from '../adapters/foodPriceAdapter.js';
 import type { AiProviderAdapter } from '../adapters/aiProvider.js';
+import type { SupabaseBackendService } from '../services/supabaseAuth.js';
 
 export function createHealthRouter(
   foodPriceAdapter: FoodPriceAdapter,
-  aiAdapter: AiProviderAdapter
+  aiAdapter: AiProviderAdapter,
+  options?: {
+    supabaseService?: SupabaseBackendService;
+    aiDataPolicy?: AiDataPolicy;
+  }
 ): Router {
   const router = Router();
 
@@ -18,6 +23,10 @@ export function createHealthRouter(
       ready: true,
       appVersion: APP_VERSION,
       timestamp: new Date().toISOString(),
+      supabase: {
+        configured: Boolean(options?.supabaseService?.configured),
+        adminConfigured: Boolean(options?.supabaseService?.adminConfigured),
+      },
       market: {
         provider: 'pihps_aggregator',
         configured: Boolean(marketStatus.baseUrl),
@@ -31,6 +40,7 @@ export function createHealthRouter(
         enabled: aiHealth.enabled,
         configured: aiHealth.configured,
         providerMode: aiHealth.providerMode,
+        dataPolicy: options?.aiDataPolicy ?? 'demo_only',
         status: aiHealth.status,
         model: aiHealth.model,
         lastVerifiedAt: aiHealth.lastVerifiedAt,

@@ -38,7 +38,7 @@ class MemoryRepo implements AppStateRepository {
 }
 
 describe('Phase 2.4 UX, Functional & Privacy Refinement Regressions (REV-15 to REV-22)', () => {
-  it('REV-16: QuickGuideModal stays closed by default, lists all 9 features, navigates & closes on click, and closes on Escape', () => {
+  it('REV-16: QuickGuideModal stays closed by default, lists all 10 features, navigates & closes on click, and closes on Escape', () => {
     const onClose = vi.fn();
 
     const { rerender } = render(
@@ -58,7 +58,7 @@ describe('Phase 2.4 UX, Functional & Privacy Refinement Regressions (REV-15 to R
     expect(
       screen.getByText(/Temukan fitur yang sesuai dengan kebutuhan usaha Anda\./)
     ).toBeTruthy();
-    expect(GUIDE_FEATURES).toHaveLength(9);
+    expect(GUIDE_FEATURES).toHaveLength(10);
 
     for (const feat of GUIDE_FEATURES) {
       const testId = `guide-nav-${feat.to.replace(/\//g, '-').replace(/^-/, '')}`;
@@ -77,9 +77,10 @@ describe('Phase 2.4 UX, Functional & Privacy Refinement Regressions (REV-15 to R
     const privacyText = screen.getByTestId('privacy-policy-content').textContent ?? '';
 
     expect(privacyText).toContain('LocalStorage');
+    expect(privacyText).toContain('Supabase');
+    expect(privacyText).toContain('Row Level Security');
     expect(privacyText).toContain('Gemini Free Tier');
     expect(privacyText).toContain('tidak aktif secara bawaan');
-    expect(privacyText).toContain('Phase 3');
 
     // Strictly forbid unsupported absolute claims!
     for (const forbidden of [

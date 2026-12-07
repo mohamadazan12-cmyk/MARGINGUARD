@@ -1,6 +1,6 @@
 {
   "fixtureId": "putra-mi-ayam-v2",
-  "disclaimer": "Data sintetis untuk demo dan pengujian deterministik MarginGuard 2.0. Bukan data pedagang nyata.",
+  "disclaimer": "Data sintetis untuk demo dan pengujian deterministik MarginGuard. Bukan data pedagang nyata.",
   "business": {
     "id": "demo-putra",
     "name": "Mi Ayam Putra (Demo)",

@@ -1,4 +1,4 @@
-# MarginGuard 2.0 — API Contract & Upstream Verification
+# MarginGuard — API Contract & Upstream Verification
 
 ## 1. Upstream Food Price API Verification (Actual Probe: 2026-12-05)
 
@@ -54,4 +54,18 @@ Seluruh endpoint mengembalikan header keamanan Helmet dan format error terstrukt
 
 - **Key security**: `AI_API_KEY` (mode `openai-compatible`, default gateway `https://bansos.gratis/v1`, model `deepseek-v4.1-flash-1017`) hanya dibaca dari `backend/.env` dan dikirim server-side lewat header `Authorization: Bearer` (atau `x-goog-api-key` untuk kompatibilitas mode `gemini`). Tidak pernah dikirim ke browser, bundle, query string, maupun log server.
 - **Output & Fact Validation (`aiFactValidator.ts`)**: Server mengekstrak JSON secara aman (menghapus `<think>` dan markdown fences tanpa `eval`), memvalidasi terhadap `AiModelRawOutputSchema` (Zod v4), memeriksa keberadaan seluruh `metricIds` di `context.metrics`, memvalidasi seluruh klaim nominal `Rp...` terhadap himpunan angka tepercaya dari business engine, memeriksa konsistensi polaritas laba/arus kas, dan memastikan `actions[].type` berada pada enum yang diizinkan (`open_risk`, `open_ingredients`, `open_finances`, `open_scenario`, `ask_for_data`).
-- **Bounded Repair & Fallback**: Kegagalan parsing/grounding mendapat maksimal **1 kali** bounded repair retry; error upstream (`401`/`403`/`404`/`429`/`5xx`/timeout) tidak di-retry secara berulang. Pada seluruh kondisi gagal atau ketika `AI_ENABLED=false` / `AI_PROVIDER_MODE=placeholder`, server mengembalikan HTTP `200` dengan `mode: "rule_fallback"`, `provider: "rule_fallback"`, alasan yang disanitasi, `retryAfterSec` (bila ada dari 429), serta label transparan **`Analisis Berbasis Aturan (Fallback)`**.
+- **Bounded Repair & Fallback**: Kegagalan parsing/grounding mendapat maksimal **1 kali** bounded repair retry; error upstream (`401`/`403`/`404`/`429`/`5xx`/timeout) tidak di-retry secara berulang. Pada seluruh kondisi gagal atau ketika `AI_ENABLED=false` / `AI_PROVIDER_MODE=placeholder`, server mengembalikan HTTP `200` dengan `mode: "rule_fallback"`, `provider: "rule_fallback"`, alasan yang disanitasi, `retryAfterSec` (bila ada dari 429), serta label transparan **`Analisis Otomatis Sederhana`**.
+
+---
+
+## 4. Phase 3 Endpoints — Authentication, Account Management & Privacy-Hardened AI
+
+| Method & Path | Auth & Headers | Payload / Query | Response & Security Behavior |
+|---|---|---|---|
+| `GET /api/health` | Publik | — | Menambahkan `supabase: { configured, adminConfigured }` dan `ai.dataPolicy` tanpa membocorkan URL/kunci rahasia. |
+| `GET /api/account/me` | `Authorization: Bearer <Supabase JWT>` (Wajib) | — | `200`: `{ user: { id, email }, accountDeletionSupported }` · `401` bila token hilang/tidak valid. |
+| `POST /api/account/delete` | `Authorization: Bearer <Supabase JWT>` (Wajib) | `{ confirmEmail, confirmationText: "HAPUS AKUN SAYA" }` (batas 16 KB, rate limit 15/min/IP) | Verifikasi JWT aktif via Supabase Auth + kecocokan persis email akun Google → hapus cache AI akun → `auth.admin.deleteUser(userId)` (cascade seluruh tabel). `400`/`401`/`503` bila tidak terpenuhi. |
+| `GET /api/ai/health` | Opsional `Authorization: Bearer <JWT>`, `X-MG-Client-Id` | `?mode=demo\|local` | Mengembalikan `dataPolicy` dan `userQuota` (`authenticated_account` 20/hari WIB untuk Usaha Saya; `demo_session` 10/hari berbasis IP untuk Demo). |
+| `POST /api/ai/analyze` | Wajib `Authorization: Bearer <JWT>` untuk `mode: 'local'` saat Supabase aktif; `X-MG-Consent-Ai` | `AiAnalyzeRequestSchema` (batas 32 KB) | `401` bila `local` tanpa token; `403` bila `businessId` bukan milik akun (anti-IDOR); blokir fail-closed pada `AI_DATA_POLICY=demo_only`/`restricted` atau tanpa persetujuan DB; allowlist data minimization & filter prompt injection; reservasi kuota atomik. |
+| `POST /api/ai/cache/clear` | Opsional `Authorization: Bearer <JWT>` | `{ businessId? }` | Membersihkan cache AI hanya milik akun/subjek pemanggil tanpa pernah mereset kuota harian. |
+

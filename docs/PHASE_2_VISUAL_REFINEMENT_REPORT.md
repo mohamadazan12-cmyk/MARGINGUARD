@@ -1,6 +1,6 @@
-# MarginGuard 2.0 — Phase 2 Visual Refinement Report (Master Design Reference)
+# MarginGuard — Phase 2 Visual Refinement Report (Master Design Reference)
 
-**Proyek:** MarginGuard 2.0 — Tim MUDAY (TECHCOMFEST 2027)  
+**Proyek:** MarginGuard — Tim MUDAY  
 **Branch:** `phase-2/ui-redesign-and-theming` *(dibuat dari checkpoint `v2.0.0-phase1-freeze` / `cde0cb4`)*  
 **Tanggal:** 6 Desember 2026  
 **Status:** **`COMPLETE — READY FOR TEAM VISUAL REVIEW`** *(belum merge ke `main`, belum push, belum deploy)*
@@ -21,7 +21,7 @@ Berdasarkan audit visual langsung terhadap tampilan Phase 1 ([before/dashboard-d
 
 ## 2. Adaptasi Master Design Reference (Anti AI-Slop)
 
-Gambar referensi utama diadaptasi secara struktural dan orisinal ke konteks, fitur, dan data nyata MarginGuard 2.0 (tanpa menyalin branding/metrik referensi, tanpa angka fiktif, dan tanpa pemanggilan AI otomatis):
+Gambar referensi utama diadaptasi secara struktural dan orisinal ke konteks, fitur, dan data nyata MarginGuard (tanpa menyalin branding/metrik referensi, tanpa angka fiktif, dan tanpa pemanggilan AI otomatis):
 
 ### A. Komposisi Bento Asimetris 3 Kolom (Dashboard — `xl:grid-cols-12`, `max-w-[1680px]`)
 - **Single-Row Editorial Header:** Judul `Ringkasan — <Nama Usaha>`, segmented period switcher (`Hari ini | 7 Hari | 30 Hari | Bulan ini | Kustom`) berpil aktif solid kontras tinggi, serta tombol aksi cepat (`+ Catat Penjualan`, `Pembelian`, `Simulasi`) sejajar rapi dalam 1 baris pada `1440×900` dan `1920×1080`.

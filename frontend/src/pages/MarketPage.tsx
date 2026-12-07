@@ -212,7 +212,7 @@ export function MarketPage() {
               )}
             </p>
           </div>
-          <Button size="sm" variant="ghost" onClick={() => navigate('/app/pengaturan')}>
+          <Button size="sm" variant="ghost" onClick={() => navigate('/app/profil-usaha')}>
             Ubah Wilayah
           </Button>
         </div>
@@ -266,9 +266,9 @@ export function MarketPage() {
       {!activeBusiness.referenceRegion ? (
         <EmptyState
           title="Wilayah referensi pasar belum dipilih"
-          description="Pilih provinsi atau kabupaten/kota di Pengaturan untuk menampilkan referensi harga PIHPS. Perhitungan HPP manual tetap berjalan normal tanpa data pasar."
+          description="Pilih provinsi atau kabupaten/kota di Profil Usaha untuk menampilkan referensi harga PIHPS. Perhitungan HPP manual tetap berjalan normal tanpa data pasar."
           action={
-            <Button onClick={() => navigate('/app/pengaturan')}>Atur Wilayah Referensi</Button>
+            <Button onClick={() => navigate('/app/profil-usaha')}>Atur Wilayah Referensi</Button>
           }
         />
       ) : (

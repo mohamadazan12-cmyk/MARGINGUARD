@@ -110,16 +110,19 @@ export function AiAnalystPage() {
   const isUserScrolledUpRef = useRef(false);
   const [showScrollLatestBtn, setShowScrollLatestBtn] = useState(false);
 
+  const activeBizId = activeBusiness?.id ?? null;
+  const activeBizMode = activeBusiness?.mode;
+
   useEffect(() => {
     const controller = new AbortController();
-    fetchAiHealth(controller.signal, { bypassCache: true })
+    fetchAiHealth(controller.signal, { bypassCache: true, mode: activeBizMode })
       .then((res) => {
         setAiHealth(res);
         if (res.userQuota) setAiUserQuota(res.userQuota);
       })
       .catch(() => setAiHealth(null));
     return () => controller.abort();
-  }, [aiSession.result?.generatedAt, setAiUserQuota]);
+  }, [activeBizId, activeBizMode, aiSession.result?.generatedAt, setAiUserQuota]);
 
   const effectiveQuota = aiUserQuota ?? aiHealth?.userQuota ?? null;
   const isQuotaExhausted = Boolean(effectiveQuota && effectiveQuota.remaining <= 0);

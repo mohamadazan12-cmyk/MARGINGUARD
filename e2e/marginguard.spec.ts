@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('MarginGuard 2.0 — Core P0 End-to-End Journeys', () => {
+test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
   test.beforeEach(async ({ page }) => {
     // Deterministic mocked AI health & analyze for regular E2E so offline tests NEVER burn live AI quota!
     await page.route('**/api/ai/health*', async (route) => {
@@ -143,7 +143,7 @@ test.describe('MarginGuard 2.0 — Core P0 End-to-End Journeys', () => {
 
     // 1. Public welcome -> Choose Putra Demo
     await page.goto('/');
-    await expect(page.getByText('MarginGuard 2.0').first()).toBeVisible();
+    await expect(page.getByText('MarginGuard').first()).toBeVisible();
     await page.getByTestId('cta-demo-putra').click();
 
     await expect(page).toHaveURL(/\/app$/);

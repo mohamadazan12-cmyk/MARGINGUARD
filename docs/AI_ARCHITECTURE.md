@@ -1,4 +1,4 @@
-# MarginGuard 2.0 — AI Architecture & Operations Guide
+# MarginGuard — AI Architecture & Operations Guide
 
 **Tanggal:** 5 Desember 2026  
 **Branding Pengguna:** `MarginGuard AI` / `Asisten Bisnis MarginGuard`  

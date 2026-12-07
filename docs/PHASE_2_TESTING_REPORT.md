@@ -1,6 +1,6 @@
-# MarginGuard 2.0 — Phase 2 Testing Report
+# MarginGuard — Phase 2 Testing Report
 
-**Proyek:** MarginGuard 2.0 — Tim MUDAY (TECHCOMFEST 2027)  
+**Proyek:** MarginGuard — Tim MUDAY  
 **Branch:** `phase-2/ui-redesign-and-theming`  
 **Tanggal Pengujian:** 6 Desember 2026
 

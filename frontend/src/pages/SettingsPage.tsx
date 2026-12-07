@@ -1,15 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, RefreshCw, RotateCcw, Shield } from 'lucide-react';
+import {
+  FileText,
+  LogOut,
+  RefreshCw,
+  RotateCcw,
+  Shield,
+  Trash2,
+  Upload,
+  UserCheck,
+} from 'lucide-react';
+import { GoogleLogo } from '../components/GoogleAuthButton';
+import { useOptionalAuth } from '../auth/AuthProvider';
 import { useApp } from '../app/AppProvider';
+import {
+  detectLegacyLocalBusinesses,
+  type LegacyLocalBusinessCandidate,
+} from '../repositories/legacyMigration';
 import {
   fetchAiHealth,
   fetchBackendHealth,
-  fetchMarketRegions,
   type AiHealthStatus,
   type BackendHealthStatus,
 } from '../services/apiClient';
-import type { DemoKey, ReferenceRegion, Region } from '../domain/types';
+import type { DemoKey } from '../domain/types';
 import {
   Button,
   Card,
@@ -44,40 +58,20 @@ export function SettingsPage() {
   const {
     state,
     activeBusiness,
+    cloudBusinessId,
+    cloudSyncing,
+    privacyConsents,
     selectBusiness,
-    updateActiveBusiness,
     resetDemoProfile,
+    importLegacyLocalToCloud,
     aiExternalConsent,
     setAiExternalConsent,
     aiHistoryPersistEnabled,
     setAiHistoryPersistEnabled,
     pushToast,
   } = useApp();
+  const auth = useOptionalAuth();
   const navigate = useNavigate();
-
-  const [name, setName] = useState(activeBusiness?.name ?? '');
-  const [locationText, setLocationText] = useState(activeBusiness?.locationText ?? '');
-  const [targetMarginStr, setTargetMarginStr] = useState(
-    activeBusiness?.targetMarginPct != null ? String(activeBusiness.targetMarginPct) : ''
-  );
-  const [alertThresholdStr, setAlertThresholdStr] = useState(
-    String(activeBusiness?.priceAlertThresholdPct ?? 5)
-  );
-  const [staleDaysStr, setStaleDaysStr] = useState(
-    String(activeBusiness?.manualPriceStaleDays ?? 14)
-  );
-  const [provinces, setProvinces] = useState<Region[]>([]);
-  const [cities, setCities] = useState<Region[]>([]);
-  const [selectedProvinceName, setSelectedProvinceName] = useState(
-    activeBusiness?.referenceRegion
-      ? activeBusiness.referenceRegion.level === 'province'
-        ? activeBusiness.referenceRegion.name
-        : (activeBusiness.referenceRegion.parentProvince ?? '')
-      : ''
-  );
-  const [selectedRegionKey, setSelectedRegionKey] = useState(
-    activeBusiness?.referenceRegion?.key ?? ''
-  );
 
   const [health, setHealth] = useState<BackendHealthStatus | null>(null);
   const [aiHealth, setAiHealth] = useState<AiHealthStatus | null>(null);
@@ -86,42 +80,25 @@ export function SettingsPage() {
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [aiTermsOpen, setAiTermsOpen] = useState(false);
 
-  useEffect(() => {
-    if (!activeBusiness) return;
-    setName(activeBusiness.name);
-    setLocationText(activeBusiness.locationText ?? '');
-    setTargetMarginStr(
-      activeBusiness.targetMarginPct != null ? String(activeBusiness.targetMarginPct) : ''
-    );
-    setAlertThresholdStr(String(activeBusiness.priceAlertThresholdPct));
-    setStaleDaysStr(String(activeBusiness.manualPriceStaleDays));
-    setSelectedProvinceName(
-      activeBusiness.referenceRegion
-        ? activeBusiness.referenceRegion.level === 'province'
-          ? activeBusiness.referenceRegion.name
-          : (activeBusiness.referenceRegion.parentProvince ?? '')
-        : ''
-    );
-    setSelectedRegionKey(activeBusiness.referenceRegion?.key ?? '');
-  }, [activeBusiness]);
+  // Account management state (Phase 3.3 — Google OAuth passwordless)
+  const [displayName, setDisplayName] = useState(auth?.user?.fullName ?? '');
+  const [savingName, setSavingName] = useState(false);
+
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deleteConfirmEmail, setDeleteConfirmEmail] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteAccountErr, setDeleteAccountErr] = useState<string | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const [legacyCandidates, setLegacyCandidates] = useState<LegacyLocalBusinessCandidate[]>(() =>
+    detectLegacyLocalBusinesses()
+  );
+  const [legacyConfirmOwn, setLegacyConfirmOwn] = useState(false);
+  const [importingLegacy, setImportingLegacy] = useState(false);
 
   useEffect(() => {
-    if (!selectedProvinceName) {
-      setCities([]);
-      return;
-    }
-    const controller = new AbortController();
-    fetchMarketRegions({
-      level: 'city',
-      province: selectedProvinceName,
-      signal: controller.signal,
-    })
-      .then((res) => setCities(res.data))
-      .catch(() => {
-        if (!controller.signal.aborted) setCities([]);
-      });
-    return () => controller.abort();
-  }, [selectedProvinceName]);
+    setDisplayName(auth?.user?.fullName ?? '');
+  }, [auth?.user?.fullName]);
 
   const loadDiagnostics = (bypassCache = false) => {
     setHealthError(null);
@@ -137,276 +114,287 @@ export function SettingsPage() {
 
   useEffect(() => {
     loadDiagnostics();
-    fetchMarketRegions({ level: 'province' })
-      .then((res) => setProvinces(res.data))
-      .catch(() => setProvinces([]));
   }, []);
 
   if (!activeBusiness) return null;
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveDisplayName = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetMarginPct = targetMarginStr.trim() ? Number(targetMarginStr) : null;
-    const threshold = Number(alertThresholdStr);
-    const staleDays = Number(staleDaysStr);
-
-    let referenceRegion: ReferenceRegion | null = activeBusiness.referenceRegion ?? null;
-    if (!selectedRegionKey) {
-      referenceRegion = null;
-    } else if (selectedRegionKey.startsWith('province:')) {
-      const provName = selectedRegionKey.slice('province:'.length);
-      referenceRegion = {
-        key: selectedRegionKey,
-        level: 'province',
-        name: provName,
-        parentProvince: null,
-      };
-    } else if (selectedRegionKey.startsWith('city:')) {
-      const matchedCity = cities.find((c) => c.key === selectedRegionKey);
-      if (matchedCity) {
-        referenceRegion = {
-          key: matchedCity.key,
-          level: 'city',
-          name: matchedCity.name,
-          parentProvince: matchedCity.parentProvince,
-        };
-      }
-    }
-
-    updateActiveBusiness({
-      name,
-      locationText: locationText.trim() || null,
-      referenceRegion,
-      targetMarginPct,
-      targetMarginIsExample: false,
-      priceAlertThresholdPct: Number.isFinite(threshold) && threshold > 0 ? threshold : 5,
-      manualPriceStaleDays: Number.isInteger(staleDays) && staleDays >= 1 ? staleDays : 14,
-    });
+    if (!auth) return;
+    setSavingName(true);
+    const res = await auth.updateDisplayName(displayName);
+    setSavingName(false);
+    pushToast(res.ok ? 'success' : 'error', res.message);
   };
+
+  const handleLogout = async () => {
+    if (!auth) return;
+    await auth.signOut();
+    pushToast('info', 'Anda telah keluar dari akun.');
+    navigate('/', { replace: true });
+  };
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!auth?.user) return;
+    setDeleteAccountErr(null);
+    const enteredEmail = deleteConfirmEmail.trim().toLowerCase();
+    if (!enteredEmail || enteredEmail !== auth.user.email.trim().toLowerCase()) {
+      setDeleteAccountErr('Masukkan alamat email akun Google Anda yang aktif persis sesuai profil.');
+      return;
+    }
+    if (deleteConfirmText.trim().toUpperCase() !== 'HAPUS AKUN SAYA') {
+      setDeleteAccountErr('Ketik persis "HAPUS AKUN SAYA" untuk melanjutkan.');
+      return;
+    }
+    setDeletingAccount(true);
+    const res = await auth.deleteAccount({
+      confirmEmail: deleteConfirmEmail.trim(),
+      confirmationText: deleteConfirmText.trim(),
+    });
+    setDeletingAccount(false);
+    if (!res.ok) {
+      setDeleteAccountErr(res.message);
+      return;
+    }
+    setDeleteAccountOpen(false);
+    pushToast('info', res.message);
+    navigate('/', { replace: true });
+  };
+
+  const isCloudAccount = Boolean(auth?.isAuthenticated);
+  const canDeleteAccount = Boolean(health?.supabase?.adminConfigured);
 
   return (
     <div className="mg-page-enter space-y-5">
       <PageHeader
         title="Pengaturan & Tampilan"
-        subtitle="Sesuaikan tema tampilan, profil usaha aktif, wilayah referensi harga, preferensi privasi AI, dan manajemen profil lokal."
+        subtitle="Kelola akun Google, tema tampilan, preferensi privasi AI, status layanan, dan konfigurasi aplikasi."
       />
+
+      {/* Account & Security Section (Phase 3.3) */}
+      <Card className="space-y-4" data-testid="settings-account-card">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--foreground)]">Akun &amp; Keamanan</h2>
+            <p className="mt-0.5 text-xs text-[var(--foreground-muted)]">
+              {isCloudAccount
+                ? 'Data Usaha Saya tersimpan di akun cloud Anda dan dapat diakses lintas perangkat.'
+                : 'Anda sedang mengakses aplikasi tanpa login (Mode Demo / penyimpanan lokal perangkat).'}
+            </p>
+          </div>
+          {isCloudAccount ? (
+            <StatusBadge tone="success">
+              <UserCheck className="mr-1 inline h-3 w-3" aria-hidden="true" />
+              Akun Google Terverifikasi
+            </StatusBadge>
+          ) : (
+            <StatusBadge tone="demo">Tanpa Login</StatusBadge>
+          )}
+        </div>
+
+        {isCloudAccount && auth?.user ? (
+          <div className="space-y-4">
+            <form onSubmit={handleSaveDisplayName} className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="acct-fullname"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
+                  Nama Pemilik Usaha
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    id="acct-fullname"
+                    type="text"
+                    maxLength={80}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    className="mg-input px-3 py-2"
+                  />
+                  <Button type="submit" size="sm" variant="secondary" disabled={savingName}>
+                    {savingName ? 'Menyimpan...' : 'Simpan'}
+                  </Button>
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="acct-email"
+                  className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+                >
+                  Email Akun
+                </label>
+                <input
+                  id="acct-email"
+                  type="email"
+                  readOnly
+                  value={auth.user.email}
+                  className="mg-input mt-1.5 bg-[var(--surface-muted)] px-3 py-2 text-[var(--foreground-muted)]"
+                />
+              </div>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="btn-logout"
+                onClick={() => void handleLogout()}
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                Keluar (Logout)
+              </Button>
+              {canDeleteAccount && (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  data-testid="btn-open-delete-account"
+                  onClick={() => {
+                    setDeleteAccountErr(null);
+                    setDeleteConfirmEmail('');
+                    setDeleteConfirmText('');
+                    setDeleteAccountOpen(true);
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Hapus Akun &amp; Data
+                </Button>
+              )}
+            </div>
+            {!canDeleteAccount && (
+              <p className="text-[11px] text-[var(--foreground-muted)]">
+                Penghapusan akun otomatis aktif apabila administrator server mengaktifkan kunci
+                layanan akun pada backend.
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5 text-xs">
+            <p className="text-[var(--foreground-secondary)]">
+              Masuk atau buat akun dengan Google agar data usaha Anda tersimpan aman di cloud dan
+              tidak hilang saat ganti perangkat. Tidak perlu membuat kata sandi baru.
+            </p>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => navigate('/masuk')}
+              data-testid="settings-login-btn"
+              className="bg-[var(--surface)]"
+            >
+              <GoogleLogo className="h-3.5 w-3.5" />
+              Lanjutkan dengan Google
+            </Button>
+          </div>
+        )}
+      </Card>
+
+      {/* Optional Legacy LocalStorage Import Card for Authenticated Cloud Users (Phase 3.6) */}
+      {isCloudAccount && legacyCandidates.length > 0 && (
+        <Card className="space-y-3 border-[var(--primary-soft-border)] bg-[var(--primary-soft)]/30">
+          <div className="flex items-start gap-2.5 text-xs">
+            <Upload className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-text)]" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-semibold text-[var(--foreground)]">
+                Impor Data Lokal Lama ke Akun Cloud ({legacyCandidates[0]!.business.name})
+              </p>
+              <p className="text-[var(--foreground-secondary)]">
+                Ditemukan {legacyCandidates[0]!.counts.ingredients} bahan,{' '}
+                {legacyCandidates[0]!.counts.products} produk, {legacyCandidates[0]!.counts.sales}{' '}
+                penjualan, dan {legacyCandidates[0]!.counts.purchases} pembelian dari versi lokal
+                sebelumnya.
+              </p>
+            </div>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--foreground-secondary)]">
+            <input
+              type="checkbox"
+              checked={legacyConfirmOwn}
+              onChange={(e) => setLegacyConfirmOwn(e.target.checked)}
+            />
+            <span>Saya konfirmasi data lokal ini milik saya dan ingin mengimpornya ke akun cloud.</span>
+          </label>
+          <Button
+            size="sm"
+            disabled={!legacyConfirmOwn || importingLegacy || cloudSyncing}
+            onClick={async () => {
+              setImportingLegacy(true);
+              const res = await importLegacyLocalToCloud(legacyCandidates[0]!, true);
+              setImportingLegacy(false);
+              if (res.ok) setLegacyCandidates(detectLegacyLocalBusinesses());
+            }}
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            {importingLegacy ? 'Mengimpor...' : 'Impor ke Akun Cloud'}
+          </Button>
+        </Card>
+      )}
 
       {/* Appearance System (Phase 2 Sections 5 & 6 — Light/Dark/System + 10 Palettes) */}
       <AppearanceSettingsPanel onFeedback={(msg) => pushToast('success', msg)} />
 
-      {/* Profile Settings */}
-      <Card>
-        <h2 className="text-base font-semibold text-[var(--foreground)]">Profil Usaha Aktif</h2>
-        <p className="mt-0.5 text-xs text-[var(--foreground-muted)]">
-          Pengaturan ambang peringatan dan wilayah acuan pasar berlaku khusus untuk profil{' '}
-          <strong className="text-[var(--foreground)]">{activeBusiness.name}</strong>.
-        </p>
-
-        <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+      {/* Switch & Reset Demo Profiles — shown only outside single-business authenticated cloud mode */}
+      {(!isCloudAccount || activeBusiness.mode === 'demo') && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <label
-                htmlFor="set-name"
-                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
-              >
-                Nama Usaha (1–80 karakter)
-              </label>
-              <input
-                id="set-name"
-                type="text"
-                maxLength={80}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="mg-input mt-1.5 px-3 py-2"
-                required
-              />
+              <h2 className="text-base font-semibold text-[var(--foreground)]">
+                Manajemen Profil &amp; Reset Demo
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--foreground-muted)]">
+                Setiap profil terisolasi penuh. Reset hanya mengembalikan profil demo yang dipilih;
+                profil lain tetap aman.
+              </p>
             </div>
-            <div>
-              <label
-                htmlFor="set-loc"
-                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
-              >
-                Lokasi Usaha
-              </label>
-              <input
-                id="set-loc"
-                type="text"
-                value={locationText}
-                onChange={(e) => setLocationText(e.target.value)}
-                className="mg-input mt-1.5 px-3 py-2"
-              />
-            </div>
+            <Button size="sm" variant="secondary" onClick={() => navigate('/onboarding')}>
+              + Buat Profil Lokal Baru
+            </Button>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="set-region"
-                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+          <div className="space-y-2">
+            {state.businesses.map((b) => (
+              <div
+                key={b.id}
+                className="mg-pill-row flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 text-xs"
               >
-                Provinsi Referensi Harga Pangan
-              </label>
-              <select
-                id="set-region"
-                value={selectedProvinceName}
-                onChange={(e) => {
-                  const prov = e.target.value;
-                  setSelectedProvinceName(prov);
-                  setSelectedRegionKey(prov ? `province:${prov}` : '');
-                }}
-                className="mg-select mt-1.5 px-3 py-2"
-              >
-                <option value="">Tanpa referensi (Manual penuh)</option>
-                {provinces.map((p) => (
-                  <option key={p.key} value={p.name}>
-                    Provinsi {p.name}
-                  </option>
-                ))}
-              </select>
-              {selectedProvinceName && (
-                <div className="mt-2">
-                  <label
-                    htmlFor="set-region-city"
-                    className="block text-[11px] font-medium text-[var(--foreground-muted)]"
-                  >
-                    Kota/Kabupaten (opsional — jika tersedia)
-                  </label>
-                  <select
-                    id="set-region-city"
-                    value={selectedRegionKey}
-                    onChange={(e) => setSelectedRegionKey(e.target.value)}
-                    className="mg-select mt-1 px-2.5 py-1.5 text-xs"
-                  >
-                    <option value={`province:${selectedProvinceName}`}>
-                      Gunakan Tingkat Provinsi ({selectedProvinceName})
-                    </option>
-                    {cities.map((c) => (
-                      <option key={c.key} value={c.key}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[var(--foreground)]">{b.name}</span>
+                    <StatusBadge tone={b.mode === 'demo' ? 'demo' : 'info'}>
+                      {b.mode === 'demo'
+                        ? 'Mode Demo'
+                        : b.id === cloudBusinessId
+                          ? 'Usaha Saya (Cloud)'
+                          : 'Profil Lokal'}
+                    </StatusBadge>
+                    {b.id === activeBusiness.id && <StatusBadge tone="accent">Aktif</StatusBadge>}
+                  </div>
+                  <p className="mt-1 text-[var(--foreground-muted)]">
+                    {b.type} • Referensi: {b.referenceRegion?.name ?? 'Manual penuh'}
+                  </p>
                 </div>
-              )}
-            </div>
-            <div>
-              <label
-                htmlFor="set-target"
-                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
-              >
-                Target Margin Kotor (%)
-              </label>
-              <input
-                id="set-target"
-                type="number"
-                min="0"
-                max="99.99"
-                step="0.5"
-                value={targetMarginStr}
-                onChange={(e) => setTargetMarginStr(e.target.value)}
-                placeholder="Kosong = belum diatur"
-                className="mg-input mt-1.5 px-3 py-2"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="set-thresh"
-                className="block text-xs font-semibold text-[var(--foreground-secondary)]"
-              >
-                Ambang Sinyal Naik Harga (%)
-              </label>
-              <input
-                id="set-thresh"
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                value={alertThresholdStr}
-                onChange={(e) => setAlertThresholdStr(e.target.value)}
-                className="mg-input mt-1.5 px-3 py-2"
-              />
-            </div>
-          </div>
-
-          <div className="max-w-xs">
-            <label
-              htmlFor="set-stale"
-              className="block text-xs font-semibold text-[var(--foreground-secondary)]"
-            >
-              Batas Hari Harga Manual &ldquo;Perlu Diperbarui&rdquo; (default 14 hari)
-            </label>
-            <input
-              id="set-stale"
-              type="number"
-              min="1"
-              max="365"
-              value={staleDaysStr}
-              onChange={(e) => setStaleDaysStr(e.target.value)}
-              className="mg-input mt-1.5 px-3 py-2"
-            />
-          </div>
-
-          <Button type="submit">Simpan Pengaturan Profil</Button>
-        </form>
-      </Card>
-
-      {/* Switch & Reset Demo Profiles */}
-      <Card className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--foreground)]">
-              Manajemen Profil &amp; Reset Demo
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--foreground-muted)]">
-              Setiap profil terisolasi penuh. Reset hanya mengembalikan profil demo yang dipilih;
-              profil lain tetap aman.
-            </p>
-          </div>
-          <Button size="sm" variant="secondary" onClick={() => navigate('/onboarding')}>
-            + Buat Profil Lokal Baru
-          </Button>
-        </div>
-
-        <div className="space-y-2">
-          {state.businesses.map((b) => (
-            <div
-              key={b.id}
-              className="mg-pill-row flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 text-xs"
-            >
-              <div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-[var(--foreground)]">{b.name}</span>
-                  <StatusBadge tone={b.mode === 'demo' ? 'demo' : 'info'}>
-                    {b.mode === 'demo' ? 'Mode Demo' : 'Profil Lokal'}
-                  </StatusBadge>
-                  {b.id === activeBusiness.id && <StatusBadge tone="accent">Aktif</StatusBadge>}
+                <div className="flex flex-wrap gap-2">
+                  {b.id !== activeBusiness.id && (
+                    <Button size="sm" variant="secondary" onClick={() => selectBusiness(b.id)}>
+                      Pilih Profil
+                    </Button>
+                  )}
+                  {b.mode === 'demo' && b.demoKey && (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      data-testid={`btn-reset-demo-${b.demoKey}`}
+                      onClick={() => setResetModalKey(b.demoKey!)}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Reset Demo {b.demoKey === 'putra' ? 'Putra' : 'Bu Rani'}
+                    </Button>
+                  )}
                 </div>
-                <p className="mt-1 text-[var(--foreground-muted)]">
-                  {b.type} • Referensi: {b.referenceRegion?.name ?? 'Manual penuh'}
-                </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {b.id !== activeBusiness.id && (
-                  <Button size="sm" variant="secondary" onClick={() => selectBusiness(b.id)}>
-                    Pilih Profil
-                  </Button>
-                )}
-                {b.mode === 'demo' && b.demoKey && (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    data-testid={`btn-reset-demo-${b.demoKey}`}
-                    onClick={() => setResetModalKey(b.demoKey!)}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Reset Demo {b.demoKey === 'putra' ? 'Putra' : 'Bu Rani'}
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Separate Operational Diagnostics (No raw model name or credentials exposed!) */}
       <Card className="space-y-3.5">
@@ -481,8 +469,16 @@ export function SettingsPage() {
                   onChange={(e) => setAiExternalConsent(e.target.checked)}
                 />
                 <span>
-                  Izinkan pengiriman ringkasan angka usaha profil lokal ke layanan AI eksternal
-                  (nonaktif secara bawaan; seluruh fitur utama tetap bekerja penuh tanpa izin ini).
+                  Izinkan pengiriman ringkasan angka usaha ke layanan AI eksternal (nonaktif secara
+                  bawaan; tetap dibatasi kebijakan privasi server selama paket uji coba gratis).
+                  {privacyConsents?.ai_external_processing.grantedAt && aiExternalConsent && (
+                    <span className="ml-1 text-[var(--foreground-muted)]">
+                      • Disetujui{' '}
+                      {new Date(privacyConsents.ai_external_processing.grantedAt).toLocaleDateString(
+                        'id-ID'
+                      )}
+                    </span>
+                  )}
                 </span>
               </label>
               <label className="flex items-start gap-2">
@@ -492,8 +488,9 @@ export function SettingsPage() {
                   onChange={(e) => setAiHistoryPersistEnabled(e.target.checked)}
                 />
                 <span>
-                  Simpan riwayat percakapan Asisten AI di browser perangkat ini (terpisah per profil
-                  usaha).
+                  {isCloudAccount
+                    ? 'Simpan riwayat percakapan Asisten AI ke akun cloud (menonaktifkan opsi ini menghentikan penyimpanan pesan baru tanpa menghapus riwayat lama secara otomatis).'
+                    : 'Simpan riwayat percakapan Asisten AI di browser perangkat ini (terpisah per profil usaha).'}
                 </span>
               </label>
             </div>
@@ -510,14 +507,16 @@ export function SettingsPage() {
           />
           <div className="space-y-1.5">
             <p className="font-semibold text-[var(--foreground)]">
-              Privasi, Penyimpanan Lokal &amp; Ketentuan Penggunaan AI (Versi{' '}
+              Privasi, Penyimpanan Data &amp; Ketentuan Penggunaan AI (Versi{' '}
               {health?.appVersion ?? '2.0.0'})
             </p>
             <p>
-              Data usaha Anda disimpan secara lokal di browser perangkat ini (LocalStorage) dan
-              belum tersinkron otomatis antar perangkat. Estimasi HPP memakai metode harga beli
-              terakhir (bukan valuasi stok FIFO atau pembukuan pajak resmi). Baca rincian
-              transparansi data dan ketentuan AI berikut sebelum menggunakan fitur AI.
+              {isCloudAccount
+                ? 'Data Usaha Saya tersimpan di database cloud Supabase dengan isolasi akses per akun (RLS), sedangkan Mode Demo dan preferensi tampilan disimpan lokal di browser. '
+                : 'Mode Demo dan profil tanpa login disimpan secara lokal di browser perangkat ini (LocalStorage). Masuk dengan akun untuk menyimpan data usaha di cloud. '}
+              Estimasi HPP memakai metode harga beli terakhir (bukan valuasi stok FIFO atau
+              pembukuan pajak resmi). Penghapusan riwayat di aplikasi tidak otomatis menghapus data
+              yang sebelumnya telah diproses oleh layanan AI eksternal.
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               <Button
@@ -545,6 +544,70 @@ export function SettingsPage() {
 
       <PrivacyPolicyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
       <AiTermsModal open={aiTermsOpen} onClose={() => setAiTermsOpen(false)} />
+
+      {/* Strong Confirmation Delete Account Modal (Phase 3.3 — Google OAuth) */}
+      <Modal
+        open={deleteAccountOpen}
+        title="Hapus Akun & Seluruh Data Permanen"
+        onClose={() => setDeleteAccountOpen(false)}
+      >
+        <form onSubmit={handleDeleteAccount} className="space-y-4">
+          <InlineAlert tone="danger" title="Tindakan ini tidak dapat dibatalkan">
+            Menghapus akun akan menghapus permanen profil usaha, bahan baku, resep, riwayat
+            pembelian, catatan penjualan, pengeluaran, simulasi, persetujuan privasi, dan riwayat
+            percakapan AI Anda dari database MarginGuard.
+          </InlineAlert>
+          {deleteAccountErr && <InlineAlert tone="danger">{deleteAccountErr}</InlineAlert>}
+          <div>
+            <label
+              htmlFor="del-acct-email"
+              className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+            >
+              Konfirmasi Alamat Email Akun Google ({auth?.user?.email}) *
+            </label>
+            <input
+              id="del-acct-email"
+              type="email"
+              required
+              placeholder={auth?.user?.email ?? 'nama@gmail.com'}
+              value={deleteConfirmEmail}
+              onChange={(e) => setDeleteConfirmEmail(e.target.value)}
+              className="mg-input mt-1.5 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="del-acct-confirm"
+              className="block text-xs font-semibold text-[var(--foreground-secondary)]"
+            >
+              Ketik <strong className="text-[var(--foreground)]">HAPUS AKUN SAYA</strong> untuk
+              konfirmasi *
+            </label>
+            <input
+              id="del-acct-confirm"
+              type="text"
+              required
+              placeholder="HAPUS AKUN SAYA"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              className="mg-input mt-1.5 px-3 py-2"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setDeleteAccountOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              disabled={deletingAccount}
+              data-testid="confirm-delete-account-btn"
+            >
+              {deletingAccount ? 'Menghapus Akun...' : 'Hapus Permanen'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Confirm Reset Selected Demo Modal */}
       <Modal

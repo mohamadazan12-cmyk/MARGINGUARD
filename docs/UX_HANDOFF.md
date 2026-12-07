@@ -1,4 +1,4 @@
-# MarginGuard 2.0 — UI/UX Designer Handoff (Terimplementasi di PHASE 2)
+# MarginGuard — UI/UX Designer Handoff (Terimplementasi di PHASE 2)
 
 Dokumen ini menjadi panduan integrasi desain visual final (PHASE 2 — Master Design Reference Visual Refinement di atas **`PHASE 1 FEATURE FREEZE`** `v2.0.0-phase1-freeze`) yang kini telah selesai diimplementasikan pada branch `phase-2/ui-redesign-and-theming` dengan tetap mempertahankan 100% logika domain, integrasi MarginGuard AI, persistensi, keamanan, serta seluruh skenario E2E & kontras WCAG AA. Lihat juga [docs/PHASE_2_VISUAL_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_VISUAL_REFINEMENT_REPORT.md), [docs/DESIGN_SYSTEM.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/DESIGN_SYSTEM.md), [docs/PHASE_2_IMPLEMENTATION_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_IMPLEMENTATION_REPORT.md), dan [docs/PHASE_2_TESTING_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_2_TESTING_REPORT.md).
 

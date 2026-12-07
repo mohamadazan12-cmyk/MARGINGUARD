@@ -1,7 +1,7 @@
-# MarginGuard 2.0 — Final User Acceptance Testing (UAT) Report
+# MarginGuard — Final User Acceptance Testing (UAT) Report
 
 **Tanggal Pengujian:** 5 Desember 2026  
-**Tim:** MUDAY — TECHCOMFEST 2027  
+**Tim:** MUDAY  
 **Target Aplikasi:** `http://localhost:3110` (build produksi terisolasi `SERVE_FRONTEND=true`, frontend + backend + live PIHPS Food Price API + live Google Gemini API dari `backend/.env` lokal tanpa menyentuh data pengguna pada port `5173`).
 
 > **Catatan Kejujuran Metode UAT:**  
@@ -50,7 +50,7 @@
 
 | ID | Area | Langkah Ringkas | Expected Result | Actual Result | Status | Bukti |
 |---|---|---|---|---|---|---|
-| A1 | Onboarding | Buka `http://localhost:3110` | Halaman landing terbuka rapi | `MarginGuard 2.0` tampil, 0 error | **PASS** | [01-landing-desktop.png](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/uat-screenshots/01-landing-desktop.png) |
+| A1 | Onboarding | Buka `http://localhost:3110` | Halaman landing terbuka rapi | `MarginGuard` tampil, 0 error | **PASS** | [01-landing-desktop.png](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/uat-screenshots/01-landing-desktop.png) |
 | A2 | Onboarding | Buat profil `"Warung UAT Nusantara"` (Banten, target 40%) | Empty state jujur *"Belum cukup data untuk menilai kondisi usaha Anda"*, 0 data demo | Empty state tampil akurat, 0 transaksi fiktif | **PASS** | [02-onboarding-empty-dashboard.png](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/uat-screenshots/02-onboarding-empty-dashboard.png) |
 | A3 | Profil | Pindah ke `Mi Ayam Putra (Demo)` lalu kembali ke `Warung UAT Nusantara` | Data terisolasi penuh | Putra tampil data Putra; kembali ke UAT tetap kosong | **PASS** | — |
 | A4 | Persistensi | Reload halaman (`F5`) | Profil aktif tetap `Warung UAT Nusantara` | Heading `Ringkasan — Warung UAT Nusantara` utuh | **PASS** | — |

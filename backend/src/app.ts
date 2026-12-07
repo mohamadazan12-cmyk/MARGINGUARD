@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import { loadEnv, type AppEnv } from './config/env.js';
+import { loadEnv, type AiDataPolicy, type AppEnv } from './config/env.js';
 import { FoodPriceAdapter } from './adapters/foodPriceAdapter.js';
 import type { AiProviderAdapter } from './adapters/aiProvider.js';
 import { OpenAiCompatibleAdapter } from './adapters/openAiCompatibleAdapter.js';
@@ -12,6 +12,12 @@ import { GeminiAdapter } from './adapters/geminiAdapter.js';
 import { createHealthRouter } from './routes/health.js';
 import { createMarketRouter } from './routes/market.js';
 import { createAiRouter, type AuthenticatedUserIdResolver } from './routes/ai.js';
+import { createAccountRouter } from './routes/account.js';
+import {
+  createSupabaseBackendService,
+  type SupabaseBackendService,
+  type VerifiedAuthUser,
+} from './services/supabaseAuth.js';
 import {
   AiDailyUserQuotaTracker,
   AiQuotaLimiter,
@@ -35,11 +41,18 @@ export interface CreateAppOptions {
   aiDeduplicator?: AiRequestDeduplicator;
   aiQuotaLimiter?: AiQuotaLimiter;
   aiUserQuotaTracker?: AiDailyUserQuotaTracker;
+  aiDemoQuotaTracker?: AiDailyUserQuotaTracker;
+  separateDemoQuota?: boolean;
+  aiDataPolicy?: AiDataPolicy;
   allowLocalLiveAi?: boolean;
+  requireAuthForLocalAi?: boolean;
+  supabaseService?: SupabaseBackendService;
+  verifyUserOverride?: (token: string) => Promise<VerifiedAuthUser | null>;
   resolveAuthenticatedUserId?: AuthenticatedUserIdResolver;
   aiRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
   aiMaxConcurrency?: number;
   marketRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
+  accountRateLimit?: { windowMs: number; maxPerIp: number; maxGlobal: number };
 }
 
 export function createAiProviderFromEnv(
@@ -87,17 +100,29 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use(
     helmet({
       contentSecurityPolicy: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     })
   );
 
-  // Strict CORS allowlist for local development; same-origin in production
+  // Strict CORS allowlist (never wildcard * for authenticated APIs)
+  const allowedOrigins = new Set(env.CORS_ALLOWED_ORIGINS);
   app.use(
     cors({
-      origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
-      allowedHeaders: ['Content-Type', 'X-MG-Client-Id'],
+      origin: (origin, callback) => {
+        // Allow same-origin / server-to-server / supertest requests without Origin header
+        if (!origin || allowedOrigins.has(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-MG-Client-Id', 'X-MG-Consent-Ai'],
+      methods: ['GET', 'POST', 'OPTIONS'],
       credentials: false,
     })
   );
+
+  const supabaseService = options.supabaseService ?? createSupabaseBackendService(env);
 
   const foodPriceAdapter =
     options.foodPriceAdapter ??
@@ -109,14 +134,20 @@ export function createApp(options: CreateAppOptions = {}) {
   const aiQuotaLimiter =
     options.aiQuotaLimiter ??
     new AiQuotaLimiter({
-      maxRpm: env.AI_RATE_LIMIT_RPM,
-      maxRpd: env.AI_RATE_LIMIT_RPD,
+      maxRpm: env.AI_GLOBAL_RPM_LIMIT,
+      maxRpd: env.AI_GLOBAL_DAILY_LIMIT,
     });
 
   const aiUserQuotaTracker =
     options.aiUserQuotaTracker ??
     new AiDailyUserQuotaTracker({
-      dailyLimit: env.AI_DAILY_USER_QUOTA,
+      dailyLimit: env.AI_DAILY_USER_LIMIT,
+    });
+
+  const aiDemoQuotaTracker =
+    options.aiDemoQuotaTracker ??
+    new AiDailyUserQuotaTracker({
+      dailyLimit: env.AI_DEMO_DAILY_LIMIT,
     });
 
   const aiCache = options.aiCache ?? new AiResponseCache();
@@ -139,10 +170,49 @@ export function createApp(options: CreateAppOptions = {}) {
     }
   );
 
-  const aiConcurrencyLimiter = createConcurrencyLimiter(options.aiMaxConcurrency ?? 5);
+  const accountLimiter = createRateLimiter(
+    options.accountRateLimit ?? {
+      windowMs: 60_000,
+      maxPerIp: 15,
+      maxGlobal: 120,
+    }
+  );
 
-  app.use('/api/health', createHealthRouter(foodPriceAdapter, aiAdapter));
+  const aiConcurrencyLimiter = createConcurrencyLimiter(
+    options.aiMaxConcurrency ?? env.AI_MAX_CONCURRENCY
+  );
+
+  const effectivePolicy: AiDataPolicy =
+    options.aiDataPolicy ??
+    (options.allowLocalLiveAi !== undefined
+      ? options.allowLocalLiveAi
+        ? 'production'
+        : 'demo_only'
+      : env.AI_DATA_POLICY);
+
+  // Separate demo quota active by default in production unless a legacy unit test injects only aiUserQuotaTracker
+  const separateDemoQuota = options.separateDemoQuota ?? !options.aiUserQuotaTracker;
+
+  app.use(
+    '/api/health',
+    createHealthRouter(foodPriceAdapter, aiAdapter, {
+      supabaseService,
+      aiDataPolicy: effectivePolicy,
+    })
+  );
   app.use('/api/market', marketLimiter, createMarketRouter(foodPriceAdapter));
+
+  // Authenticated account routes (strict 16 KB payload limit + rate limit)
+  app.use(
+    '/api/account',
+    accountLimiter,
+    express.json({ limit: '16kb' }),
+    createAccountRouter({
+      supabaseService,
+      aiCache,
+      verifyUserOverride: options.verifyUserOverride,
+    })
+  );
 
   // Strict 32 KB JSON payload limit + rate limit + concurrency guard for AI endpoint
   app.use(
@@ -155,7 +225,13 @@ export function createApp(options: CreateAppOptions = {}) {
       deduplicator: aiDeduplicator,
       quotaLimiter: aiQuotaLimiter,
       userQuotaTracker: aiUserQuotaTracker,
-      allowLocalLiveAi: options.allowLocalLiveAi ?? env.AI_ALLOW_LOCAL_LIVE,
+      demoQuotaTracker: aiDemoQuotaTracker,
+      separateDemoQuota,
+      aiDataPolicy: effectivePolicy,
+      allowLocalLiveAi: options.allowLocalLiveAi,
+      requireAuthForLocal: options.requireAuthForLocalAi,
+      supabaseService,
+      verifyUserOverride: options.verifyUserOverride,
       resolveAuthenticatedUserId: options.resolveAuthenticatedUserId,
     })
   );
@@ -201,14 +277,17 @@ export function createApp(options: CreateAppOptions = {}) {
 
   return {
     app,
+    supabaseService,
     foodPriceAdapter,
     aiAdapter,
     aiCache,
     aiDeduplicator,
     aiQuotaLimiter,
     aiUserQuotaTracker,
+    aiDemoQuotaTracker,
     marketLimiter,
     aiLimiter,
+    accountLimiter,
     aiConcurrencyLimiter,
   };
 }

@@ -1,8 +1,8 @@
-# MarginGuard 2.0 — Development Progress
+# MarginGuard — Development Progress
 
 **Tanggal Pembaruan:** 7 Desember 2026  
-**Tim:** MUDAY (TECHCOMFEST 2027)  
-**Status Fase:** **`PHASE 2.4 UX & PRIVACY REFINEMENT COMPLETE — READY FOR PHASE 3: DATABASE, AUTHENTICATION & SECURITY`** *(Branch `fixfitur`)*
+**Tim:** MUDAY  
+**Status Fase:** **`PHASE 3 IMPLEMENTED LOCALLY — AWAITING LIVE SUPABASE CLOUD CREDENTIALS & RLS PEN-TEST FOR CLOSED BETA`** *(Branch `phase-3/database-auth-security`)*
 
 ---
 
@@ -56,7 +56,15 @@
 - **Chatbot Modern, Istilah Keuangan UMKM & Perbaikan Grafik (`REV-20`–`REV-22`)**: Viewport percakapan bergulir dengan smart auto-scroll + *Lihat Pesan Terbaru* + drawer **Riwayat Chat** multi-sesi; penggantian `Modal / Prive` menjadi **Tambah Modal Usaha** & **Ambil Uang untuk Keperluan Pribadi** (BR09 utuh); serta perbaikan root cause grafik **Harga Pangan** (`MarketPage.tsx` memprioritaskan data PIHPS aktual dengan switcher eksplisit Demo) & pengerasan seluruh 3 grafik Recharts (`chartUtils.ts`, `min-w-0`, domain Y adaptif, empty state jujur).
 - **Verifikasi & Laporan Lengkap**: `lint` (0 error, 0 warning), `typecheck`, **74/74 Vitest** (20 backend + 54 frontend), **39/39 Playwright E2E** (desktop + mobile + 5 viewport + 20 kombinasi tema), `npm audit` (0 vulns), dan 9 bukti screenshot di `docs/phase-2.4-screenshots/`. Detail di [docs/UX_PRIVACY_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_PRIVACY_REFINEMENT_REPORT.md).
 
-## 6. Item Tahap Berikutnya (Menunggu Review & Persetujuan Sebelum Phase 3)
+## 6. Pencapaian Phase 3 — Database, Authentication, Security & AI Privacy (`branch: phase-3/database-auth-security`)
 
-1. **Manual Review & Persetujuan Commit/Merge pada branch `fixfitur`:** Belum dilakukan commit/push/merge/deploy otomatis.
-2. **Phase 3 — Database, Authentication & Security:** Autentikasi pengguna, migrasi Supabase + RLS, kuota AI per akun persisten lintas perangkat, evaluasi penyedia AI berbayar sebelum mengaktifkan live AI untuk data usaha nyata, dan persiapan rilis publik (`T39`, `T45`).
+- **Supabase Client, 3NF PostgreSQL Schema, RLS & Atomic RPCs (`3.1`, `3.2`, `3.5`)**: Instalasi `@supabase/supabase-js` (`0 vulnerabilities`), pembuatan 3 file SQL migrasi berurutan ([`0001_initial_schema.sql`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0001_initial_schema.sql), [`0002_rls_policies.sql`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0002_rls_policies.sql), [`0003_atomic_rpc_functions.sql`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0003_atomic_rpc_functions.sql)) mencakup **21 tabel 3NF**, composite ownership FKs lintas tabel, `FORCE ROW LEVEL SECURITY` di seluruh tabel, `REVOKE ALL` dari `anon`, zero `USING (true)` policies, dan 8 fungsi RPC atomik (`5 SECURITY INVOKER` + `3 SECURITY DEFINER` khusus `service_role`).
+- **Autentikasi & Dual-Mode Permanen (`3.3`, `3.4`, `3.6`)**: Halaman `/masuk`, `/daftar`, `/lupa-password`, `/reset-password`, `/auth/callback`, `AuthProvider` + guard anti-open-redirect, Landing Page dual-pathway (*Usaha Saya* vs *Mode Demo* tanpa login), `SupabaseBusinessRepository` dengan rollback otomatis saat gagal simpan (nol toast palsu), pemisahan cloud-ke-LocalStorage (`stripBusinessFromState`), migrasi opsional idempoten dari LocalStorage lama (`legacyMigration.ts`), serta **Akun & Keamanan** di Pengaturan termasuk hapus akun permanen terotorisasi (`POST /api/account/delete`).
+- **Backend AI Auth, Kuota Akun & Privasi Fail-Closed (`3.7`–`3.11`)**: Verifikasi JWT Supabase + cek kepemilikan usaha & persetujuan di DB, kuota akun 20/hari WIB terpisah dari kuota Demo (`10/hari`), kebijakan **`AI_DATA_POLICY=demo_only`** default (fail-closed selama Gemini Free Tier), allowlist minimisasi data + redaksi PII + proteksi prompt injection, cache AI terpartisi per akun, riwayat percakapan cloud berpaginasi (`ai_conversations`/`ai_messages`), granular 3-jenis `privacy_consents`, dan pembaruan jujur **Kebijakan Privasi & Ketentuan AI** tanpa klaim absolut menyesatkan.
+- **Verifikasi Otomatis & Blocker Terdokumentasi (`3.12`–`3.14`)**: `lint` (`0/0`), `typecheck` (`0`), **89/89 Vitest** (27 backend + 62 frontend), **43/43 active Playwright E2E** (desktop + mobile + 5 viewport + 20 kombinasi tema + 6 screenshot bukti di `docs/phase-3-screenshots/`), `REAL_SECRET_HITS=0`, `npm audit --omit=dev` (`0 vulns`), serta dokumentasi lengkap di [`docs/PHASE_3_FINAL_REPORT.md`](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_3_FINAL_REPORT.md). Pengujian database cloud nyata (`Scenario A/B/C/H live`) berstatus **`BLOCKED`** hingga pengguna membuat project Supabase & menjalankan langkah 1–14 pada [`docs/SUPABASE_SETUP_GUIDE.md`](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/SUPABASE_SETUP_GUIDE.md).
+
+## 7. Item Tahap Berikutnya (Menunggu Konfigurasi Cloud & Review Pengguna)
+
+1. **Setup Supabase Cloud & Live RLS Pen-Test (oleh Pengguna):** Buat project Supabase region `ap-southeast-1`, isi `frontend/.env.local` dan `backend/.env`, jalankan 3 migrasi SQL, lalu verifikasi User A vs User B + sinkronisasi 2 browser sesuai [`docs/CLOSED_BETA_CHECKLIST.md`](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/CLOSED_BETA_CHECKLIST.md).
+2. **Manual Review & Persetujuan Commit/Merge pada branch `phase-3/database-auth-security`:** Belum dilakukan commit/push/merge/deploy otomatis.
+3. **Phase 4 — Beta Deployment, Observability & Production Hardening:** Deployment HTTPS (Vercel/Cloudflare + backend terkelola), SMTP kustom untuk email auth, tinjauan legal UU PDP Indonesia, evaluasi penyedia AI berbayar sebelum mengaktifkan `AI_DATA_POLICY=production`, dan uji lapangan 3–5 UMKM (`T39`, `T45`).

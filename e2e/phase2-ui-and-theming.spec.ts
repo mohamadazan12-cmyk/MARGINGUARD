@@ -192,7 +192,7 @@ async function mockExternalApis(page: import('@playwright/test').Page) {
   });
 }
 
-test.describe('MarginGuard 2.0 — Phase 2 Appearance, Responsive & Competition Flow', () => {
+test.describe('MarginGuard — Phase 2 Appearance, Responsive & Competition Flow', () => {
   test.beforeEach(async ({ page }) => {
     await mockExternalApis(page);
   });
@@ -374,8 +374,8 @@ test.describe('MarginGuard 2.0 — Phase 2 Appearance, Responsive & Competition 
     await page.getByTestId('btn-toggle-sidebar').click();
     await expect(sidebar).toHaveAttribute('data-collapsed', 'false');
 
-    // Trigger toast (via Settings save) and verify bottom-right toast does not overlap top header area
-    await page.goto('/app/pengaturan');
+    // Trigger toast (via Business Profile save) and verify bottom-right toast does not overlap top header area
+    await page.goto('/app/profil-usaha');
     await page.getByRole('button', { name: 'Simpan Pengaturan Profil' }).click();
     const toast = page.getByTestId('app-toast').first();
     await expect(toast).toBeVisible();
@@ -393,7 +393,16 @@ test.describe('MarginGuard 2.0 — Phase 2 Appearance, Responsive & Competition 
       { width: 390, height: 844 },
       { width: 360, height: 800 },
     ];
-    const routes = ['/app', '/app/bahan', '/app/produk', '/app/risiko', '/app/simulasi', '/app/asisten', '/app/pengaturan'];
+    const routes = [
+      '/app',
+      '/app/bahan',
+      '/app/produk',
+      '/app/risiko',
+      '/app/simulasi',
+      '/app/asisten',
+      '/app/profil-usaha',
+      '/app/pengaturan',
+    ];
 
     for (const vp of viewports) {
       await page.setViewportSize(vp);

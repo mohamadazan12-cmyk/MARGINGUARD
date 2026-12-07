@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "fuse.js": "^7.1.0",
     "lucide-react": "^0.483.0",
     "react": "^19.0.0",

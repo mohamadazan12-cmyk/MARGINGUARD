@@ -1,8 +1,8 @@
-# MarginGuard 2.0 — FigCraft Functional Fix, UX Refinement & QA Report
+# MarginGuard — FigCraft Functional Fix, UX Refinement & QA Report
 
 **Tanggal:** 6 Desember 2026  
 **Branch Aktif:** `figcraft`  
-**Tim:** MUDAY (TECHCOMFEST 2027)  
+**Tim:** MUDAY  
 **Cakupan:** 14 Revisi Fungsional & UX (Bagian A–E), Regression Testing Menyeluruh (Bagian F), dan Pembaruan Dokumentasi (Bagian G) — **tanpa melakukan redesign visual**.
 
 ---

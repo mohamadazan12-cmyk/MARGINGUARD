@@ -19,29 +19,16 @@ export function BrandMark({
   className?: string;
 }) {
   const dims =
-    size === 'sm'
-      ? 'h-8 w-8 rounded-[9px]'
-      : size === 'lg'
-        ? 'h-10 w-10 rounded-[12px]'
-        : 'h-9 w-9 rounded-[10px]';
-  const iconSize = size === 'sm' ? 'h-4 w-4' : size === 'lg' ? 'h-5 w-5' : 'h-[18px] w-[18px]';
+    size === 'sm' ? 'h-9 w-9' : size === 'lg' ? 'h-12 w-12' : 'h-10 w-10';
   return (
-    <span
-      className={`inline-flex shrink-0 items-center justify-center bg-[var(--brand-mark)] text-[var(--brand-mark-fg)] shadow-[var(--shadow-xs)] ${dims} ${className}`}
-      aria-hidden="true"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className={iconSize}
-      >
-        <path d="M4.5 18V6l7.5 7 7.5-7v12" />
-      </svg>
-    </span>
+    <img
+      src="/marginguard-logo.png"
+      alt="Logo MarginGuard"
+      width={40}
+      height={40}
+      decoding="async"
+      className={`inline-block shrink-0 select-none object-contain ${dims} ${className}`}
+    />
   );
 }
 
@@ -425,7 +412,8 @@ export function InlineAlert({
   children,
   action,
   className = '',
-}: {
+  ...rest
+}: React.HTMLAttributes<HTMLDivElement> & {
   tone?: 'info' | 'warning' | 'danger' | 'success';
   title?: string;
   children: React.ReactNode;
@@ -453,6 +441,7 @@ export function InlineAlert({
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
       className={`flex flex-col gap-3 rounded-[14px] border border-l-[3px] p-4 sm:flex-row sm:items-start sm:justify-between ${styles} ${className}`}
+      {...rest}
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

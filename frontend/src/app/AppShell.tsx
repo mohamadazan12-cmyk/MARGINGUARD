@@ -14,10 +14,12 @@ import {
   PanelLeftOpen,
   RotateCcw,
   Settings,
+  Store,
   TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
+import { useOptionalAuth } from '../auth/AuthProvider';
 import { useApp } from './AppProvider';
 import { BrandMark, InlineAlert, StatusBadge } from '../components/ui';
 
@@ -38,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/app/produk', label: 'Produk & Resep', shortLabel: 'Produk', icon: ChefHat, section: 'operational' },
   { to: '/app/keuangan', label: 'Keuangan', shortLabel: 'Keuangan', icon: Wallet, section: 'operational' },
   { to: '/app/pasar', label: 'Harga Pangan', shortLabel: 'Pasar', icon: TrendingUp, section: 'operational' },
+  { to: '/app/profil-usaha', label: 'Profil Usaha', shortLabel: 'Profil', icon: Store, section: 'footer' },
   { to: '/app/pengaturan', label: 'Pengaturan', shortLabel: 'Pengaturan', icon: Settings, section: 'footer' },
 ];
 
@@ -59,11 +62,15 @@ function readSidebarCollapsed(): boolean {
   }
 }
 
-function formatBusinessOptionLabel(name: string, mode: 'demo' | 'local'): string {
+function formatBusinessOptionLabel(
+  name: string,
+  mode: 'demo' | 'local',
+  isCloudBusiness: boolean
+): string {
   if (mode === 'demo') {
     return name.toLowerCase().includes('(demo)') ? name : `${name} (Demo)`;
   }
-  return `${name} (Lokal)`;
+  return isCloudBusiness ? `${name} (Usaha Saya)` : `${name} (Lokal)`;
 }
 
 function getInitials(name: string): string {
@@ -83,6 +90,8 @@ export function AppShell() {
     activeBusiness,
     activeAlerts,
     selectBusiness,
+    cloudBusinessId,
+    cloudSyncing,
     toasts,
     dismissToast,
     quarantinedNotice,
@@ -90,6 +99,7 @@ export function AppShell() {
     storageConflictNotice,
     dismissStorageConflict,
   } = useApp();
+  const auth = useOptionalAuth();
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
   const navigate = useNavigate();
@@ -136,6 +146,10 @@ export function AppShell() {
   if (!activeBusiness) {
     return null;
   }
+
+  const isSingleCloudBusinessMode = Boolean(
+    auth?.isAuthenticated && activeBusiness.mode !== 'demo'
+  );
 
   const renderDesktopNavLink = (item: NavItem) => {
     const Icon = item.icon;
@@ -200,7 +214,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => navigate('/')}
-            title="MarginGuard 2.0 — Beranda"
+            title="MarginGuard — Beranda"
             className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left"
           >
             <BrandMark size="sm" />
@@ -281,55 +295,85 @@ export function AppShell() {
           </ul>
 
           {!sidebarCollapsed ? (
-            <div className="mt-2.5 rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-xs)]">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[11px] font-semibold text-[var(--primary-text)]">
-                  {getInitials(activeBusiness.name)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <label
-                    htmlFor="desktop-profile-switcher"
-                    className="block text-[10.5px] font-medium text-[var(--foreground-muted)]"
-                  >
-                    Profil Usaha Aktif
-                  </label>
-                  <select
-                    id="desktop-profile-switcher"
-                    value={activeBusiness.id}
-                    onChange={(e) => selectBusiness(e.target.value)}
-                    className="mt-0.5 w-full cursor-pointer truncate bg-transparent text-xs font-semibold text-[var(--foreground)] focus:outline-none"
-                  >
-                    {state.businesses.map((b) => (
-                      <option
-                        key={b.id}
-                        value={b.id}
-                        className="bg-[var(--surface)] text-[var(--foreground)]"
-                      >
-                        {formatBusinessOptionLabel(b.name, b.mode)}
-                      </option>
-                    ))}
-                  </select>
+            isSingleCloudBusinessMode ? (
+              <button
+                type="button"
+                onClick={() => navigate('/app/profil-usaha')}
+                data-testid="desktop-cloud-profile-card"
+                className="mt-2.5 w-full cursor-pointer rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-3 text-left shadow-[var(--shadow-xs)] transition hover:bg-[var(--surface-hover)]"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[11px] font-semibold text-[var(--primary-text)]">
+                    {getInitials(activeBusiness.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-[10.5px] font-medium text-[var(--foreground-muted)]">
+                      Profil Usaha
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs font-semibold text-[var(--foreground)]">
+                      {activeBusiness.name}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+                  <span className="truncate text-[10.5px] text-[var(--foreground-subtle)]">
+                    {activeBusiness.type}
+                  </span>
+                </div>
+              </button>
+            ) : (
+              <div className="mt-2.5 rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-xs)]">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[11px] font-semibold text-[var(--primary-text)]">
+                    {getInitials(activeBusiness.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <label
+                      htmlFor="desktop-profile-switcher"
+                      className="block text-[10.5px] font-medium text-[var(--foreground-muted)]"
+                    >
+                      Profil Usaha Aktif
+                    </label>
+                    <select
+                      id="desktop-profile-switcher"
+                      value={activeBusiness.id}
+                      onChange={(e) => selectBusiness(e.target.value)}
+                      className="mt-0.5 w-full cursor-pointer truncate bg-transparent text-xs font-semibold text-[var(--foreground)] focus:outline-none"
+                    >
+                      {state.businesses.map((b) => (
+                        <option
+                          key={b.id}
+                          value={b.id}
+                          className="bg-[var(--surface)] text-[var(--foreground)]"
+                        >
+                          {formatBusinessOptionLabel(b.name, b.mode, b.id === cloudBusinessId)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+                  <span className="truncate text-[10.5px] text-[var(--foreground-subtle)]">
+                    {activeBusiness.type}
+                  </span>
+                  {activeBusiness.id !== cloudBusinessId && (
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        activeBusiness.mode === 'demo'
+                          ? 'bg-[var(--warning-bg)] text-[var(--warning-text)]'
+                          : 'bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                      }`}
+                    >
+                      {activeBusiness.mode === 'demo' ? 'Mode Simulasi' : 'Lokal'}
+                    </span>
+                  )}
                 </div>
               </div>
-              <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
-                <span className="truncate text-[10.5px] text-[var(--foreground-subtle)]">
-                  {activeBusiness.type}
-                </span>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    activeBusiness.mode === 'demo'
-                      ? 'bg-[var(--warning-bg)] text-[var(--warning-text)]'
-                      : 'bg-[var(--primary-soft)] text-[var(--primary-text)]'
-                  }`}
-                >
-                  {activeBusiness.mode === 'demo' ? 'Mode Simulasi' : 'Lokal'}
-                </span>
-              </div>
-            </div>
+            )
           ) : (
             <button
               type="button"
-              onClick={() => navigate('/app/pengaturan')}
+              onClick={() => navigate('/app/profil-usaha')}
               title={`Profil aktif: ${activeBusiness.name}`}
               aria-label={`Profil aktif: ${activeBusiness.name}`}
               className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--primary-soft)] text-[11px] font-semibold text-[var(--primary-text)]"
@@ -358,14 +402,40 @@ export function AppShell() {
                 Data sintetis <strong>{activeBusiness.name}</strong>.
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/app/pengaturan')}
-              className="inline-flex cursor-pointer items-center gap-1 font-semibold underline decoration-current/50 underline-offset-2 hover:opacity-80"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Reset / Ganti Profil
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              {auth?.isAuthenticated && cloudBusinessId && (
+                <button
+                  type="button"
+                  data-testid="btn-return-my-business"
+                  onClick={() => {
+                    if (selectBusiness(cloudBusinessId)) {
+                      navigate('/app');
+                    }
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-current/30 bg-[var(--surface)]/80 px-2.5 py-0.5 font-semibold text-[var(--foreground)] hover:opacity-90"
+                >
+                  Kembali ke Usaha Saya
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => navigate('/app/pengaturan')}
+                className="inline-flex cursor-pointer items-center gap-1 font-semibold underline decoration-current/50 underline-offset-2 hover:opacity-80"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reset / Ganti Profil
+              </button>
+            </div>
+          </div>
+        )}
+
+        {cloudSyncing && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="border-b border-[var(--border-subtle)] bg-[var(--primary-soft)]/50 px-4 py-1 text-center text-[11px] font-medium text-[var(--primary-text)]"
+          >
+            Menyimpan perubahan ke akun cloud Anda...
           </div>
         )}
 
@@ -379,18 +449,29 @@ export function AppShell() {
           >
             <BrandMark size="sm" />
           </button>
-          <select
-            aria-label="Ganti profil usaha"
-            value={activeBusiness.id}
-            onChange={(e) => selectBusiness(e.target.value)}
-            className="mg-select min-h-[38px] max-w-[240px] flex-1 rounded-full bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-semibold"
-          >
-            {state.businesses.map((b) => (
-              <option key={b.id} value={b.id}>
-                {formatBusinessOptionLabel(b.name, b.mode)}
-              </option>
-            ))}
-          </select>
+          {isSingleCloudBusinessMode ? (
+            <button
+              type="button"
+              onClick={() => navigate('/app/profil-usaha')}
+              data-testid="mobile-cloud-profile-pill"
+              className="min-h-[38px] max-w-[240px] flex-1 cursor-pointer truncate rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-1.5 text-center text-xs font-semibold text-[var(--foreground)]"
+            >
+              {activeBusiness.name}
+            </button>
+          ) : (
+            <select
+              aria-label="Ganti profil usaha"
+              value={activeBusiness.id}
+              onChange={(e) => selectBusiness(e.target.value)}
+              className="mg-select min-h-[38px] max-w-[240px] flex-1 rounded-full bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-semibold"
+            >
+              {state.businesses.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {formatBusinessOptionLabel(b.name, b.mode, b.id === cloudBusinessId)}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             onClick={() => navigate('/app/pengaturan')}
@@ -562,44 +643,51 @@ export function AppShell() {
                 </button>
               </div>
               <ul className="space-y-1">
-                {[NAV_ITEMS[4]!, NAV_ITEMS[7]!, NAV_ITEMS[2]!, NAV_ITEMS[3]!, NAV_ITEMS[8]!].map(
-                  (item) => {
-                    const Icon = item.icon;
-                    return (
-                      <li key={item.to}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMoreOpen(false);
-                            navigate(item.to);
-                          }}
-                          className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-left text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
-                        >
-                          <span className="flex items-center gap-3">
-                            <Icon
-                              className="h-4 w-4 text-[var(--foreground-muted)]"
-                              aria-hidden="true"
-                            />
-                            <span>{item.label}</span>
-                          </span>
-                          <ChevronRight className="h-4 w-4 text-[var(--foreground-subtle)]" aria-hidden="true" />
-                        </button>
-                      </li>
-                    );
-                  }
+                {[
+                  NAV_ITEMS[4]!,
+                  NAV_ITEMS[7]!,
+                  NAV_ITEMS[2]!,
+                  NAV_ITEMS[3]!,
+                  NAV_ITEMS[8]!,
+                  NAV_ITEMS[9]!,
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <li key={item.to}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          navigate(item.to);
+                        }}
+                        className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-left text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                      >
+                        <span className="flex items-center gap-3">
+                          <Icon
+                            className="h-4 w-4 text-[var(--foreground-muted)]"
+                            aria-hidden="true"
+                          />
+                          <span>{item.label}</span>
+                        </span>
+                        <ChevronRight className="h-4 w-4 text-[var(--foreground-subtle)]" aria-hidden="true" />
+                      </button>
+                    </li>
+                  );
+                })}
+                {!isSingleCloudBusinessMode && (
+                  <li className="border-t border-[var(--border-subtle)] pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        navigate('/onboarding');
+                      }}
+                      className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[var(--primary-soft)] px-3 py-2 text-sm font-semibold text-[var(--primary-text)] hover:opacity-90"
+                    >
+                      + Buat Profil Usaha Baru
+                    </button>
+                  </li>
                 )}
-                <li className="border-t border-[var(--border-subtle)] pt-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      navigate('/onboarding');
-                    }}
-                    className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[var(--primary-soft)] px-3 py-2 text-sm font-semibold text-[var(--primary-text)] hover:opacity-90"
-                  >
-                    + Buat Profil Usaha Baru
-                  </button>
-                </li>
               </ul>
             </div>
           </div>,

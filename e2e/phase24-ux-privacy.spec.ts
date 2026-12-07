@@ -302,7 +302,7 @@ async function setupPhase24Mocks(page: Page) {
   });
 }
 
-test.describe('MarginGuard 2.0 — Phase 2.4 UX, Functional & Privacy Refinement (REV-15 to REV-22)', () => {
+test.describe('MarginGuard — Phase 2.4 UX, Functional & Privacy Refinement (REV-15 to REV-22)', () => {
   test.beforeEach(async ({ page }) => {
     await setupPhase24Mocks(page);
   });

@@ -1,6 +1,6 @@
-# MarginGuard 2.0 — Phase 2 Performance Report
+# MarginGuard — Phase 2 Performance Report
 
-**Proyek:** MarginGuard 2.0 — Tim MUDAY (TECHCOMFEST 2027)  
+**Proyek:** MarginGuard — Tim MUDAY  
 **Baseline:** `v2.0.0-phase1-freeze` (`cde0cb4`)  
 **Final:** `phase-2/ui-redesign-and-theming` *(Master Design Reference Visual Refinement + Viewport Chart Lazy-Mount)*
 
