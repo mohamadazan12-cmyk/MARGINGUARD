@@ -466,7 +466,8 @@ test.describe('MarginGuard 2.0 — Phase 2 Appearance, Responsive & Competition 
     await page.getByTestId('market-simulate-shock-btn').click();
     await page.waitForURL('**/app/risiko');
 
-    // 5-7. Profit Risk Radar shows impacted product, projected HPP increase, and profit drop
+    // 5-7. Profit Risk Radar starts compact; expand Detail to inspect impacted product, projected HPP increase, and profit drop
+    await page.locator('[data-testid^="btn-toggle-alert-detail-"]').first().click();
     const impactCard = page.locator('[data-testid^="risk-impact-"]').first();
     await expect(impactCard).toBeVisible();
     await expect(impactCard).toContainText('Mi Ayam Komplit');

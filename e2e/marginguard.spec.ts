@@ -166,9 +166,11 @@ test.describe('MarginGuard 2.0 — Core P0 End-to-End Journeys', () => {
     await page.getByTestId('submit-new-ingredient').click();
     await expect(page.getByRole('heading', { name: 'Bawang Goreng Manual' })).toBeVisible();
 
-    // 4. Simulate market +20% on Putra -> Risk Radar shows projected HPP Rp6.900 & -Rp24.000/hari
+    // 4. Simulate market +20% on Putra -> Risk Radar starts compact; expand Detail to verify projected HPP Rp6.900 & -Rp24.000/hari
     await page.goto('/app/risiko');
     await page.getByTestId('radar-simulate-shock-btn').click();
+    await expect(page.locator('[data-testid^="alert-detail-panel-"]')).toHaveCount(0);
+    await page.locator('[data-testid^="btn-toggle-alert-detail-"]').first().click();
     const impactCard = page.getByTestId('risk-impact-prod-putra-mi-ayam').first();
     await expect(impactCard).toContainText('Rp6.500 → Rp6.900');
     await expect(impactCard).toContainText('-Rp24.000/hari');
@@ -179,6 +181,7 @@ test.describe('MarginGuard 2.0 — Core P0 End-to-End Journeys', () => {
 
     // 5. Confirm supplier actual purchase 5 kg = Rp220.000 (Rp44.000/kg) from Risk Radar
     await page.goto('/app/risiko');
+    await page.locator('[data-testid^="btn-toggle-alert-detail-"]').first().click();
     await page.locator('[data-testid^="btn-confirm-supplier-"]').first().click();
     await page.fill('#conf-qty', '5');
     await page.fill('#conf-total', '220000');
@@ -559,13 +562,20 @@ test.describe('MarginGuard 2.0 — Core P0 End-to-End Journeys', () => {
     await page.getByTestId('confirm-clear-chat-btn').click();
     await expect(page.getByText('Belum ada percakapan pada profil ini')).toBeVisible();
 
-    // 8. Open Risk Radar -> simulate +20% -> click "Jelaskan Risiko Ini" -> fallback indicator verified (call #4)
+    // 8. Open Risk Radar -> simulate +20% -> click "Jelaskan Risiko Ini" -> inline AI inside card + badge + collapsible AI detail (call #4)
     await page.goto('/app/risiko');
     await page.getByTestId('radar-simulate-shock-btn').click();
     await page.getByRole('button', { name: 'Jelaskan Risiko Ini' }).first().click();
+    await expect(page.locator('[data-testid^="alert-ai-section-"]').first()).toBeVisible();
     await expect(page.getByTestId('ai-result-card')).toContainText(
       'Analisis Otomatis Sederhana'
     );
+    await expect(page.locator('[data-testid^="badge-ai-explained-"]').first()).toContainText(
+      'Sudah dijelaskan AI'
+    );
+    await expect(page.getByTestId('ai-result-details')).toHaveCount(0);
+    await page.getByTestId('ai-toggle-detail-btn').click();
+    await expect(page.getByTestId('ai-result-details')).toBeVisible();
 
     // 9. Open Simulator -> lock baseline -> click "Bandingkan dengan AI" -> HTTP 500 error (call #5) -> click Retry -> recovers to AI live (call #6)!
     await page.goto('/app/simulasi');
@@ -784,9 +794,10 @@ test.describe('MarginGuard 2.0 — Core P0 End-to-End Journeys', () => {
     await page.getByRole('button', { name: 'Batal' }).click();
     await expect(page.getByRole('heading', { name: 'Sawi Hijau' })).toBeVisible();
 
-    // 4. Risk Radar +20% shock -> click "Simulasikan Solusi" -> Simulator prefills product & alert context!
+    // 4. Risk Radar +20% shock -> expand Detail -> click "Simulasikan Solusi" -> Simulator prefills product & alert context!
     await page.goto('/app/risiko');
     await page.getByTestId('radar-simulate-shock-btn').click();
+    await page.locator('[data-testid^="btn-toggle-alert-detail-"]').first().click();
     await expect(page.getByTestId('risk-impact-prod-putra-mi-ayam').first()).toContainText('Rp6.500 → Rp6.900');
     await page.getByRole('button', { name: 'Simulasikan Solusi' }).first().click();
 

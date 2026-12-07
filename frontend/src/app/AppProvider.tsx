@@ -193,6 +193,13 @@ function clearPersistedChatForBusiness(businessId: string) {
   }
 }
 
+export interface RiskAiExplanationEntry {
+  alertId: string;
+  result: AiAnalyzeResponseDto;
+  requestPayload: AiAnalyzeRequestPayload;
+  explainedAt: string;
+}
+
 export interface AppContextValue {
   state: PersistedAppState;
   activeBusiness: Business | null;
@@ -222,6 +229,8 @@ export interface AppContextValue {
   activeAiChatHistory: AiChatEntry[];
   activeAiChatSessions: AiChatSession[];
   activeAiChatSessionId: string | null;
+  activeRiskAiExplanations: Record<string, RiskAiExplanationEntry>;
+  saveRiskAiExplanation: (alertId: string, entry: RiskAiExplanationEntry) => void;
   aiExternalConsent: boolean;
   setAiExternalConsent: (granted: boolean) => void;
   aiHistoryPersistEnabled: boolean;
@@ -426,6 +435,9 @@ export function AppProvider({
     lastRequestPayload: null,
   });
   const [aiUserQuota, setAiUserQuota] = useState<UserDailyQuotaDto | null>(null);
+  const [riskAiExplanationsByBusinessId, setRiskAiExplanationsByBusinessId] = useState<
+    Record<string, Record<string, RiskAiExplanationEntry>>
+  >({});
   const [aiHistoryPersistEnabled, setAiHistoryPersistEnabledState] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(AI_HISTORY_OPTIN_KEY) === 'true';
@@ -813,6 +825,7 @@ export function AppProvider({
         const targetId = demoKey === 'putra' ? PUTRA_BUSINESS_ID : RANI_BUSINESS_ID;
         setAiSessionsByBusinessId((prev) => ({ ...prev, [targetId]: [] }));
         setActiveAiSessionIdByBusiness((prev) => ({ ...prev, [targetId]: null }));
+        setRiskAiExplanationsByBusinessId((prev) => ({ ...prev, [targetId]: {} }));
         clearPersistedChatForBusiness(targetId);
         const next = resetDemoProfileState(stateRef.current, demoKey, getJakartaToday());
         if (!commitState(next)) return false;
@@ -1601,6 +1614,23 @@ export function AppProvider({
     [aiSessionsByBusinessId, activeBusinessId]
   );
 
+  const activeRiskAiExplanations = useMemo(
+    () => (activeBusinessId ? (riskAiExplanationsByBusinessId[activeBusinessId] ?? {}) : {}),
+    [riskAiExplanationsByBusinessId, activeBusinessId]
+  );
+
+  const saveRiskAiExplanation = useCallback((alertId: string, entry: RiskAiExplanationEntry) => {
+    const bid = stateRef.current.activeBusinessId;
+    if (!bid) return;
+    setRiskAiExplanationsByBusinessId((prev) => ({
+      ...prev,
+      [bid]: {
+        ...(prev[bid] ?? {}),
+        [alertId]: entry,
+      },
+    }));
+  }, []);
+
   const activeAiChatSessionId = useMemo(() => {
     if (!activeBusinessId) return null;
     if (Object.prototype.hasOwnProperty.call(activeAiSessionIdByBusiness, activeBusinessId)) {
@@ -1929,6 +1959,8 @@ export function AppProvider({
     activeAiChatHistory,
     activeAiChatSessions,
     activeAiChatSessionId,
+    activeRiskAiExplanations,
+    saveRiskAiExplanation,
     aiExternalConsent,
     setAiExternalConsent,
     aiHistoryPersistEnabled,

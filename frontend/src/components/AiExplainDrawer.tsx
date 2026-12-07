@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Bot, Loader2, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Bot, ChevronDown, ChevronUp, Loader2, Sparkles, X } from 'lucide-react';
 import type { AiAnalyzeRequestPayload, AiAnalyzeResponseDto } from '../services/apiClient';
 import { useApp } from '../app/AppProvider';
 import { Button, InlineAlert, StatusBadge } from './ui';
@@ -123,6 +123,7 @@ export function AiAnalysisResultView({
   onSelectSuggestedQuestion,
   contextQuery,
   onActionNavigate,
+  collapsibleDetails = false,
 }: {
   result: AiAnalyzeResponseDto | null;
   requestPayload: AiAnalyzeRequestPayload | null;
@@ -133,10 +134,12 @@ export function AiAnalysisResultView({
   onSelectSuggestedQuestion?: (question: string) => void;
   contextQuery?: { productId?: string; alertId?: string };
   onActionNavigate?: (actionType: string, targetPath: string) => void;
+  collapsibleDetails?: boolean;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { pushToast } = useApp();
+  const [expandedResultKey, setExpandedResultKey] = useState<string | null>(null);
 
   const handleVerifiedAction = (actionType: string) => {
     const target = VERIFIED_ACTION_TARGETS[actionType];
@@ -212,6 +215,17 @@ export function AiAnalysisResultView({
     (requestPayload?.context.metrics ?? []).map((m) => [m.id, m])
   );
   const prio = result.priority ? PRIORITY_BADGE[result.priority] : null;
+  const resultKey = `${result.generatedAt ?? ''}|${result.summary.slice(0, 40)}`;
+  const hasCollapsibleBody =
+    result.findings.length > 0 ||
+    result.actions.length > 0 ||
+    result.assumptions.length > 0 ||
+    result.limitations.length > 0 ||
+    Boolean(onSelectSuggestedQuestion && result.suggestedQuestions && result.suggestedQuestions.length > 0);
+  const detailsOpen = !collapsibleDetails || expandedResultKey === resultKey;
+  const detailSummaryParts: string[] = [];
+  if (result.findings.length > 0) detailSummaryParts.push(`${result.findings.length} hasil analisis`);
+  if (result.actions.length > 0) detailSummaryParts.push(`${result.actions.length} rekomendasi tindakan`);
 
   return (
     <div
@@ -259,142 +273,177 @@ export function AiAnalysisResultView({
 
       <p className="break-words text-sm leading-relaxed text-[var(--foreground)]">{result.summary}</p>
 
-      {result.findings.length > 0 && (
-        <div className="space-y-2">
-          <h4 className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
-            Hasil Analisis
-          </h4>
-          <ul className="space-y-2">
-            {result.findings.map((f, idx) => (
-              <li
-                key={idx}
-                className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5 text-sm"
-              >
-                {f.title && (
-                  <p className="font-semibold text-[var(--foreground)]">{f.title}</p>
-                )}
-                <p className="mt-1 break-words text-xs leading-relaxed text-[var(--foreground-secondary)] sm:text-[13.5px]">
-                  {f.reason}
-                </p>
-                {f.metricIds.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {f.metricIds.map((mid) => {
-                      const metric = metricById.get(mid);
-                      const formattedVal =
-                        metric && typeof metric.value === 'number'
-                          ? metric.unit.toLowerCase().includes('idr')
-                            ? formatRp(metric.value)
-                            : metric.unit === '%' || metric.unit === 'pp'
-                              ? `${metric.value.toFixed(2).replace('.', ',')}${metric.unit === '%' ? '%' : ' pp'}`
-                              : `${metric.value} ${metric.unit}`
-                          : metric?.value ?? 'Belum dapat dihitung';
-                      return (
-                        <span
-                          key={mid}
-                          className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--foreground)] tabular-nums"
-                        >
-                          {metric ? `${metric.label}: ${formattedVal}` : mid}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+      {collapsibleDetails && hasCollapsibleBody && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+          <p className="text-xs text-[var(--foreground-muted)]">
+            {detailSummaryParts.length > 0
+              ? `${detailSummaryParts.join(' • ')} • Asumsi & keterbatasan`
+              : 'Lihat rincian asumsi & keterbatasan analisis'}
+          </p>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="ai-toggle-detail-btn"
+            aria-expanded={detailsOpen}
+            onClick={() =>
+              setExpandedResultKey((prev) => (prev === resultKey ? null : resultKey))
+            }
+          >
+            {detailsOpen ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                Tutup Detail Analisis
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                Detail Analisis
+              </>
+            )}
+          </Button>
         </div>
       )}
 
-      {result.actions.length > 0 && (
-        <div className="space-y-2">
-          <h4 className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
-            Rekomendasi Tindakan
-          </h4>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            {result.actions.map((act, idx) => {
-              const target = VERIFIED_ACTION_TARGETS[act.type];
-              const isSamePage = target ? location.pathname === target.path : false;
-              const btnLabel = target
-                ? isSamePage
-                  ? target.samePageLabel
-                  : target.buttonLabel
-                : 'Tindakan belum tersedia';
-              return (
-                <div
-                  key={idx}
-                  className="flex flex-col justify-between gap-2.5 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-3.5"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <p className="text-sm font-semibold text-[var(--foreground)]">{act.label}</p>
-                      {act.priority && (
-                        <StatusBadge tone={PRIORITY_BADGE[act.priority].tone}>
-                          {PRIORITY_BADGE[act.priority].label}
-                        </StatusBadge>
+      {detailsOpen && (
+        <div className="space-y-4" data-testid="ai-result-details">
+          {result.findings.length > 0 && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
+                Hasil Analisis
+              </h4>
+              <ul className="space-y-2">
+                {result.findings.map((f, idx) => (
+                  <li
+                    key={idx}
+                    className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5 text-sm"
+                  >
+                    {f.title && (
+                      <p className="font-semibold text-[var(--foreground)]">{f.title}</p>
+                    )}
+                    <p className="mt-1 break-words text-xs leading-relaxed text-[var(--foreground-secondary)] sm:text-[13.5px]">
+                      {f.reason}
+                    </p>
+                    {f.metricIds.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {f.metricIds.map((mid) => {
+                          const metric = metricById.get(mid);
+                          const formattedVal =
+                            metric && typeof metric.value === 'number'
+                              ? metric.unit.toLowerCase().includes('idr')
+                                ? formatRp(metric.value)
+                                : metric.unit === '%' || metric.unit === 'pp'
+                                  ? `${metric.value.toFixed(2).replace('.', ',')}${metric.unit === '%' ? '%' : ' pp'}`
+                                  : `${metric.value} ${metric.unit}`
+                              : metric?.value ?? 'Belum dapat dihitung';
+                          return (
+                            <span
+                              key={mid}
+                              className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--foreground)] tabular-nums"
+                            >
+                              {metric ? `${metric.label}: ${formattedVal}` : mid}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {result.actions.length > 0 && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
+                Rekomendasi Tindakan
+              </h4>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {result.actions.map((act, idx) => {
+                  const target = VERIFIED_ACTION_TARGETS[act.type];
+                  const isSamePage = target ? location.pathname === target.path : false;
+                  const btnLabel = target
+                    ? isSamePage
+                      ? target.samePageLabel
+                      : target.buttonLabel
+                    : 'Tindakan belum tersedia';
+                  return (
+                    <div
+                      key={idx}
+                      className="flex flex-col justify-between gap-2.5 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-3.5"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <p className="text-sm font-semibold text-[var(--foreground)]">{act.label}</p>
+                          {act.priority && (
+                            <StatusBadge tone={PRIORITY_BADGE[act.priority].tone}>
+                              {PRIORITY_BADGE[act.priority].label}
+                            </StatusBadge>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--foreground-muted)]">
+                          {act.reason}
+                        </p>
+                      </div>
+                      {target ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          data-testid={`ai-action-btn-${act.type}`}
+                          onClick={() => handleVerifiedAction(act.type)}
+                        >
+                          {btnLabel}
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      ) : (
+                        <p className="text-[11.5px] text-[var(--foreground-muted)]">
+                          Tindakan otomatis tidak tersedia untuk jenis rekomendasi ini.
+                        </p>
                       )}
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--foreground-muted)]">
-                      {act.reason}
-                    </p>
-                  </div>
-                  {target ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      data-testid={`ai-action-btn-${act.type}`}
-                      onClick={() => handleVerifiedAction(act.type)}
-                    >
-                      {btnLabel}
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  ) : (
-                    <p className="text-[11.5px] text-[var(--foreground-muted)]">
-                      Tindakan otomatis tidak tersedia untuk jenis rekomendasi ini.
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {onSelectSuggestedQuestion && result.suggestedQuestions && result.suggestedQuestions.length > 0 && (
+            <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+              <p className="text-xs font-semibold text-[var(--foreground-muted)]">Pertanyaan Lanjutan</p>
+              <div className="flex flex-wrap gap-1.5">
+                {result.suggestedQuestions.map((sq, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => onSelectSuggestedQuestion(sq)}
+                    className="cursor-pointer rounded-full border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] px-3.5 py-1.5 text-left text-xs font-medium text-[var(--primary-text)] transition-colors hover:opacity-90"
+                  >
+                    {sq}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-3 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--foreground-muted)] sm:grid-cols-2">
+            <div>
+              <p className="font-semibold text-[var(--foreground-secondary)]">Asumsi</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {result.assumptions.map((a, idx) => (
+                  <li key={idx}>{a}</li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <p className="font-semibold text-[var(--foreground-secondary)]">Keterbatasan</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {result.limitations.map((l, idx) => (
+                  <li key={idx}>{l}</li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       )}
-
-      {onSelectSuggestedQuestion && result.suggestedQuestions && result.suggestedQuestions.length > 0 && (
-        <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-          <p className="text-xs font-semibold text-[var(--foreground-muted)]">Pertanyaan Lanjutan</p>
-          <div className="flex flex-wrap gap-1.5">
-            {result.suggestedQuestions.map((sq, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => onSelectSuggestedQuestion(sq)}
-                className="cursor-pointer rounded-full border border-[var(--primary-soft-border)] bg-[var(--primary-soft)] px-3.5 py-1.5 text-left text-xs font-medium text-[var(--primary-text)] transition-colors hover:opacity-90"
-              >
-                {sq}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="grid gap-3 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--foreground-muted)] sm:grid-cols-2">
-        <div>
-          <p className="font-semibold text-[var(--foreground-secondary)]">Asumsi</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4">
-            {result.assumptions.map((a, idx) => (
-              <li key={idx}>{a}</li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <p className="font-semibold text-[var(--foreground-secondary)]">Keterbatasan</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4">
-            {result.limitations.map((l, idx) => (
-              <li key={idx}>{l}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
     </div>
   );
 }
