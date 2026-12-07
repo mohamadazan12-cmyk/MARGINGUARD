@@ -759,8 +759,8 @@ describe('Phase 1 Final Refinement — Section 19 Fact Validator, Gemini Adapter
         label: '429 daily exhausted',
         fn: vi.fn(async () => new Response('RESOURCE_EXHAUSTED: GenerateRequestsPerDay', { status: 429 })),
       },
-      { label: '500', fn: vi.fn(async () => new Response('err', { status: 500 })) },
-      { label: '503', fn: vi.fn(async () => new Response('unavail', { status: 503 })) },
+      { label: '500', fn: vi.fn(async () => new Response('err', { status: 500 })), expectRetryAfter: 30 },
+      { label: '503', fn: vi.fn(async () => new Response('unavail', { status: 503 })), expectRetryAfter: 30 },
       {
         label: 'timeout',
         fn: vi.fn(async () => {
@@ -768,9 +768,16 @@ describe('Phase 1 Final Refinement — Section 19 Fact Validator, Gemini Adapter
           e.name = 'AbortError';
           throw e;
         }),
+        expectRetryAfter: 20,
       },
-      { label: 'network', fn: vi.fn(async () => { throw new TypeError('fetch failed'); }) },
-      { label: 'empty', fn: vi.fn(async () => geminiOkResponse('   ')) },
+      {
+        label: 'network',
+        fn: vi.fn(async () => {
+          throw new TypeError('fetch failed');
+        }),
+        expectRetryAfter: 15,
+      },
+      { label: 'empty', fn: vi.fn(async () => geminiOkResponse('   ')), expectRetryAfter: 15 },
     ];
 
     for (const sc of errorMatrix) {
@@ -836,7 +843,13 @@ describe('Phase 1 Final Refinement — Section 19 Fact Validator, Gemini Adapter
       quotaLimiter,
       fetchFn: fetchMock,
     });
-    const { app } = createApp({ aiAdapter: adapter, aiCache: cache, aiDeduplicator: deduplicator, aiQuotaLimiter: quotaLimiter });
+    const { app } = createApp({
+      aiAdapter: adapter,
+      aiCache: cache,
+      aiDeduplicator: deduplicator,
+      aiQuotaLimiter: quotaLimiter,
+      separateDemoQuota: false,
+    });
 
     const reqA: AiAnalyzeRequest = {
       ...SAMPLE_PUTRA_RISK_REQUEST,
@@ -1110,6 +1123,7 @@ describe('Phase 1 Final Refinement — Section 19 Fact Validator, Gemini Adapter
 
     // 1. Default app blocks mode='local' on Gemini Free Tier -> 0 outbound calls, 0 quota deducted!
     const { app } = createApp({
+      env: loadEnv({}),
       aiAdapter: adapter,
       aiUserQuotaTracker: tracker,
       requireAuthForLocalAi: false,

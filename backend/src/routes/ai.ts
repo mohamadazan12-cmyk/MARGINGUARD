@@ -26,6 +26,13 @@ import {
   type SupabaseBackendService,
   type VerifiedAuthUser,
 } from '../services/supabaseAuth.js';
+import {
+  DemoAiRpmLimiter,
+  DemoGlobalRpdTracker,
+  resolveAndBindDemoSession,
+  type DemoGlobalReservation,
+  type ResolvedDemoIdentity,
+} from '../services/demoSession.js';
 
 export type AuthenticatedUserIdResolver = (
   req: Request
@@ -37,6 +44,9 @@ export interface CreateAiRouterOptions {
   quotaLimiter?: AiQuotaLimiter;
   userQuotaTracker?: AiDailyUserQuotaTracker;
   demoQuotaTracker?: AiDailyUserQuotaTracker;
+  demoRpmLimiter?: DemoAiRpmLimiter;
+  demoGlobalRpdTracker?: DemoGlobalRpdTracker;
+  demoSessionSecret?: string;
   separateDemoQuota?: boolean;
   /**
    * Fail-closed AI privacy policy (Phase 3.8): demo_only | restricted | production.
@@ -144,7 +154,10 @@ export function createAiRouter(
   const deduplicator = options.deduplicator ?? new AiRequestDeduplicator();
   const quotaLimiter = options.quotaLimiter;
   const userQuotaTracker = options.userQuotaTracker ?? new AiDailyUserQuotaTracker({ dailyLimit: 20 });
-  const demoQuotaTracker = options.demoQuotaTracker ?? new AiDailyUserQuotaTracker({ dailyLimit: 10 });
+  const demoQuotaTracker = options.demoQuotaTracker ?? new AiDailyUserQuotaTracker({ dailyLimit: 5 });
+  const demoRpmLimiter = options.demoRpmLimiter ?? new DemoAiRpmLimiter({ maxPerSessionRpm: 2 });
+  const demoGlobalRpdTracker = options.demoGlobalRpdTracker ?? new DemoGlobalRpdTracker({ dailyLimit: 50 });
+  const demoSessionSecret = options.demoSessionSecret ?? 'marginguard-dev-demo-secret';
   const separateDemoQuota = options.separateDemoQuota ?? false;
   const supabaseService = options.supabaseService;
   const requireAuthForLocal = options.requireAuthForLocal ?? Boolean(supabaseService?.configured);
@@ -152,11 +165,44 @@ export function createAiRouter(
   const aiDataPolicy: AiDataPolicy =
     options.aiDataPolicy ?? (options.allowLocalLiveAi ? 'production' : 'demo_only');
 
+  // Never allow public/CDN caching of user or session-scoped AI responses (Section 11)
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    next();
+  });
+
   async function readUserQuotaSnapshot(
     verifiedUserId: string | null,
     subject: QuotaSubject,
-    tracker: AiDailyUserQuotaTracker
+    tracker: AiDailyUserQuotaTracker,
+    demoSessionHash?: string | null
   ): Promise<UserDailyQuotaSnapshot> {
+    if (
+      subject.scope === 'demo_session' &&
+      demoSessionHash &&
+      supabaseService?.adminConfigured &&
+      supabaseService.getDemoDailyUsage
+    ) {
+      const dayKey = getJakartaDateKey(Date.now());
+      const memSnap = tracker.getSnapshot(subject.key, 'demo_session');
+      const dbDemoUsage = await supabaseService.getDemoDailyUsage(
+        demoSessionHash,
+        dayKey,
+        memSnap.limit
+      );
+      if (dbDemoUsage) {
+        return {
+          used: dbDemoUsage.used,
+          limit: dbDemoUsage.limit,
+          remaining: dbDemoUsage.remaining,
+          resetAtLabel: '00.00 WIB',
+          timezone: 'Asia/Jakarta',
+          dayKey,
+          scope: 'demo_session',
+          scopeNote: 'Kuota harian khusus Mode Demo (terpisah dari kuota akun Usaha Saya).',
+        };
+      }
+    }
     if (
       verifiedUserId &&
       subject.scope === 'authenticated_account' &&
@@ -178,7 +224,7 @@ export function createAiRouter(
           timezone: 'Asia/Jakarta',
           dayKey,
           scope: 'authenticated_account',
-          scopeNote: 'Kuota harian berlaku untuk akun terverifikasi Anda lintas perangkat.',
+          scopeNote: 'Kuota harian berlaku untuk akun terverifikasi Anda.',
         };
       }
     }
@@ -191,16 +237,28 @@ export function createAiRouter(
       const base = aiAdapter.getHealthStatus();
       const verifiedUserId = await resolveVerifiedUserId(req, options);
       const isDemoQuery = req.query.mode === 'demo' && separateDemoQuota;
-      const subject = resolveQuotaSubjectFromIds(req, verifiedUserId, {
-        forceDemoScope: isDemoQuery,
-      });
+      let demoSessionHash: string | null = null;
+      let subject: QuotaSubject;
+      if (isDemoQuery) {
+        const demoIdentity = resolveAndBindDemoSession(req, res, demoSessionSecret);
+        demoSessionHash = demoIdentity.sessionHash;
+        subject = { key: demoIdentity.quotaKey, scope: 'demo_session' };
+      } else {
+        subject = resolveQuotaSubjectFromIds(req, verifiedUserId, { forceDemoScope: false });
+      }
       const tracker = subject.scope === 'demo_session' ? demoQuotaTracker : userQuotaTracker;
-      const userQuota = await readUserQuotaSnapshot(verifiedUserId, subject, tracker);
+      const userQuota = await readUserQuotaSnapshot(
+        verifiedUserId,
+        subject,
+        tracker,
+        demoSessionHash
+      );
 
       res.json({
         ...base,
         dataPolicy: aiDataPolicy,
         quota: quotaLimiter ? quotaLimiter.getSnapshot() : undefined,
+        demoGlobalQuota: isDemoQuery ? demoGlobalRpdTracker.getSnapshot() : undefined,
         userQuota,
         cacheEntries: cache.size(),
       });
@@ -306,9 +364,14 @@ export function createAiRouter(
 
       // Resolve separate Demo vs Account quota subject so Demo NEVER consumes account quota
       const useDemoQuota = !isLocalMode && separateDemoQuota;
-      const subject = resolveQuotaSubjectFromIds(req, verifiedUserId, {
-        forceDemoScope: useDemoQuota,
-      });
+      let demoIdentity: ResolvedDemoIdentity | null = null;
+      let subject: QuotaSubject;
+      if (useDemoQuota) {
+        demoIdentity = resolveAndBindDemoSession(req, res, demoSessionSecret);
+        subject = { key: demoIdentity.quotaKey, scope: 'demo_session' };
+      } else {
+        subject = resolveQuotaSubjectFromIds(req, verifiedUserId, { forceDemoScope: false });
+      }
       const activeTracker = useDemoQuota ? demoQuotaTracker : userQuotaTracker;
 
       // 2. Check consent server-side (DB privacy_consents when configured; header fallback in offline/test)
@@ -336,7 +399,12 @@ export function createAiRouter(
           policyDecision.userNotice ??
             'Asisten AI sedang dibatasi oleh kebijakan privasi server. Anda masih dapat menggunakan analisis otomatis MarginGuard.'
         );
-        const quotaSnap = await readUserQuotaSnapshot(verifiedUserId, subject, activeTracker);
+        const quotaSnap = await readUserQuotaSnapshot(
+          verifiedUserId,
+          subject,
+          activeTracker,
+          demoIdentity?.sessionHash
+        );
         res.status(200).json({
           ...privacyFallback,
           localPrivacyRestricted: true,
@@ -359,7 +427,12 @@ export function createAiRouter(
           rawPayload,
           'Pertanyaan terdeteksi mengandung pola perintah sistem yang tidak diizinkan. MarginGuard tetap menampilkan ringkasan otomatis berbasis data usaha Anda.'
         );
-        const quotaSnap = await readUserQuotaSnapshot(verifiedUserId, subject, activeTracker);
+        const quotaSnap = await readUserQuotaSnapshot(
+          verifiedUserId,
+          subject,
+          activeTracker,
+          demoIdentity?.sessionHash
+        );
         res.status(200).json({
           ...safeFallback,
           privacyPolicy: aiDataPolicy,
@@ -388,7 +461,12 @@ export function createAiRouter(
             `[ai.analyze] req=${requestId} kind=${payload.kind} mode=${payload.context.mode} policy=${aiDataPolicy} status=ai_live cacheHit=true coalesced=false upstreamAttempts=0 durationMs=${durationMs}`
           );
         }
-        const quotaSnap = await readUserQuotaSnapshot(verifiedUserId, subject, activeTracker);
+        const quotaSnap = await readUserQuotaSnapshot(
+          verifiedUserId,
+          subject,
+          activeTracker,
+          demoIdentity?.sessionHash
+        );
         res.status(200).json({
           ...cached,
           privacyPolicy: aiDataPolicy,
@@ -397,10 +475,119 @@ export function createAiRouter(
         return;
       }
 
-      // 6. Enforce atomic daily quota BEFORE dispatching external AI request
+      // 6. Enforce Mode Demo per-minute RPM rate limit + atomic daily session & global RPD quotas
       const dayKey = getJakartaDateKey(Date.now());
       let dbReservationId: string | null = null;
+      let dbDemoReserved = false;
+      let demoGlobalRes: DemoGlobalReservation | null = null;
+      let cookielessIpRes: ReturnType<AiDailyUserQuotaTracker['reserve']> | null = null;
       let memReservation: ReturnType<AiDailyUserQuotaTracker['reserve']> | null = null;
+
+      if (useDemoQuota && demoIdentity) {
+        // 6a. Mode Demo RPM protection (max 2 req/min per demo session + shared-network IP layer)
+        const rpmCheck = demoRpmLimiter.consume(demoIdentity.quotaKey, demoIdentity.ipHash);
+        if (!rpmCheck.allowed) {
+          res.setHeader('Retry-After', String(rpmCheck.retryAfterSec ?? 30));
+          res.status(429).json({
+            error: {
+              code: 'DEMO_RATE_LIMITED',
+              message: `Terlalu banyak permintaan AI pada Mode Demo dalam 1 menit. Tunggu sekitar ${rpmCheck.retryAfterSec ?? 30} detik lalu coba lagi.`,
+              retryable: true,
+              retryAfterSec: rpmCheck.retryAfterSec ?? 30,
+            },
+          });
+          return;
+        }
+
+        // 6a-bis. Cookieless / incognito IP guard: clients that strip cookies/headers cannot bypass 5/day
+        if (!demoIdentity.usedSignedToken) {
+          cookielessIpRes = activeTracker.reserve(
+            `demo-ip-cookieless:${demoIdentity.ipHash.slice(0, 24)}`,
+            'demo_session'
+          );
+          if (!cookielessIpRes.allowed) {
+            const exhaustedFallback = buildRuleFallbackAnalysis(
+              rawPayload,
+              'Kuota AI Mode Demo hari ini telah habis. Anda tetap dapat menggunakan fitur analisis dan simulasi MarginGuard.'
+            );
+            res.status(200).json({
+              ...exhaustedFallback,
+              quotaExhausted: true,
+              privacyPolicy: aiDataPolicy,
+              cacheHit: false,
+              upstreamAttempts: 0,
+              userQuota: cookielessIpRes.snapshot,
+            });
+            return;
+          }
+        }
+
+        // 6b. Atomic Demo Global RPD protection (max 50 provider requests/day across ALL demo users, even incognito!)
+        demoGlobalRes = demoGlobalRpdTracker.reserve();
+        if (!demoGlobalRes.allowed) {
+          cookielessIpRes?.release();
+          const exhaustedFallback = buildRuleFallbackAnalysis(
+            rawPayload,
+            'Kuota AI Mode Demo hari ini telah habis. Anda tetap dapat menggunakan fitur analisis dan simulasi MarginGuard.'
+          );
+          const snap = await readUserQuotaSnapshot(
+            verifiedUserId,
+            subject,
+            activeTracker,
+            demoIdentity.sessionHash
+          );
+          res.status(200).json({
+            ...exhaustedFallback,
+            quotaExhausted: true,
+            demoGlobalQuotaExhausted: true,
+            privacyPolicy: aiDataPolicy,
+            cacheHit: false,
+            upstreamAttempts: 0,
+            userQuota: { ...snap, remaining: 0 },
+          });
+          return;
+        }
+
+        // 6c. Optional DB-backed atomic demo session quota when Supabase admin + migration 0005 active
+        if (supabaseService?.adminConfigured && supabaseService.reserveDemoQuota) {
+          const memLimit = activeTracker.getSnapshot(subject.key, 'demo_session').limit;
+          const dbDemo = await supabaseService.reserveDemoQuota(
+            demoIdentity.sessionHash,
+            dayKey,
+            memLimit,
+            demoIdentity.ipHash
+          );
+          if (dbDemo) {
+            if (!dbDemo.allowed) {
+              cookielessIpRes?.release();
+              demoGlobalRes.release();
+              const exhaustedFallback = buildRuleFallbackAnalysis(
+                rawPayload,
+                'Kuota AI Mode Demo hari ini telah habis. Anda tetap dapat menggunakan fitur analisis dan simulasi MarginGuard.'
+              );
+              res.status(200).json({
+                ...exhaustedFallback,
+                quotaExhausted: true,
+                privacyPolicy: aiDataPolicy,
+                cacheHit: false,
+                upstreamAttempts: 0,
+                userQuota: {
+                  used: dbDemo.used,
+                  limit: dbDemo.limit,
+                  remaining: dbDemo.remaining,
+                  resetAtLabel: '00.00 WIB',
+                  timezone: 'Asia/Jakarta',
+                  dayKey,
+                  scope: 'demo_session',
+                  scopeNote: 'Kuota harian khusus Mode Demo (terpisah dari kuota akun Usaha Saya).',
+                },
+              });
+              return;
+            }
+            dbDemoReserved = true;
+          }
+        }
+      }
 
       if (
         verifiedUserId &&
@@ -429,7 +616,7 @@ export function createAiRouter(
                 timezone: 'Asia/Jakarta',
                 dayKey,
                 scope: 'authenticated_account',
-                scopeNote: 'Kuota harian berlaku untuk akun terverifikasi Anda lintas perangkat.',
+                scopeNote: 'Kuota harian berlaku untuk akun terverifikasi Anda.',
               },
             });
             return;
@@ -438,12 +625,14 @@ export function createAiRouter(
         }
       }
 
-      if (!dbReservationId) {
+      if (!dbReservationId && !dbDemoReserved) {
         memReservation = activeTracker.reserve(subject.key, subject.scope);
         if (!memReservation.allowed) {
+          cookielessIpRes?.release();
+          demoGlobalRes?.release();
           const exhaustedMsg =
             subject.scope === 'demo_session'
-              ? 'Batas penggunaan Asisten AI untuk Mode Demo hari ini telah tercapai. Anda tetap dapat menggunakan analisis otomatis MarginGuard atau masuk ke akun Anda.'
+              ? 'Kuota AI Mode Demo hari ini telah habis. Anda tetap dapat menggunakan fitur analisis dan simulasi MarginGuard.'
               : 'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.';
           const exhaustedFallback = buildRuleFallbackAnalysis(rawPayload, exhaustedMsg);
           res.status(200).json({
@@ -481,16 +670,39 @@ export function createAiRouter(
         if (dbReservationId && supabaseService) {
           await supabaseService.finalizeUserQuota(dbReservationId, false);
         }
+        if (dbDemoReserved && demoIdentity && supabaseService?.finalizeDemoQuota) {
+          await supabaseService.finalizeDemoQuota(demoIdentity.sessionHash, dayKey, false);
+        }
+        cookielessIpRes?.release();
+        demoGlobalRes?.release();
         memReservation?.release();
         throw err;
       }
 
-      // 8. Finalize atomic quota: commit ONLY on non-coalesced successful live AI response
-      const shouldCommit = result.mode === 'ai_live' && !coalesced;
+      // 8. Finalize atomic quota:
+      // - User/session quota commits ONLY on non-coalesced successful `ai_live` response.
+      // - Global Demo RPD counts EVERY non-coalesced provider attempt (including retries/failures) for safety!
+      const shouldCommitUser = result.mode === 'ai_live' && !coalesced;
+      const madeUpstreamAttempt = !coalesced && (result.upstreamAttempts ?? 0) > 0;
+      if (cookielessIpRes) {
+        if (shouldCommitUser) {
+          cookielessIpRes.commit();
+        } else {
+          cookielessIpRes.release();
+        }
+      }
+      if (demoGlobalRes) {
+        if (shouldCommitUser || madeUpstreamAttempt) {
+          demoGlobalRes.commit();
+        } else {
+          demoGlobalRes.release();
+        }
+      }
+
       let latestUserQuota: UserDailyQuotaSnapshot;
 
       if (dbReservationId && supabaseService) {
-        const finalized = await supabaseService.finalizeUserQuota(dbReservationId, shouldCommit);
+        const finalized = await supabaseService.finalizeUserQuota(dbReservationId, shouldCommitUser);
         latestUserQuota = finalized
           ? {
               used: finalized.used,
@@ -503,8 +715,26 @@ export function createAiRouter(
               scopeNote: 'Kuota harian berlaku untuk akun terverifikasi Anda lintas perangkat.',
             }
           : await readUserQuotaSnapshot(verifiedUserId, subject, activeTracker);
+      } else if (dbDemoReserved && demoIdentity && supabaseService?.finalizeDemoQuota) {
+        const finalized = await supabaseService.finalizeDemoQuota(
+          demoIdentity.sessionHash,
+          dayKey,
+          shouldCommitUser
+        );
+        latestUserQuota = finalized
+          ? {
+              used: finalized.used,
+              limit: finalized.limit,
+              remaining: finalized.remaining,
+              resetAtLabel: '00.00 WIB',
+              timezone: 'Asia/Jakarta',
+              dayKey,
+              scope: 'demo_session',
+              scopeNote: 'Kuota harian khusus Mode Demo (terpisah dari kuota akun Usaha Saya).',
+            }
+          : activeTracker.getSnapshot(subject.key, 'demo_session');
       } else {
-        latestUserQuota = shouldCommit ? memReservation!.commit() : memReservation!.release();
+        latestUserQuota = shouldCommitUser ? memReservation!.commit() : memReservation!.release();
       }
 
       const durationMs = Date.now() - startMs;

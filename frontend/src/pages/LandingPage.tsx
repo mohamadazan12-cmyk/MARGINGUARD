@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -16,7 +16,12 @@ import { useOptionalAuth } from '../auth/AuthProvider';
 import { useApp } from '../app/AppProvider';
 import { BrandMark, Card, StatusBadge, TickMeter } from '../components/ui';
 import { GoogleContinueButton } from '../components/GoogleAuthButton';
-import { AiTermsModal, PrivacyPolicyModal } from '../components/LegalModals';
+const PrivacyPolicyModal = lazy(() =>
+  import('../components/LegalModals').then((m) => ({ default: m.PrivacyPolicyModal }))
+);
+const AiTermsModal = lazy(() =>
+  import('../components/LegalModals').then((m) => ({ default: m.AiTermsModal }))
+);
 import {
   loadAppearancePreferences,
   resolveEffectiveTheme,
@@ -480,8 +485,12 @@ export function LandingPage() {
         </div>
       </footer>
 
-      <PrivacyPolicyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
-      <AiTermsModal open={aiTermsOpen} onClose={() => setAiTermsOpen(false)} />
+      {(privacyOpen || aiTermsOpen) && (
+        <Suspense fallback={null}>
+          <PrivacyPolicyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+          <AiTermsModal open={aiTermsOpen} onClose={() => setAiTermsOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

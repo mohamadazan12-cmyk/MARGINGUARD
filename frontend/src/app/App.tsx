@@ -3,7 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { AlertTriangle, LogOut, RefreshCw } from 'lucide-react';
 import { AuthProvider, useOptionalAuth, type AuthContextValue } from '../auth/AuthProvider';
 import { AppProvider, useApp } from './AppProvider';
-import { AppShell } from './AppShell';
+const AppShell = lazy(() =>
+  import('./AppShell').then((m) => ({ default: m.AppShell }))
+);
 import { BrandMark, Button, Card, InlineAlert } from '../components/ui';
 import type { AppStateRepository } from '../repositories/types';
 import type { SupabaseBusinessRepository } from '../repositories/supabaseRepository';

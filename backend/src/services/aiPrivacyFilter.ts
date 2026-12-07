@@ -77,7 +77,7 @@ export function evaluateAiDataPolicy(params: {
 }): AiPrivacyPolicyDecision {
   const { policy, mode, providerMode, userConsentGranted, businessId, question } = params;
 
-  // Guard against smuggling a real business ID under mode='demo'
+  // Guard against smuggling a real business ID or visitor-entered PII under mode='demo'
   if (mode === 'demo') {
     if (!isValidSyntheticDemoBusinessId(businessId)) {
       return {
@@ -85,6 +85,14 @@ export function evaluateAiDataPolicy(params: {
         reasonCode: 'BLOCKED_INVALID_DEMO_CONTEXT',
         userNotice:
           'Permintaan AI Mode Demo hanya diperbolehkan untuk profil simulasi sintetis. Gunakan analisis otomatis MarginGuard untuk data usaha nyata.',
+      };
+    }
+    if (question && redactSensitiveText(question).redactedCodes.length > 0) {
+      return {
+        allowExternalDispatch: false,
+        reasonCode: 'BLOCKED_SENSITIVE_INPUT_DETECTED',
+        userNotice:
+          'Pertanyaan terdeteksi mengandung data pribadi atau sensitif (seperti email, nomor telepon, rekening, atau kredensial). Demi privasi, pertanyaan tidak dikirim ke layanan AI eksternal.',
       };
     }
     return { allowExternalDispatch: true, reasonCode: 'ALLOWED_DEMO_SYNTHETIC' };
@@ -174,8 +182,25 @@ export function minimizeAiRequestPayload(
     return res.sanitized;
   });
 
-  // Strict field allowlist reconstruction — drops unknown or overly-identifying properties
+  // Strict field allowlist reconstruction — drops unknown or overly-identifying properties.
+  // For Mode Demo, canonicalize synthetic profile metadata server-side so visitors cannot smuggle
+  // real business identity under mode='demo'.
   const isLocal = payload.context.mode === 'local';
+  const canonicalDemoProfile =
+    payload.context.businessId === 'demo-putra'
+      ? {
+          name: 'Mi Ayam Putra (Demo)',
+          type: 'Mi Ayam / Bakso',
+          region: 'Banten (Simulasi)',
+        }
+      : payload.context.businessId === 'demo-rani'
+        ? {
+            name: 'Kedai Es Teh Bu Rani (Demo)',
+            type: 'Kedai Minuman / Es Teh',
+            region: 'Jawa Tengah (Simulasi)',
+          }
+        : null;
+
   const minimized: AiAnalyzeRequest = {
     kind: payload.kind,
     question: cleanQuestion,
@@ -183,7 +208,13 @@ export function minimizeAiRequestPayload(
     context: {
       // Omit real businessId & businessName from outbound AI prompt context on real MSME profiles
       businessId: isLocal ? undefined : payload.context.businessId,
-      businessName: isLocal ? undefined : payload.context.businessName,
+      businessName: isLocal
+        ? undefined
+        : canonicalDemoProfile
+          ? canonicalDemoProfile.name
+          : payload.context.businessName
+            ? redactSensitiveText(payload.context.businessName).sanitized
+            : undefined,
       dataFingerprint: payload.context.dataFingerprint,
       entityId: isLocal ? undefined : payload.context.entityId,
       period: {
@@ -192,8 +223,12 @@ export function minimizeAiRequestPayload(
         endDate: payload.context.period.endDate,
       },
       mode: payload.context.mode,
-      businessType: payload.context.businessType,
-      regionLabel: payload.context.regionLabel,
+      businessType: canonicalDemoProfile
+        ? canonicalDemoProfile.type
+        : payload.context.businessType,
+      regionLabel: canonicalDemoProfile
+        ? canonicalDemoProfile.region
+        : payload.context.regionLabel,
       dataAvailability: payload.context.dataAvailability,
       metrics: payload.context.metrics.slice(0, 25).map((m) => ({
         id: m.id,

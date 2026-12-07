@@ -13,7 +13,12 @@ export function createMarketRouter(adapter: FoodPriceAdapter): Router {
     try {
       const forceRefresh = req.query.refresh === 'true';
       const envelope = await adapter.getCatalog(forceRefresh);
-      res.status(envelope.meta.status === 'unavailable' ? 503 : 200).json(envelope);
+      const isUnavailable = envelope.meta.status === 'unavailable';
+      res.setHeader(
+        'Cache-Control',
+        isUnavailable ? 'no-store' : 'public, max-age=60, stale-while-revalidate=300'
+      );
+      res.status(isUnavailable ? 503 : 200).json(envelope);
     } catch (err) {
       next(err);
     }
@@ -46,7 +51,12 @@ export function createMarketRouter(adapter: FoodPriceAdapter): Router {
         province: parsed.data.province,
         forceRefresh: parsed.data.refresh === 'true',
       });
-      res.status(envelope.meta.status === 'unavailable' ? 503 : 200).json(envelope);
+      const isUnavailable = envelope.meta.status === 'unavailable';
+      res.setHeader(
+        'Cache-Control',
+        isUnavailable ? 'no-store' : 'public, max-age=300, stale-while-revalidate=600'
+      );
+      res.status(isUnavailable ? 503 : 200).json(envelope);
     } catch (err) {
       next(err);
     }

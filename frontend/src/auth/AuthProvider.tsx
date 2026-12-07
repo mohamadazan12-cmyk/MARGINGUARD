@@ -8,7 +8,8 @@ import React, {
 } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { sanitizeRedirectPath, supabase, supabaseConfig } from '../lib/supabaseClient';
-import { setApiAccessToken } from '../services/apiClient';
+import { apiUrl, setApiAccessToken, unsubscribeBrowserPushOnLogout } from '../services/apiClient';
+import { clearServiceWorkerCachesOnLogout } from '../lib/pwa';
 
 export interface AuthUser {
   id: string;
@@ -181,6 +182,8 @@ export function AuthProvider({
   );
 
   const signOut = useCallback(async () => {
+    await unsubscribeBrowserPushOnLogout();
+    void clearServiceWorkerCachesOnLogout();
     if (initialAuthOverride?.signOut) {
       await initialAuthOverride.signOut();
       setOverrideUser(null);
@@ -230,7 +233,7 @@ export function AuthProvider({
         };
       }
       try {
-        const res = await fetch('/api/account/delete', {
+        const res = await fetch(apiUrl('/api/account/delete'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

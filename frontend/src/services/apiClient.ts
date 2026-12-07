@@ -107,13 +107,55 @@ const HealthResponseSchema = z.object({
       adminConfigured: z.boolean(),
     })
     .optional(),
+  notifications: z
+    .object({
+      pushConfigured: z.boolean(),
+      cronConfigured: z.boolean(),
+    })
+    .optional(),
 });
 
 export type BackendHealthStatus = z.infer<typeof HealthResponseSchema>;
 
+// Configurable API base URL for split frontend (Vercel) + backend (Express) production deployments.
+// Empty by default -> same-origin relative `/api/*` (dev Vite proxy & single-origin prod).
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  return `${RAW_API_BASE}${path}`;
+}
+
 // Strictly in-memory session access token managed by Supabase AuthProvider (NEVER stored in custom LocalStorage keys)
 let activeAccessToken: string | null = null;
 let activeAiConsentFlag = false;
+let activeDemoSessionToken: string | null = null;
+const DEMO_SESSION_STORAGE_KEY = 'marginguard:v2:demo_session_sig';
+
+function getStoredDemoSessionToken(): string | null {
+  if (activeDemoSessionToken) return activeDemoSessionToken;
+  try {
+    const saved = window.sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY);
+    if (saved && /^[a-f0-9]{24,48}\.[a-f0-9]{32}$/.test(saved)) {
+      activeDemoSessionToken = saved;
+      return saved;
+    }
+  } catch {
+    // Ignore restricted sessionStorage
+  }
+  return null;
+}
+
+function captureDemoSessionToken(res: Response): void {
+  const token = res.headers?.get?.('x-mg-demo-session')?.trim();
+  if (token && /^[a-f0-9]{24,48}\.[a-f0-9]{32}$/.test(token)) {
+    activeDemoSessionToken = token;
+    try {
+      window.sessionStorage.setItem(DEMO_SESSION_STORAGE_KEY, token);
+    } catch {
+      // Ignore restricted sessionStorage
+    }
+  }
+}
 
 export function setApiAccessToken(token: string | null): void {
   activeAccessToken = token;
@@ -128,6 +170,10 @@ function buildAuthHeaders(extra: Record<string, string> = {}): Record<string, st
   const headers: Record<string, string> = { ...extra };
   if (activeAccessToken) {
     headers.Authorization = `Bearer ${activeAccessToken}`;
+  }
+  const demoTok = getStoredDemoSessionToken();
+  if (demoTok) {
+    headers['X-MG-Demo-Session'] = demoTok;
   }
   return headers;
 }
@@ -272,7 +318,8 @@ export class ApiClientError extends Error {
     message: string,
     public readonly status: number,
     public readonly code: string,
-    public readonly retryable: boolean
+    public readonly retryable: boolean,
+    public readonly retryAfterSec?: number
   ) {
     super(message);
     this.name = 'ApiClientError';
@@ -395,10 +442,10 @@ async function cachedDeduplicatedGet<T>(
   return withCallerAbortSignal(promise, options?.signal);
 }
 
-// All requests use relative /api paths (same-origin in prod, Vite proxy in dev — PRD 12.1)
+// All requests use apiUrl('/api/...') (same-origin by default or VITE_API_BASE_URL in split deployments)
 
 export async function fetchBackendHealth(signal?: AbortSignal): Promise<BackendHealthStatus> {
-  const res = await fetch('/api/health', { signal });
+  const res = await fetch(apiUrl('/api/health'), { signal });
   const body = await parseJsonSafe(res);
   if (!res.ok) {
     throw new ApiClientError('Gagal mengecek status server.', res.status, 'HEALTH_ERROR', true);
@@ -415,7 +462,7 @@ export async function fetchAiHealth(
   options?: { bypassCache?: boolean; mode?: 'demo' | 'local' }
 ): Promise<AiHealthStatus> {
   const modeSuffix = options?.mode ? `:${options.mode}` : '';
-  const url = options?.mode ? `/api/ai/health?mode=${options.mode}` : '/api/ai/health';
+  const url = apiUrl(options?.mode ? `/api/ai/health?mode=${options.mode}` : '/api/ai/health');
   return cachedDeduplicatedGet(
     `ai:health${modeSuffix}`,
     10_000,
@@ -423,7 +470,9 @@ export async function fetchAiHealth(
     async () => {
       const res = await fetch(url, {
         headers: buildAuthHeaders({ 'X-MG-Client-Id': getAiClientId() }),
+        credentials: 'include',
       });
+      captureDemoSessionToken(res);
       const body = await parseJsonSafe(res);
       if (!res.ok) {
         throw new ApiClientError('Gagal mengecek status AI.', res.status, 'AI_HEALTH_ERROR', true);
@@ -446,7 +495,7 @@ export async function fetchMarketCatalog(
     60_000,
     Boolean(options?.refresh),
     async () => {
-      const url = options?.refresh ? '/api/market/catalog?refresh=true' : '/api/market/catalog';
+      const url = apiUrl(options?.refresh ? '/api/market/catalog?refresh=true' : '/api/market/catalog');
       const res = await fetch(url);
       const body = await parseJsonSafe(res);
       const parsed = CatalogEnvelopeSchema.safeParse(body);
@@ -484,7 +533,7 @@ export async function fetchMarketRegions(options?: {
     60_000,
     Boolean(options?.refresh),
     async () => {
-      const res = await fetch(qs ? `/api/market/regions?${qs}` : '/api/market/regions');
+      const res = await fetch(apiUrl(qs ? `/api/market/regions?${qs}` : '/api/market/regions'));
       const body = await parseJsonSafe(res);
       const parsed = RegionsEnvelopeSchema.safeParse(body);
       if (parsed.success) {
@@ -515,7 +564,7 @@ export async function fetchMarketLatest(params: {
     regionKey: params.regionKey,
   });
   if (params.refresh) qs.set('refresh', 'true');
-  const res = await fetch(`/api/market/latest?${qs.toString()}`, { signal: params.signal });
+  const res = await fetch(apiUrl(`/api/market/latest?${qs.toString()}`), { signal: params.signal });
   const body = await parseJsonSafe(res);
   const parsed = LatestEnvelopeSchema.safeParse(body);
   if (parsed.success) {
@@ -545,7 +594,7 @@ export async function fetchMarketHistory(params: {
     days: String(params.days),
   });
   if (params.refresh) qs.set('refresh', 'true');
-  const res = await fetch(`/api/market/history?${qs.toString()}`, { signal: params.signal });
+  const res = await fetch(apiUrl(`/api/market/history?${qs.toString()}`), { signal: params.signal });
   const body = await parseJsonSafe(res);
   const parsed = HistoryEnvelopeSchema.safeParse(body);
   if (parsed.success) {
@@ -582,26 +631,40 @@ export async function requestAiAnalysis(
     })),
   };
 
-  const res = await fetch('/api/ai/analyze', {
+  const res = await fetch(apiUrl('/api/ai/analyze'), {
     method: 'POST',
     headers: buildAuthHeaders({
       'Content-Type': 'application/json',
       'X-MG-Client-Id': getAiClientId(),
       'X-MG-Consent-Ai': activeAiConsentFlag ? 'true' : 'false',
     }),
+    credentials: 'include',
     body: JSON.stringify(sanitizedPayload),
     signal,
   });
+  captureDemoSessionToken(res);
   const body = await parseJsonSafe(res);
 
   if (!res.ok) {
-    const errObj = body as { error?: { code?: string; message?: string; retryable?: boolean } } | null;
+    const errObj = body as {
+      error?: { code?: string; message?: string; retryable?: boolean; retryAfterSec?: number };
+    } | null;
+    const headerRetry = Number(res.headers.get('retry-after'));
+    const retryAfterSec =
+      typeof errObj?.error?.retryAfterSec === 'number' && errObj.error.retryAfterSec > 0
+        ? Math.ceil(errObj.error.retryAfterSec)
+        : Number.isFinite(headerRetry) && headerRetry > 0
+          ? Math.ceil(headerRetry)
+          : res.status === 503 || res.status === 429
+            ? 30
+            : undefined;
     throw new ApiClientError(
       errObj?.error?.message ??
         'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
       res.status,
       errObj?.error?.code ?? 'AI_REQUEST_ERROR',
-      errObj?.error?.retryable ?? res.status >= 500
+      errObj?.error?.retryable ?? res.status >= 500,
+      retryAfterSec
     );
   }
 
@@ -621,12 +684,212 @@ export async function requestAiAnalysis(
 
 export async function clearAiBackendCache(businessId?: string): Promise<void> {
   try {
-    await fetch('/api/ai/cache/clear', {
+    await fetch(apiUrl('/api/ai/cache/clear'), {
       method: 'POST',
       headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'include',
       body: JSON.stringify(businessId ? { businessId } : {}),
     });
   } catch {
     // Clearing backend cache is best-effort so local privacy deletion always succeeds offline
+  }
+}
+
+// --- Phase 3.1: Smart Push Notification & Notification Center API Client ---
+
+export interface NotificationPreferenceDto {
+  userId: string;
+  businessId: string;
+  pushEnabled: boolean;
+  priceAlertEnabled: boolean;
+  hppRiskEnabled: boolean;
+  marginRiskEnabled: boolean;
+  cooldownHours: number;
+  updatedAt: string;
+}
+
+export interface NotificationItemDto {
+  id: string;
+  userId: string;
+  businessId: string;
+  category: 'ingredient_price' | 'hpp_risk' | 'margin_risk' | 'test' | 'system';
+  severity: 'critical' | 'warning' | 'info';
+  title: string;
+  body: string;
+  targetUrl: string;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+  isSimulation?: boolean;
+}
+
+export interface NotificationsFeedDto {
+  items: NotificationItemDto[];
+  unreadCount: number;
+  preferences: NotificationPreferenceDto;
+  activeDeviceCount: number;
+  pushConfigured: boolean;
+}
+
+export async function fetchNotificationConfig(): Promise<{
+  pushConfigured: boolean;
+  vapidPublicKey: string | null;
+}> {
+  const res = await fetch(apiUrl('/api/notifications/config'));
+  const body = (await parseJsonSafe(res)) as {
+    pushConfigured?: boolean;
+    vapidPublicKey?: string | null;
+  } | null;
+  if (!res.ok || !body) {
+    return { pushConfigured: false, vapidPublicKey: null };
+  }
+  return {
+    pushConfigured: Boolean(body.pushConfigured),
+    vapidPublicKey: typeof body.vapidPublicKey === 'string' ? body.vapidPublicKey : null,
+  };
+}
+
+export async function fetchNotificationsFeed(
+  businessId: string,
+  signal?: AbortSignal
+): Promise<NotificationsFeedDto> {
+  const res = await fetch(
+    apiUrl(`/api/notifications?businessId=${encodeURIComponent(businessId)}`),
+    { headers: buildAuthHeaders(), signal }
+  );
+  const body = (await parseJsonSafe(res)) as NotificationsFeedDto | { error?: { message?: string } } | null;
+  if (!res.ok || !body || !('items' in body)) {
+    const msg =
+      body && 'error' in body ? body.error?.message : 'Gagal memuat pusat notifikasi.';
+    throw new ApiClientError(msg ?? 'Gagal memuat pusat notifikasi.', res.status, 'NOTIF_LOAD_ERROR', true);
+  }
+  return body;
+}
+
+export async function updateNotificationPreferencesApi(input: {
+  businessId: string;
+  pushEnabled?: boolean;
+  priceAlertEnabled?: boolean;
+  hppRiskEnabled?: boolean;
+  marginRiskEnabled?: boolean;
+  cooldownHours?: number;
+}): Promise<NotificationPreferenceDto> {
+  const res = await fetch(apiUrl('/api/notifications/preferences'), {
+    method: 'PUT',
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(input),
+  });
+  const body = (await parseJsonSafe(res)) as
+    | { ok?: boolean; preferences?: NotificationPreferenceDto; error?: { message?: string } }
+    | null;
+  if (!res.ok || !body?.preferences) {
+    throw new ApiClientError(
+      body?.error?.message ?? 'Gagal menyimpan pengaturan notifikasi.',
+      res.status,
+      'NOTIF_PREF_ERROR',
+      true
+    );
+  }
+  return body.preferences;
+}
+
+export async function registerPushSubscriptionApi(input: {
+  businessId: string;
+  subscription: { endpoint: string; keys: { p256dh: string; auth: string } };
+  platform: 'android' | 'ios' | 'desktop' | 'unknown';
+}): Promise<void> {
+  const res = await fetch(apiUrl('/api/notifications/subscriptions'), {
+    method: 'POST',
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(input),
+  });
+  const body = (await parseJsonSafe(res)) as { ok?: boolean; error?: { message?: string } } | null;
+  if (!res.ok || !body?.ok) {
+    throw new ApiClientError(
+      body?.error?.message ?? 'Gagal mendaftarkan perangkat notifikasi.',
+      res.status,
+      'PUSH_SUB_ERROR',
+      true
+    );
+  }
+}
+
+export async function unregisterPushSubscriptionApi(input: {
+  endpoint?: string;
+  allDevices?: boolean;
+}): Promise<void> {
+  try {
+    await fetch(apiUrl('/api/notifications/subscriptions'), {
+      method: 'DELETE',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(input),
+    });
+  } catch {
+    // Best effort on disconnect/logout
+  }
+}
+
+export async function markNotificationReadApi(notificationId: string): Promise<void> {
+  await fetch(apiUrl('/api/notifications/read'), {
+    method: 'POST',
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ notificationId }),
+  });
+}
+
+export async function markAllNotificationsReadApi(businessId: string): Promise<void> {
+  await fetch(apiUrl('/api/notifications/read-all'), {
+    method: 'POST',
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ businessId }),
+  });
+}
+
+export async function sendTestNotificationApi(businessId: string): Promise<{
+  ok: boolean;
+  message: string;
+  notification?: NotificationItemDto;
+  delivery?: { pushConfigured: boolean; activeDevices: number; sent: number; expired: number; failed: number };
+}> {
+  const res = await fetch(apiUrl('/api/notifications/test'), {
+    method: 'POST',
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ businessId }),
+  });
+  const body = (await parseJsonSafe(res)) as {
+    ok?: boolean;
+    message?: string;
+    notification?: NotificationItemDto;
+    delivery?: { pushConfigured: boolean; activeDevices: number; sent: number; expired: number; failed: number };
+    error?: { message?: string };
+  } | null;
+  if (!res.ok || !body?.ok) {
+    throw new ApiClientError(
+      body?.error?.message ?? 'Gagal mengirim notifikasi percobaan.',
+      res.status,
+      'PUSH_TEST_ERROR',
+      true
+    );
+  }
+  return {
+    ok: true,
+    message: body.message ?? 'Notifikasi percobaan diproses.',
+    notification: body.notification,
+    delivery: body.delivery,
+  };
+}
+
+export async function unsubscribeBrowserPushOnLogout(): Promise<void> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    const sub = await reg?.pushManager?.getSubscription();
+    if (sub) {
+      const endpoint = sub.endpoint;
+      await unregisterPushSubscriptionApi({ endpoint });
+      await sub.unsubscribe().catch(() => {});
+    }
+  } catch {
+    // Best-effort cleanup so logout never blocks
   }
 }

@@ -226,7 +226,8 @@ export class GeminiAdapter implements AiProviderAdapter {
       }
 
       if (response.status === 429) {
-        const retryAfterSec = parseRetryAfterSeconds(response.headers.get('retry-after'));
+        const retryAfterSec =
+          parseRetryAfterSeconds(response.headers.get('retry-after')) ?? 30;
         let errSnippet = '';
         try {
           errSnippet = (await response.text()).slice(0, 600);
@@ -240,16 +241,32 @@ export class GeminiAdapter implements AiProviderAdapter {
             : 'Asisten AI sedang sibuk sementara. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           dailyExhausted ? 'GEMINI_429_DAILY_QUOTA' : 'GEMINI_429',
           429,
-          retryAfterSec,
+          dailyExhausted ? undefined : retryAfterSec,
           dailyExhausted
         );
       }
 
+      if (response.status === 503) {
+        const retryAfterSec =
+          parseRetryAfterSeconds(response.headers.get('retry-after')) ?? 30;
+        throw new GeminiProviderError(
+          'Asisten AI sedang sibuk sementara. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
+          'GEMINI_HTTP_503',
+          503,
+          retryAfterSec
+        );
+      }
+
       if (!response.ok) {
+        const retryAfterSec =
+          response.status >= 500
+            ? (parseRetryAfterSeconds(response.headers.get('retry-after')) ?? 30)
+            : undefined;
         throw new GeminiProviderError(
           'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           `GEMINI_HTTP_${response.status}`,
-          response.status
+          response.status,
+          retryAfterSec
         );
       }
 
@@ -260,7 +277,8 @@ export class GeminiAdapter implements AiProviderAdapter {
         throw new GeminiProviderError(
           'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           'GEMINI_MALFORMED_HTTP_BODY',
-          502
+          502,
+          15
         );
       }
 
@@ -274,7 +292,8 @@ export class GeminiAdapter implements AiProviderAdapter {
         throw new GeminiProviderError(
           'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           'GEMINI_EMPTY',
-          502
+          502,
+          15
         );
       }
 
@@ -295,13 +314,15 @@ export class GeminiAdapter implements AiProviderAdapter {
         throw new GeminiProviderError(
           'Asisten AI sedang tidak tersedia karena waktu tunggu habis. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
           'GEMINI_TIMEOUT',
-          504
+          504,
+          20
         );
       }
       throw new GeminiProviderError(
         'Asisten AI sedang tidak tersedia. Anda masih dapat menggunakan analisis otomatis MarginGuard.',
         'GEMINI_NETWORK_ERROR',
-        503
+        503,
+        15
       );
     } finally {
       clearTimeout(timer);
