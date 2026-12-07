@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { GUIDE_FEATURES, QuickGuideModal } from '../components/QuickGuideModal';
 import { AiTermsModal, PrivacyPolicyModal } from '../components/LegalModals';
@@ -13,6 +13,7 @@ import { DashboardTrendChart } from '../components/charts/DashboardTrendChart';
 import { SimulatorSensitivityChart } from '../components/charts/SimulatorSensitivityChart';
 import { PurchaseSummaryChart } from '../components/charts/PurchaseSummaryChart';
 import { IngredientsPage } from '../pages/IngredientsPage';
+import { RiskRadarPage } from '../pages/RiskRadarPage';
 import { calculateFinancialSummary } from '../domain/finance';
 import { createInitialAppState, PUTRA_BUSINESS_ID } from '../repositories/demoSeeds';
 import { recordCashAdjustmentState, recordPurchaseState } from '../repositories/useCases';
@@ -369,5 +370,128 @@ describe('Phase 2.4 UX, Functional & Privacy Refinement Regressions (REV-15 to R
     // Clicking again hides the table cleanly
     fireEvent.click(screen.getByTestId('btn-toggle-purchase-table'));
     expect(screen.queryByTestId('purchase-history-table')).toBeNull();
+  });
+
+  it('RiskRadarPage shows compact alert cards by default, expands inline on Detail, renders inline collapsible AI explanation inside the card, and shows toast + Sudah dijelaskan AI badge', async () => {
+    const seeded = {
+      ...createInitialAppState('2026-12-07'),
+      activeBusinessId: PUTRA_BUSINESS_ID,
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/ai/analyze')) {
+        return new Response(
+          JSON.stringify({
+            mode: 'ai_live',
+            summary: 'Kenaikan daging ayam ras +20% menaikkan HPP Mi Ayam Komplit menjadi Rp6.900.',
+            priority: 'high',
+            findings: [
+              {
+                title: 'Kenaikan HPP',
+                reason: 'Biaya daging ayam naik Rp400 per porsi.',
+                metricIds: [],
+              },
+            ],
+            actions: [
+              {
+                type: 'open_scenario',
+                label: 'Uji Skema Harga',
+                reason: 'Bandingkan penyesuaian harga jual Rp1.000 di Simulasi Bisnis.',
+                priority: 'high',
+              },
+            ],
+            assumptions: ['Volume jual 60 porsi/hari tetap stabil.'],
+            limitations: ['Harga pasar adalah proyeksi sampai harga pemasok dikonfirmasi.'],
+            cacheHit: false,
+            latencyMs: 900,
+            generatedAt: '2026-12-07T08:30:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({}), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/app/risiko']}>
+          <AppProvider repository={new MemoryRepo(seeded)}>
+            <Routes>
+              <Route path="/app" element={<AppShell />}>
+                <Route path="risiko" element={<RiskRadarPage />} />
+              </Route>
+            </Routes>
+          </AppProvider>
+        </MemoryRouter>
+      );
+
+      // 0. Interactive coverage strip starts compact and reveals plain-language explanation + ingredient list on pill click
+      expect(screen.queryByTestId('coverage-detail-panel')).toBeNull();
+      fireEvent.click(screen.getByTestId('coverage-pill-direct'));
+      expect(screen.getByTestId('coverage-detail-panel').textContent).toContain('Pantau Harga Pasar');
+      expect(screen.getByTestId('coverage-detail-panel').textContent).toContain('Daging ayam ras');
+      fireEvent.click(screen.getByTestId('coverage-pill-manual'));
+      expect(screen.getByTestId('coverage-detail-panel').textContent).toContain('Catat Manual');
+      expect(screen.getByTestId('coverage-detail-panel').textContent).toContain('Mi basah');
+      fireEvent.click(screen.getByTestId('btn-toggle-coverage-info'));
+      expect(screen.queryByTestId('coverage-detail-panel')).toBeNull();
+
+      // Trigger +20% demo shock to create a Risk Radar alert
+      fireEvent.click(screen.getByTestId('radar-simulate-shock-btn'));
+
+      const card = screen.getAllByTestId(/^risk-alert-card-/)[0]!;
+      const alertId = card.getAttribute('data-testid')!.replace('risk-alert-card-', '');
+
+      // 1. Alert card MUST start compact (detail panel hidden by default)
+      expect(screen.queryByTestId(`alert-detail-panel-${alertId}`)).toBeNull();
+      expect(screen.queryByTestId('risk-impact-prod-putra-mi-ayam')).toBeNull();
+
+      // 2. Clicking Detail expands inside the same card; clicking Tutup Detail collapses it
+      fireEvent.click(screen.getByTestId(`btn-toggle-alert-detail-${alertId}`));
+      expect(within(card).getByTestId(`alert-detail-panel-${alertId}`)).toBeTruthy();
+      expect(within(card).getByTestId('risk-impact-prod-putra-mi-ayam')).toBeTruthy();
+
+      fireEvent.click(screen.getByTestId(`btn-toggle-alert-detail-${alertId}`));
+      expect(screen.queryByTestId(`alert-detail-panel-${alertId}`)).toBeNull();
+
+      // 3. Clicking "Jelaskan Risiko Ini" expands the card and renders AI inline inside THIS card
+      fireEvent.click(screen.getByTestId(`btn-explain-risk-${alertId}`));
+
+      await waitFor(() => {
+        expect(within(card).getByTestId(`alert-ai-explained-notice-${alertId}`)).toBeTruthy();
+      });
+
+      // Badge on card + toast notification confirm risk has been explained
+      expect(within(card).getByTestId(`badge-ai-explained-${alertId}`).textContent).toContain(
+        'Sudah dijelaskan AI'
+      );
+      expect(screen.getByTestId('app-toast-stack').textContent).toContain(
+        'telah dijelaskan oleh AI'
+      );
+
+      // AI result renders INSIDE the alert card (not above alert list) AND starts with collapsed AI details
+      const aiSection = within(card).getByTestId(`alert-ai-section-${alertId}`);
+      expect(within(aiSection).getByTestId('ai-result-card').textContent).toContain(
+        'Kenaikan daging ayam ras +20%'
+      );
+      expect(within(aiSection).queryByTestId('ai-result-details')).toBeNull();
+
+      // Clicking "Detail Analisis" inside the AI card expands findings, actions, assumptions
+      fireEvent.click(within(aiSection).getByTestId('ai-toggle-detail-btn'));
+      const aiDetails = within(aiSection).getByTestId('ai-result-details');
+      expect(aiDetails.textContent).toContain('Hasil Analisis');
+      expect(aiDetails.textContent).toContain('Rekomendasi Tindakan');
+      expect(aiDetails.textContent).toContain('Asumsi');
+
+      // Clicking again collapses AI details cleanly
+      fireEvent.click(within(aiSection).getByTestId('ai-toggle-detail-btn'));
+      expect(within(aiSection).queryByTestId('ai-result-details')).toBeNull();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
