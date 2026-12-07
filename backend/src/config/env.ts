@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -8,6 +9,9 @@ const __dirname = path.dirname(__filename);
 
 // Always load backend/.env consistently regardless of invocation working directory
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+
+// Ephemeral fallback secret for signed Mode Demo session cookies in local dev when DEMO_SESSION_SECRET is unset
+const EPHEMERAL_DEMO_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
 export const AI_PROVIDER_MODES = ['placeholder', 'openai-compatible', 'gemini'] as const;
 export type AiProviderMode = (typeof AI_PROVIDER_MODES)[number];
@@ -64,6 +68,22 @@ const SupabaseEnvSchema = z.object({
   SUPABASE_SECRET_KEY: z.string().trim().optional().default(''),
 });
 
+const PushAndCronEnvSchema = z.object({
+  VAPID_PUBLIC_KEY: z.string().trim().optional().default(''),
+  VAPID_PRIVATE_KEY: z.string().trim().optional().default(''),
+  VAPID_SUBJECT: z
+    .string()
+    .trim()
+    .optional()
+    .default('mailto:admin@marginguard.local')
+    .refine(
+      (v) => v === '' || v.startsWith('mailto:') || v.startsWith('https://'),
+      'VAPID_SUBJECT harus diawali mailto: atau https://'
+    ),
+  CRON_SECRET: z.string().trim().optional().default(''),
+  DEMO_SESSION_SECRET: z.string().trim().optional().default(''),
+});
+
 const AiEnvSchema = z.object({
   AI_PROVIDER_MODE: z.enum(AI_PROVIDER_MODES).default('placeholder'),
   AI_ENABLED: z
@@ -82,7 +102,9 @@ const AiEnvSchema = z.object({
   AI_RATE_LIMIT_RPM: z.coerce.number().int().min(1).max(1000).default(10),
   AI_RATE_LIMIT_RPD: z.coerce.number().int().min(1).max(100000).default(400),
   AI_DAILY_USER_QUOTA: z.coerce.number().int().min(1).max(1000).default(20),
-  AI_DEMO_DAILY_LIMIT: z.coerce.number().int().min(1).max(200).default(10),
+  AI_DEMO_DAILY_SESSION_QUOTA: z.coerce.number().int().min(1).max(200).default(5),
+  AI_DEMO_RATE_LIMIT_RPM: z.coerce.number().int().min(1).max(60).default(2),
+  AI_DEMO_GLOBAL_RPD: z.coerce.number().int().min(1).max(10000).default(50),
   AI_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
   // Fail-closed privacy policy (Phase 3.8): demo_only | restricted | production
   AI_DATA_POLICY: z.enum(AI_DATA_POLICIES).default('demo_only'),
@@ -108,6 +130,13 @@ export interface AppEnv {
   SUPABASE_CONFIGURED: boolean;
   SUPABASE_ADMIN_CONFIGURED: boolean;
   SUPABASE_CONFIG_NOTICE: string | null;
+  VAPID_PUBLIC_KEY: string;
+  VAPID_PRIVATE_KEY: string;
+  VAPID_SUBJECT: string;
+  VAPID_CONFIGURED: boolean;
+  CRON_SECRET: string;
+  CRON_CONFIGURED: boolean;
+  DEMO_SESSION_SECRET: string;
   AI_PROVIDER_MODE: AiProviderMode;
   AI_ENABLED: boolean;
   AI_BASE_URL: string;
@@ -118,7 +147,10 @@ export interface AppEnv {
   AI_RATE_LIMIT_RPD: number;
   AI_DAILY_USER_QUOTA: number;
   AI_DAILY_USER_LIMIT: number;
+  AI_DEMO_DAILY_SESSION_QUOTA: number;
   AI_DEMO_DAILY_LIMIT: number;
+  AI_DEMO_RATE_LIMIT_RPM: number;
+  AI_DEMO_GLOBAL_RPD: number;
   AI_GLOBAL_RPM_LIMIT: number;
   AI_GLOBAL_DAILY_LIMIT: number;
   AI_MAX_CONCURRENCY: number;
@@ -134,21 +166,11 @@ export interface AppEnv {
  * Invalid AI or incomplete Supabase config NEVER crashes non-dependent endpoints — surfaces clear
  * operational diagnostics while keeping Mode Demo and PIHPS Market API functional.
  */
-export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
-  const get = (key: string): string | undefined =>
-    overrides && Object.prototype.hasOwnProperty.call(overrides, key)
-      ? overrides[key]
-      : process.env[key];
-
-  const getAlias = (primary: string, legacy: string): string | undefined => {
-    if (overrides && Object.prototype.hasOwnProperty.call(overrides, primary)) {
-      return overrides[primary];
-    }
-    if (overrides && Object.prototype.hasOwnProperty.call(overrides, legacy)) {
-      return overrides[legacy];
-    }
-    return process.env[primary] ?? process.env[legacy];
-  };
+export function loadEnv(source?: Partial<Record<string, string>>): AppEnv {
+  const envMap = source ?? process.env;
+  const get = (key: string): string | undefined => envMap[key];
+  const getAlias = (primary: string, legacy: string): string | undefined =>
+    envMap[primary] ?? envMap[legacy];
 
   const core = NonAiEnvSchema.parse({
     PORT: get('PORT'),
@@ -178,7 +200,26 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
       'SUPABASE_URL atau SUPABASE_PUBLISHABLE_KEY belum diisi. Mode Demo tetap aktif, sedangkan autentikasi & database cloud membutuhkan konfigurasi Supabase.';
   }
 
-  // Resolve Phase 3 aliases with backward compatibility for Phase 2 env names
+  const pushCronParsed = PushAndCronEnvSchema.safeParse({
+    VAPID_PUBLIC_KEY: get('VAPID_PUBLIC_KEY') ?? '',
+    VAPID_PRIVATE_KEY: get('VAPID_PRIVATE_KEY') ?? '',
+    VAPID_SUBJECT: get('VAPID_SUBJECT') ?? 'mailto:admin@marginguard.local',
+    CRON_SECRET: get('CRON_SECRET') ?? '',
+    DEMO_SESSION_SECRET: get('DEMO_SESSION_SECRET') ?? '',
+  });
+  const vapidPublicKey = pushCronParsed.success ? pushCronParsed.data.VAPID_PUBLIC_KEY : '';
+  const vapidPrivateKey = pushCronParsed.success ? pushCronParsed.data.VAPID_PRIVATE_KEY : '';
+  const vapidSubject = pushCronParsed.success
+    ? pushCronParsed.data.VAPID_SUBJECT || 'mailto:admin@marginguard.local'
+    : 'mailto:admin@marginguard.local';
+  const vapidConfigured = Boolean(vapidPublicKey && vapidPrivateKey && vapidSubject);
+  const cronSecret = pushCronParsed.success ? pushCronParsed.data.CRON_SECRET : '';
+  const cronConfigured = cronSecret.length >= 16;
+  const demoSessionSecret =
+    (pushCronParsed.success && pushCronParsed.data.DEMO_SESSION_SECRET) ||
+    EPHEMERAL_DEMO_SESSION_SECRET;
+
+  // Resolve Phase 3 & 3.1 aliases with backward compatibility (zero conflicting configs)
   const rawPolicy = get('AI_DATA_POLICY');
   const rawAllowLocal = get('AI_ALLOW_LOCAL_LIVE');
   const effectivePolicyInput =
@@ -197,8 +238,10 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
     AI_REQUEST_TIMEOUT_MS: get('AI_REQUEST_TIMEOUT_MS'),
     AI_RATE_LIMIT_RPM: getAlias('AI_GLOBAL_RPM_LIMIT', 'AI_RATE_LIMIT_RPM'),
     AI_RATE_LIMIT_RPD: getAlias('AI_GLOBAL_DAILY_LIMIT', 'AI_RATE_LIMIT_RPD'),
-    AI_DAILY_USER_QUOTA: getAlias('AI_DAILY_USER_LIMIT', 'AI_DAILY_USER_QUOTA'),
-    AI_DEMO_DAILY_LIMIT: get('AI_DEMO_DAILY_LIMIT'),
+    AI_DAILY_USER_QUOTA: getAlias('AI_DAILY_USER_QUOTA', 'AI_DAILY_USER_LIMIT'),
+    AI_DEMO_DAILY_SESSION_QUOTA: getAlias('AI_DEMO_DAILY_SESSION_QUOTA', 'AI_DEMO_DAILY_LIMIT'),
+    AI_DEMO_RATE_LIMIT_RPM: get('AI_DEMO_RATE_LIMIT_RPM'),
+    AI_DEMO_GLOBAL_RPD: get('AI_DEMO_GLOBAL_RPD'),
     AI_MAX_CONCURRENCY: get('AI_MAX_CONCURRENCY'),
     AI_DATA_POLICY: effectivePolicyInput,
     AI_ALLOW_LOCAL_LIVE: rawAllowLocal,
@@ -216,8 +259,16 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
       SUPABASE_CONFIGURED: supabaseConfigured,
       SUPABASE_ADMIN_CONFIGURED: supabaseAdminConfigured,
       SUPABASE_CONFIG_NOTICE: supabaseNotice,
+      VAPID_PUBLIC_KEY: vapidPublicKey,
+      VAPID_PRIVATE_KEY: vapidPrivateKey,
+      VAPID_SUBJECT: vapidSubject,
+      VAPID_CONFIGURED: vapidConfigured,
+      CRON_SECRET: cronSecret,
+      CRON_CONFIGURED: cronConfigured,
+      DEMO_SESSION_SECRET: demoSessionSecret,
       ...d,
       AI_DAILY_USER_LIMIT: d.AI_DAILY_USER_QUOTA,
+      AI_DEMO_DAILY_LIMIT: d.AI_DEMO_DAILY_SESSION_QUOTA,
       AI_GLOBAL_RPM_LIMIT: d.AI_RATE_LIMIT_RPM,
       AI_GLOBAL_DAILY_LIMIT: d.AI_RATE_LIMIT_RPD,
       AI_ALLOW_LOCAL_LIVE: d.AI_DATA_POLICY === 'production',
@@ -238,6 +289,13 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
     SUPABASE_CONFIGURED: supabaseConfigured,
     SUPABASE_ADMIN_CONFIGURED: supabaseAdminConfigured,
     SUPABASE_CONFIG_NOTICE: supabaseNotice,
+    VAPID_PUBLIC_KEY: vapidPublicKey,
+    VAPID_PRIVATE_KEY: vapidPrivateKey,
+    VAPID_SUBJECT: vapidSubject,
+    VAPID_CONFIGURED: vapidConfigured,
+    CRON_SECRET: cronSecret,
+    CRON_CONFIGURED: cronConfigured,
+    DEMO_SESSION_SECRET: demoSessionSecret,
     AI_PROVIDER_MODE: 'placeholder',
     AI_ENABLED: false,
     AI_BASE_URL: 'https://bansos.gratis/v1',
@@ -248,7 +306,10 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
     AI_RATE_LIMIT_RPD: 400,
     AI_DAILY_USER_QUOTA: 20,
     AI_DAILY_USER_LIMIT: 20,
-    AI_DEMO_DAILY_LIMIT: 10,
+    AI_DEMO_DAILY_SESSION_QUOTA: 5,
+    AI_DEMO_DAILY_LIMIT: 5,
+    AI_DEMO_RATE_LIMIT_RPM: 2,
+    AI_DEMO_GLOBAL_RPD: 50,
     AI_GLOBAL_RPM_LIMIT: 10,
     AI_GLOBAL_DAILY_LIMIT: 400,
     AI_MAX_CONCURRENCY: 5,

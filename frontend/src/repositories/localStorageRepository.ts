@@ -43,7 +43,9 @@ export class LocalStorageAppRepository implements AppStateRepository {
     if (!raw) {
       const initial = createInitialAppState();
       try {
-        this.save(initial);
+        // createInitialAppState() is deterministic and schema-compliant; avoid heavy
+        // synchronous Zod re-parsing during first paint on cold mobile visits.
+        this.storage.setItem(STORAGE_KEY, JSON.stringify(initial));
       } catch {
         // Non-fatal on first load if storage is restricted
       }

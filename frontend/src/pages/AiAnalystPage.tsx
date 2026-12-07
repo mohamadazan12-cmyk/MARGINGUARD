@@ -38,6 +38,8 @@ import {
 } from '../components/ui';
 import { AiAnalysisResultView } from '../components/AiExplainDrawer';
 import { AiTermsModal, PrivacyPolicyModal } from '../components/LegalModals';
+import { GoogleLogo } from '../components/GoogleAuthButton';
+import { useOptionalAuth } from '../auth/AuthProvider';
 
 function formatChatTime(iso: string): string {
   try {
@@ -90,6 +92,7 @@ export function AiAnalystPage() {
   } = useApp();
 
   const today = getJakartaToday();
+  const auth = useOptionalAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const consumedAutoAskKeyRef = useRef<string | null>(null);
@@ -104,6 +107,8 @@ export function AiAnalystPage() {
   const [deleteSessionTargetId, setDeleteSessionTargetId] = useState<string | null>(null);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [aiTermsOpen, setAiTermsOpen] = useState(false);
+  const [cooldownUntilMs, setCooldownUntilMs] = useState<number | null>(null);
+  const [cooldownRemainingSec, setCooldownRemainingSec] = useState<number>(0);
 
   // REV-20: Container-only smart auto-scroll state
   const chatViewportRef = useRef<HTMLDivElement | null>(null);
@@ -113,7 +118,11 @@ export function AiAnalystPage() {
   const activeBizId = activeBusiness?.id ?? null;
   const activeBizMode = activeBusiness?.mode;
 
+  const authLoading = Boolean(auth?.loading);
+  const authAccessToken = auth?.accessToken ?? null;
+
   useEffect(() => {
+    if (authLoading) return;
     const controller = new AbortController();
     fetchAiHealth(controller.signal, { bypassCache: true, mode: activeBizMode })
       .then((res) => {
@@ -122,8 +131,43 @@ export function AiAnalystPage() {
       })
       .catch(() => setAiHealth(null));
     return () => controller.abort();
-  }, [activeBizId, activeBizMode, aiSession.result?.generatedAt, setAiUserQuota]);
+  }, [activeBizId, activeBizMode, authLoading, authAccessToken, aiSession.result?.generatedAt, setAiUserQuota]);
 
+  useEffect(() => {
+    setCooldownUntilMs(null);
+    setCooldownRemainingSec(0);
+  }, [activeBizId]);
+
+  useEffect(() => {
+    const sec = aiSession.retryAfterSec;
+    const startedAt = aiSession.cooldownStartedAt;
+    if (!sec || sec <= 0 || !startedAt) return;
+    // Cap inline countdown to short temporary waits (<= 180s) so daily quota exhaustion stays on the quota banner
+    const boundedSec = Math.min(180, Math.ceil(sec));
+    const targetMs = startedAt + boundedSec * 1000;
+    const remaining = Math.ceil((targetMs - Date.now()) / 1000);
+    if (remaining <= 0) return;
+    setCooldownUntilMs(targetMs);
+    setCooldownRemainingSec(remaining);
+  }, [aiSession.retryAfterSec, aiSession.cooldownStartedAt]);
+
+  useEffect(() => {
+    if (!cooldownUntilMs) return;
+    const tick = () => {
+      const left = Math.ceil((cooldownUntilMs - Date.now()) / 1000);
+      if (left <= 0) {
+        setCooldownUntilMs(null);
+        setCooldownRemainingSec(0);
+      } else {
+        setCooldownRemainingSec(left);
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [cooldownUntilMs]);
+
+  const isInCooldown = cooldownRemainingSec > 0;
   const effectiveQuota = aiUserQuota ?? aiHealth?.userQuota ?? null;
   const isQuotaExhausted = Boolean(effectiveQuota && effectiveQuota.remaining <= 0);
   const quotaUsedPct = effectiveQuota
@@ -379,9 +423,18 @@ export function AiAnalystPage() {
       }
     }
 
+    if (isInCooldown) {
+      setQuestionErr(
+        `Layanan AI sedang jeda sementara. Anda baru dapat menggunakan Asisten AI lagi dalam ${cooldownRemainingSec} detik.`
+      );
+      return;
+    }
+
     if (isQuotaExhausted) {
       setQuestionErr(
-        'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.'
+        activeBusiness.mode === 'demo'
+          ? 'Kuota AI Mode Demo hari ini telah habis. Anda tetap dapat menggunakan fitur analisis dan simulasi MarginGuard.'
+          : 'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.'
       );
       return;
     }
@@ -476,13 +529,14 @@ export function AiAnalystPage() {
         }
       />
 
-      {/* Daily AI Quota Indicator Card (REV-18 — jargon-free, live actual usage) */}
+      {/* Daily AI Quota Indicator Card (REV-18 & Phase 3.1 — Mode Demo & Usaha Saya) */}
       <Card data-testid="ai-quota-card" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-[var(--foreground)]">
               Asisten AI MarginGuard
             </span>
+            {activeBusiness.mode === 'demo' && <StatusBadge tone="demo">Mode Demo</StatusBadge>}
             {healthBadge}
           </div>
           {effectiveQuota && (
@@ -526,17 +580,51 @@ export function AiAnalystPage() {
                 }
               >
                 {isQuotaExhausted
-                  ? 'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.'
-                  : `Sisa ${effectiveQuota.remaining} pesan hari ini. Kuota diperbarui pukul ${effectiveQuota.resetAtLabel}.`}
+                  ? activeBusiness.mode === 'demo'
+                    ? 'Kuota AI Mode Demo hari ini telah habis. Anda tetap dapat menggunakan fitur analisis dan simulasi MarginGuard.'
+                    : 'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.'
+                  : effectiveQuota.scope === 'demo_session'
+                    ? `Sisa penggunaan AI hari ini: ${effectiveQuota.remaining} dari ${effectiveQuota.limit}. Kuota diperbarui pukul ${effectiveQuota.resetAtLabel}.`
+                    : `Sisa ${effectiveQuota.remaining} pesan hari ini. Kuota diperbarui pukul ${effectiveQuota.resetAtLabel}.`}
               </p>
               <span className="text-[11px] text-[var(--foreground-subtle)]">
                 Analisis otomatis &amp; jawaban cepat lokal tidak mengurangi kuota harian
               </span>
             </div>
-            {effectiveQuota.scope !== 'authenticated_account' && (
+            {activeBusiness.mode === 'demo' && !auth?.isAuthenticated && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[11px] text-[var(--foreground-secondary)]">
+                <span>
+                  {aiHealth?.dataPolicy === 'production'
+                    ? 'Ingin mengelola usaha Anda sendiri secara terpisah di cloud dengan kuota harian akun sendiri (20 pesan/hari)? Masuk melalui Google.'
+                    : 'Ingin mengelola usaha Anda sendiri secara terpisah di cloud? Masuk melalui Google (kebijakan privasi AI server tetap berlaku pada data usaha asli).'}
+                </span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => navigate('/masuk')}
+                  data-testid="ai-demo-google-login-btn"
+                  className="bg-[var(--surface)]"
+                >
+                  <GoogleLogo className="h-3.5 w-3.5" />
+                  Masuk dengan Google
+                </Button>
+              </div>
+            )}
+            {activeBusiness.mode === 'local' && aiHealth?.dataPolicy === 'demo_only' && (
+              <p
+                data-testid="ai-local-demo-only-note"
+                className="rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[11px] text-[var(--foreground-secondary)]"
+              >
+                <strong>Kebijakan privasi aktif:</strong> Selama memakai layanan AI uji coba gratis,
+                pertanyaan pada akun Usaha Saya diproses otomatis secara lokal tanpa mengirim data
+                usaha asli ke AI eksternal, sehingga kuota harian akun ({effectiveQuota.used}/
+                {effectiveQuota.limit}) tidak terpotong.
+              </p>
+            )}
+            {effectiveQuota.scope === 'per_device' && activeBusiness.mode !== 'demo' && (
               <p className="text-[11px] text-[var(--foreground-subtle)]">
-                Saat ini berjalan pada sesi lokal sementara (tanpa login). Kuota per akun lintas
-                perangkat akan aktif setelah login tersedia.
+                Saat ini berjalan pada sesi sementara (tanpa login). Kuota per akun akan aktif
+                setelah Anda masuk akun.
               </p>
             )}
           </div>
@@ -602,9 +690,11 @@ export function AiAnalystPage() {
         <div className="space-y-2.5">
           <p>
             Saat Anda mengirim pertanyaan, MarginGuard hanya mengirimkan ringkasan angka usaha yang
-            relevan pada profil aktif (tanpa nama pemasok, tanpa data pelanggan, dan tanpa profil
-            lain) ke layanan AI eksternal. Selama tahap uji coba, pengiriman profil usaha lokal ke
-            AI eksternal dibatasi untuk menjaga privasi.{' '}
+            relevan pada profil aktif (tanpa nama usaha, tanpa nama pemasok, tanpa data pelanggan,
+            dan tanpa profil lain) ke layanan AI eksternal.{' '}
+            {aiHealth?.dataPolicy === 'production'
+              ? 'Pada akun Usaha Saya, pengiriman hanya aktif setelah Anda mencentang persetujuan di bawah ini.'
+              : 'Selama kebijakan pembatasan server aktif, pengiriman profil usaha ke AI eksternal dibatasi untuk menjaga privasi.'}{' '}
             <button
               type="button"
               onClick={() => setPrivacyOpen(true)}
@@ -650,7 +740,7 @@ export function AiAnalystPage() {
               data-testid="ai-history-persist-toggle"
             />
             <span>
-              <strong>Simpan riwayat percakapan di browser perangkat ini</strong> (dipisahkan per
+              <strong>Simpan riwayat percakapan di akun ini</strong> (dipisahkan per
               profil usaha). Jika tidak dicentang, percakapan hanya tampil selama sesi ini dan tidak
               disimpan permanen.
             </span>
@@ -851,7 +941,7 @@ export function AiAnalystPage() {
                   size="sm"
                   variant="secondary"
                   className="h-auto whitespace-normal text-left"
-                  disabled={aiSession.loading || !canInvokeAi}
+                  disabled={aiSession.loading || !canInvokeAi || isInCooldown}
                   onClick={() => ask(sq.kind, sq.label)}
                   data-testid={
                     idx === 0 ? 'ai-quick-health' : idx === 1 ? 'ai-quick-risk' : undefined
@@ -878,7 +968,7 @@ export function AiAnalystPage() {
                         <button
                           key={qItem.label}
                           type="button"
-                          disabled={aiSession.loading || !canInvokeAi}
+                          disabled={aiSession.loading || !canInvokeAi || isInCooldown}
                           onClick={() => {
                             setShowMoreQuestions(false);
                             ask(qItem.kind, qItem.label);
@@ -894,6 +984,22 @@ export function AiAnalystPage() {
               </div>
             )}
           </div>
+
+          {isInCooldown && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="ai-cooldown-banner"
+              className="flex items-center gap-2 rounded-[14px] border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--warning-text)] tabular-nums"
+            >
+              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Asisten AI sedang sibuk atau belum dapat merespons sementara. Anda baru dapat
+                menggunakan Asisten AI lagi dalam{' '}
+                <strong>{cooldownRemainingSec} detik</strong>.
+              </span>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-2" noValidate>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -912,11 +1018,15 @@ export function AiAnalystPage() {
               />
               <Button
                 type="submit"
-                disabled={aiSession.loading || !canInvokeAi}
+                disabled={aiSession.loading || !canInvokeAi || isInCooldown}
                 data-testid="ai-submit-btn"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
-                {aiSession.loading ? 'Memproses...' : 'Kirim Pertanyaan'}
+                {aiSession.loading
+                  ? 'Memproses...'
+                  : isInCooldown
+                    ? `Tunggu ${cooldownRemainingSec} dtk`
+                    : 'Kirim Pertanyaan'}
               </Button>
             </div>
             {questionErr && (
@@ -1109,7 +1219,7 @@ export function AiAnalystPage() {
           <p className="text-sm leading-relaxed text-[var(--foreground-secondary)]">
             Seluruh riwayat percakapan Asisten AI untuk profil{' '}
             <strong className="text-[var(--foreground)]">{activeBusiness.name}</strong> akan dihapus
-            permanen dari browser perangkat ini. Data usaha, transaksi, dan kuota harian Anda tetap
+            permanen dari akun ini. Data usaha, transaksi, dan kuota harian Anda tetap
             aman.
           </p>
           <div className="flex justify-end gap-2">

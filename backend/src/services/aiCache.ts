@@ -400,10 +400,10 @@ export class AiDailyUserQuotaTracker {
       scope,
       scopeNote:
         scope === 'authenticated_account'
-          ? 'Kuota harian berlaku untuk akun terverifikasi Anda lintas perangkat.'
+          ? 'Kuota harian berlaku untuk akun terverifikasi Anda.'
           : scope === 'demo_session'
             ? 'Kuota harian khusus Mode Demo (terpisah dari kuota akun Usaha Saya).'
-            : 'Kuota aktif pada sesi lokal saat ini (tanpa login). Masuk akun untuk kuota lintas perangkat.',
+            : 'Kuota aktif pada sesi sementara saat ini (tanpa login). Masuk akun untuk menggunakan kuota akun Anda.',
     };
   }
 

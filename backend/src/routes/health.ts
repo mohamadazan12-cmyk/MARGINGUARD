@@ -10,6 +10,8 @@ export function createHealthRouter(
   options?: {
     supabaseService?: SupabaseBackendService;
     aiDataPolicy?: AiDataPolicy;
+    pushConfigured?: boolean;
+    cronConfigured?: boolean;
   }
 ): Router {
   const router = Router();
@@ -26,6 +28,10 @@ export function createHealthRouter(
       supabase: {
         configured: Boolean(options?.supabaseService?.configured),
         adminConfigured: Boolean(options?.supabaseService?.adminConfigured),
+      },
+      notifications: {
+        pushConfigured: Boolean(options?.pushConfigured),
+        cronConfigured: Boolean(options?.cronConfigured),
       },
       market: {
         provider: 'pihps_aggregator',

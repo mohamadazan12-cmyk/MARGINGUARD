@@ -14,7 +14,7 @@ import {
   type RecipeItem,
   type Sale,
 } from '../domain/types';
-import { DEFAULT_CATALOG_METADATA } from '../domain/catalogSearch';
+import { DEFAULT_CATALOG_METADATA } from '../domain/catalogMetadata';
 import { getJakartaToday } from '../domain/pricing';
 import { shiftJakartaDate } from '../domain/finance';
 

@@ -1,6 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Request } from 'express';
 import type { AppEnv } from '../config/env.js';
+import {
+  InMemoryNotificationStore,
+  SupabaseNotificationStore,
+  type NotificationStore,
+} from './notificationRepository.js';
 
 export interface VerifiedAuthUser {
   id: string;
@@ -34,11 +39,34 @@ export interface SupabaseBackendService {
     commit: boolean
   ): Promise<{ used: number; limit: number; remaining: number } | null>;
   checkGlobalBucket(
-    scope: 'global_rpm' | 'global_rpd' | 'demo_ip_day',
+    scope:
+      | 'global_rpm'
+      | 'global_rpd'
+      | 'demo_ip_day'
+      | 'demo_ip_rpm'
+      | 'demo_session_rpm'
+      | 'demo_global_rpd',
     key: string,
     limit: number,
     windowSeconds: number
   ): Promise<{ allowed: boolean; used: number; limit: number; retryAfterSec?: number } | null>;
+  getDemoDailyUsage?(
+    sessionHash: string,
+    dayKey: string,
+    dailyLimit: number
+  ): Promise<{ used: number; limit: number; remaining: number } | null>;
+  reserveDemoQuota?(
+    sessionHash: string,
+    dayKey: string,
+    dailyLimit: number,
+    ipHash?: string
+  ): Promise<{ allowed: boolean; used: number; limit: number; remaining: number } | null>;
+  finalizeDemoQuota?(
+    sessionHash: string,
+    dayKey: string,
+    commit: boolean
+  ): Promise<{ used: number; limit: number; remaining: number } | null>;
+  createNotificationStore?(): NotificationStore;
   verifyEmailAndDeleteUser(
     userId: string,
     verifiedEmail: string,
@@ -81,6 +109,9 @@ export function createSupabaseBackendService(env: AppEnv): SupabaseBackendServic
           },
         })
       : null;
+
+  // Avoid repeated failed RPC round-trips if migration 0005 has not been applied on Supabase yet
+  let demoQuotaRpcUnavailable = false;
 
   return {
     configured: Boolean(authClient),
@@ -216,6 +247,85 @@ export function createSupabaseBackendService(env: AppEnv): SupabaseBackendServic
       } catch {
         return null;
       }
+    },
+
+    async getDemoDailyUsage(sessionHash, dayKey, dailyLimit) {
+      if (!adminClient || demoQuotaRpcUnavailable) return null;
+      try {
+        const { data, error } = await adminClient
+          .from('ai_demo_session_usage')
+          .select('used_count, daily_limit')
+          .eq('session_hash', sessionHash)
+          .eq('day_key', dayKey)
+          .maybeSingle();
+        if (error) {
+          if (error.code === '42P01' || error.code === 'PGRST205') {
+            demoQuotaRpcUnavailable = true;
+          }
+          return null;
+        }
+        const used = typeof data?.used_count === 'number' ? data.used_count : 0;
+        const limit = typeof data?.daily_limit === 'number' ? data.daily_limit : dailyLimit;
+        return {
+          used,
+          limit,
+          remaining: Math.max(0, limit - used),
+        };
+      } catch {
+        return null;
+      }
+    },
+
+    async reserveDemoQuota(sessionHash, dayKey, dailyLimit, ipHash) {
+      if (!adminClient || demoQuotaRpcUnavailable) return null;
+      try {
+        const { data, error } = await adminClient.rpc('reserve_ai_demo_quota', {
+          p_session_hash: sessionHash,
+          p_day_key: dayKey,
+          p_daily_limit: dailyLimit,
+          p_ip_hash: ipHash ?? null,
+        });
+        if (error) {
+          if (error.code === 'PGRST202' || error.code === '42883') {
+            demoQuotaRpcUnavailable = true;
+          }
+          return null;
+        }
+        if (!data || typeof data !== 'object') return null;
+        const row = data as Record<string, unknown>;
+        return {
+          allowed: Boolean(row.allowed),
+          used: Number(row.used ?? 0),
+          limit: Number(row.limit ?? dailyLimit),
+          remaining: Number(row.remaining ?? 0),
+        };
+      } catch {
+        return null;
+      }
+    },
+
+    async finalizeDemoQuota(sessionHash, dayKey, commit) {
+      if (!adminClient || demoQuotaRpcUnavailable) return null;
+      try {
+        const { data, error } = await adminClient.rpc('finalize_ai_demo_quota', {
+          p_session_hash: sessionHash,
+          p_day_key: dayKey,
+          p_commit: commit,
+        });
+        if (error || !data || typeof data !== 'object') return null;
+        const row = data as Record<string, unknown>;
+        return {
+          used: Number(row.used ?? 0),
+          limit: Number(row.limit ?? 5),
+          remaining: Number(row.remaining ?? 0),
+        };
+      } catch {
+        return null;
+      }
+    },
+
+    createNotificationStore(): NotificationStore {
+      return adminClient ? new SupabaseNotificationStore(adminClient) : new InMemoryNotificationStore();
     },
 
     async verifyEmailAndDeleteUser(userId: string, verifiedEmail: string, confirmEmail: string) {

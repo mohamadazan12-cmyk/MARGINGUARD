@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#2453D4" />
+    <title>MarginGuard — Sedang Offline</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: #f5f5f3;
+        color: #18181b;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0d0f12;
+          color: #f4f4f5;
+        }
+        .card {
+          background: #17191e !important;
+          border-color: #272b33 !important;
+        }
+        .muted {
+          color: #a1a1aa !important;
+        }
+        .note {
+          background: #1e222b !important;
+          border-color: #2e3440 !important;
+          color: #d4d4d8 !important;
+        }
+      }
+      .card {
+        width: 100%;
+        max-width: 440px;
+        background: #ffffff;
+        border: 1px solid #e4e4e7;
+        border-radius: 20px;
+        padding: 28px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .brand img {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+      }
+      .brand-name {
+        font-size: 16px;
+        font-weight: 700;
+        margin: 0;
+      }
+      .brand-sub {
+        font-size: 12px;
+        margin: 2px 0 0;
+      }
+      h1 {
+        font-size: 20px;
+        line-height: 1.3;
+        margin: 0 0 10px;
+      }
+      p {
+        font-size: 14px;
+        line-height: 1.6;
+        margin: 0 0 14px;
+      }
+      .muted {
+        color: #52525b;
+      }
+      .note {
+        border-radius: 12px;
+        border: 1px solid #e4e4e7;
+        background: #fafafa;
+        padding: 12px 14px;
+        font-size: 12.5px;
+        line-height: 1.55;
+        margin-bottom: 20px;
+      }
+      button {
+        width: 100%;
+        border: none;
+        border-radius: 999px;
+        background: #2453d4;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 12px 18px;
+        cursor: pointer;
+      }
+      button:hover {
+        opacity: 0.92;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card" role="main">
+      <div class="brand">
+        <img src="/icons/icon-192.png" alt="Logo MarginGuard" width="40" height="40" />
+        <div>
+          <p class="brand-name">MarginGuard</p>
+          <p class="brand-sub muted">Jaga Untung Usaha</p>
+        </div>
+      </div>
+      <h1>Koneksi Internet Terputus</h1>
+      <p class="muted">
+        MarginGuard sedang tidak terhubung ke jaringan. Periksa Wi-Fi atau data seluler Anda, lalu
+        muat ulang halaman ini.
+      </p>
+      <div class="note">
+        <strong>Catatan Penting:</strong> Data akun cloud, harga pangan PIHPS, dan Asisten AI
+        membutuhkan koneksi internet. MarginGuard tidak menyimpan atau menyinkronkan transaksi baru
+        secara otomatis saat perangkat sedang offline.
+      </div>
+      <button type="button" onclick="window.location.reload()">Coba Muat Ulang</button>
+    </main>
+  </body>
+</html>

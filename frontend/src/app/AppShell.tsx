@@ -22,6 +22,8 @@ import {
 import { useOptionalAuth } from '../auth/AuthProvider';
 import { useApp } from './AppProvider';
 import { BrandMark, InlineAlert, StatusBadge } from '../components/ui';
+import { NotificationBellCenter } from '../components/NotificationBellCenter';
+import { applyPwaUpdate, getPwaState, subscribePwaState, type PwaState } from '../lib/pwa';
 
 interface NavItem {
   to: string;
@@ -102,8 +104,11 @@ export function AppShell() {
   const auth = useOptionalAuth();
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [pwaState, setPwaState] = useState<PwaState>(() => getPwaState());
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => subscribePwaState(setPwaState), []);
 
   const unreadAlertCount = activeAlerts.filter((a) => a.status === 'unread').length;
 
@@ -439,6 +444,24 @@ export function AppShell() {
           </div>
         )}
 
+        {pwaState.updateAvailable && (
+          <div
+            role="status"
+            data-testid="pwa-update-banner"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--primary-soft-border)] bg-[var(--primary-soft)] px-4 py-2 text-xs text-[var(--foreground)] sm:px-6 lg:px-8"
+          >
+            <span>Versi terbaru MarginGuard tersedia. Muat ulang aman untuk memperbarui.</span>
+            <button
+              type="button"
+              onClick={applyPwaUpdate}
+              data-testid="btn-shell-pwa-update"
+              className="cursor-pointer rounded-full bg-[var(--primary)] px-3 py-1 text-xs font-semibold text-white hover:opacity-90"
+            >
+              Perbarui Aplikasi
+            </button>
+          </div>
+        )}
+
         {/* Compact Mobile Top Header (Design 1 Signature Chrome) */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3.5 lg:hidden">
           <button
@@ -472,15 +495,23 @@ export function AppShell() {
               ))}
             </select>
           )}
-          <button
-            type="button"
-            onClick={() => navigate('/app/pengaturan')}
-            aria-label="Buka Pengaturan dan Tampilan"
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground-secondary)] hover:bg-[var(--surface-hover)]"
-          >
-            <Settings className="h-[17px] w-[17px]" aria-hidden="true" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <NotificationBellCenter />
+            <button
+              type="button"
+              onClick={() => navigate('/app/pengaturan')}
+              aria-label="Buka Pengaturan dan Tampilan"
+              className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground-secondary)] hover:bg-[var(--surface-hover)]"
+            >
+              <Settings className="h-[17px] w-[17px]" aria-hidden="true" />
+            </button>
+          </div>
         </header>
+
+        {/* Subtle Desktop Top-Right Notification Utility Strip */}
+        <div className="mx-auto hidden w-full max-w-[1680px] items-center justify-end px-7 pt-4 lg:flex xl:px-9">
+          <NotificationBellCenter />
+        </div>
 
         {/* Relocated Toast Stack (Desktop bottom-right, Mobile above bottom nav) */}
         {toasts.length > 0 && (

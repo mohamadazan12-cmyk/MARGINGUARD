@@ -266,7 +266,7 @@ export function AiAnalysisResultView({
         <p className="rounded-[12px] border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--warning-text)]">
           {result.fallbackReason}
           {result.retryAfterSec
-            ? ` Anda dapat mencoba kembali dalam sekitar ${result.retryAfterSec} detik.`
+            ? ` Anda baru dapat mencoba kembali dalam sekitar ${result.retryAfterSec} detik.`
             : ''}
         </p>
       )}

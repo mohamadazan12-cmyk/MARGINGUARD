@@ -33,6 +33,9 @@ export default defineConfig({
               return 'supabase';
             }
           }
+          if (id.includes('/repositories/demoSeeds')) {
+            return 'demo-seeds';
+          }
           return undefined;
         },
       },

@@ -33,6 +33,8 @@ import {
   StatusBadge,
 } from '../components/ui';
 import { AppearanceSettingsPanel } from '../components/AppearanceSettingsPanel';
+import { PwaInstallCard } from '../components/PwaInstallCard';
+import { NotificationSettingsCard } from '../components/NotificationSettingsCard';
 import { AiTermsModal, PrivacyPolicyModal } from '../components/LegalModals';
 
 function formatEndpointStatusId(raw?: string): string {
@@ -332,6 +334,12 @@ export function SettingsPage() {
       {/* Appearance System (Phase 2 Sections 5 & 6 — Light/Dark/System + 10 Palettes) */}
       <AppearanceSettingsPanel onFeedback={(msg) => pushToast('success', msg)} />
 
+      {/* Phase 3.1: Installable PWA & Device Guide */}
+      <PwaInstallCard onFeedback={(tone, msg) => pushToast(tone, msg)} />
+
+      {/* Phase 3.1: Smart Web Push Notification Settings */}
+      <NotificationSettingsCard onFeedback={(tone, msg) => pushToast(tone, msg)} />
+
       {/* Switch & Reset Demo Profiles — shown only outside single-business authenticated cloud mode */}
       {(!isCloudAccount || activeBusiness.mode === 'demo') && (
         <Card className="space-y-4">
@@ -489,8 +497,8 @@ export function SettingsPage() {
                 />
                 <span>
                   {isCloudAccount
-                    ? 'Simpan riwayat percakapan Asisten AI ke akun cloud (menonaktifkan opsi ini menghentikan penyimpanan pesan baru tanpa menghapus riwayat lama secara otomatis).'
-                    : 'Simpan riwayat percakapan Asisten AI di browser perangkat ini (terpisah per profil usaha).'}
+                    ? 'Simpan riwayat percakapan Asisten AI ke akun Anda (menonaktifkan opsi ini menghentikan penyimpanan pesan baru tanpa menghapus riwayat lama secara otomatis).'
+                    : 'Simpan riwayat percakapan Asisten AI di akun demo ini (terpisah per profil usaha).'}
                 </span>
               </label>
             </div>

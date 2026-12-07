@@ -170,3 +170,62 @@ Diverifikasi secara otomatis dan visual di Chromium pada seluruh 5 breakpoint (*
 
 ## 12. Kesiapan Phase 2 (Desain UI/UX Final)
 **SIAP MASUK PHASE 2.** Arsitektur domain (93,27% branch coverage), integrasi live AI (teroptimasi & tervalidasi), frontend code splitting (Lighthouse Desktop 100 / Mobile 96), keamanan (`0 vulnerabilities`, `0 secret leaks`), dan 12 skenario E2E seluruhnya hijau dan stabil.
+
+---
+
+## 13. Phase 3.1 — Optimasi Performa & Profiling Lighthouse Nyata (8 Desember 2026)
+
+### A. Metodologi & Kondisi Pengujian (Laboratorium vs Lapangan)
+- **Target Build:** Production build aktual (`npm run build`: `backend/dist/index.js` dengan `SERVE_FRONTEND=true` menyajikan `frontend/dist` di `http://127.0.0.1:3199`).
+- **Alat Profiling:** **Lighthouse CLI v13.7.0** dijalankan melalui Playwright Chromium headless (`chromium-1255`, profil Chrome terisolasi per sesi).
+- **Kondisi Preset Lighthouse:**
+  - **Desktop (`--preset=desktop`):** Viewport `1350 × 940`, broadband throttling `10 Mbps`, CPU `1×`.
+  - **Mobile (default Lighthouse mobile):** Viewport `412 × 823` (Moto G Power emulation), simulated slow 4G (`1,6 Mbps`, RTT `150 ms`), CPU throttling **`4×`**.
+- **Pembedaan Jujur Lab vs Field (CWV):** Seluruh angka di bawah adalah **metrik laboratorium (synthetic lab)** dari mesin pengembangan lokal, **bukan** Core Web Vitals lapangan (CrUX / RUM) pengguna UMKM nyata. Data lapangan nyata baru dapat dikumpulkan setelah deployment HTTPS publik dan trafik pengguna asli.
+
+### B. Perubahan Optimasi yang Diterapkan di Phase 3.1
+1. **HTTP Gzip Compression di Express ([`backend/src/app.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/app.ts)):** Menambahkan middleware `compression({ threshold: 1024 })` (`0 vulnerabilities`) yang langsung memangkas ukuran transfer aset statis & respons JSON dari **`994 KB` → `278–336 KB` (−66% s.d. −72%)**.
+2. **Pemisahan `catalogMetadata.ts` ([`frontend/src/domain/catalogMetadata.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/catalogMetadata.ts)):** Memisahkan array metadata 21 komoditas dari `catalogSearch.ts` sehingga `fuse.js` (`26,90 kB`) tidak lagi terbawa ke `demoSeeds.ts` dan Landing Page `/` (0 kB di luar `/app/bahan`).
+3. **Lazy-Load `AppShell` & `LegalModals` ([`frontend/src/app/App.tsx`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/App.tsx), [`frontend/src/pages/LandingPage.tsx`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/pages/LandingPage.tsx)):** `AppShell` (`25,28 kB`) dan modal legal (`9,54 kB`) dimuat on-demand saat dibutuhkan.
+4. **Pemisahan Chunk `demo-seeds` ([`frontend/vite.config.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/vite.config.ts)):** Memecah seed demo (`24,15 kB`) dari main entry chunk.
+5. **Optimasi Logo Navbar ([`frontend/public/marginguard-logo.png`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/marginguard-logo.png)):** Resize ke `128 × 128 px` (`60,78 kB` → **`17,10 kB`**, **−71,9%**).
+6. **Penghapusan Re-Parse Zod Sinkron Saat Cold First Paint ([`frontend/src/repositories/localStorageRepository.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/repositories/localStorageRepository.ts)):** Seed awal deterministik dari `createInitialAppState()` ditulis langsung tanpa re-parse Zod sinkron 200+ objek pada first render (validasi Zod tetap 100% ketat untuk seluruh pembacaan storage & mutasi `save()`).
+7. **Non-Blocking Service Worker & Lean Precache ([`frontend/public/sw.js`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/sw.js), [`frontend/src/lib/pwa.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/lib/pwa.ts)):** Menghapus `icon-512.png` (`181 KB`) dari precache awal dan menunda registrasi SW lewat `requestIdleCallback` setelah `window.load`.
+8. **Memoization Context & Cache Header API ([`frontend/src/app/AppProvider.tsx`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/AppProvider.tsx), [`backend/src/routes/market.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/routes/market.ts)):** `useMemo` pada `AppContext.Provider`, `Cache-Control: public, max-age=60, stale-while-revalidate=300` untuk katalog/wilayah PIHPS publik, serta `Cache-Control: no-store, private` untuk `/api/ai`, `/api/account`, `/api/notifications`, `/api/cron`.
+9. **Optimasi Query & Index Database Cron ([`0005_notifications_push_and_demo_quota.sql`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0005_notifications_push_and_demo_quota.sql), [`notificationRepository.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/services/notificationRepository.ts)):** Penghapusan query N+1 pada `loadMonitoredBusinesses()` (batched `IN (...)`), 2 partial index cron (`idx_businesses_reference_region_active`, `idx_ingredients_monitored_commodity`), dan shared market fetch 1× per `(regionKey, commodityId)`.
+
+### C. Perbandingan Ukuran Bundle & Aset (Phase 3 Baseline vs Phase 3.1 Sesudah Optimasi)
+
+| Aset / Chunk | Baseline Awal Phase 3.1 | Sesudah Optimasi Phase 3.1 | Perubahan |
+|---|---:|---:|---:|
+| Main Entry `index-*.js` | `223,97 kB` | **`175,55 kB` (`48,01 kB` gzip)** | **−21,6%** *(meski menambah fitur PWA, Bell, Push & Demo AI)* |
+| `marginguard-logo.png` | `60,78 kB` (`256×256`) | **`17,10 kB` (`128×128`)** | **−71,9%** |
+| `AppShell-*.js` | Tergabung di `index.js` | **`25,28 kB` (`6,58 kB` gzip) — Lazy** | Tidak dimuat di `/` dan `/masuk` |
+| `LegalModals-*.js` | Tergabung di `LandingPage` | **`9,54 kB` (`3,14 kB` gzip) — Lazy** | Dimuat hanya saat modal dibuka |
+| `search-*.js` (`fuse.js`) | Terbawa ke `/` via `demoSeeds` | **`26,90 kB` (`9,72 kB` gzip) — Lazy** | **0 kB** pada `/` dan `/masuk` |
+| `charts-*.js` (`recharts`) | `418,22 kB` — Lazy | **`418,22 kB` (`112,97 kB` gzip) — Lazy** | **0 kB** di luar rute grafik |
+| `supabase-*.js` | `232,04 kB` | `232,04 kB` (`60,57 kB` gzip) | Eager (kandidat lazy-split Phase 4) |
+| Vite Chunk Warning `> 500 kB` | `0` | **`0`** | Terjaga |
+
+### D. Perbandingan Lighthouse v13.7.0 (Sebelum vs Sesudah Optimasi Phase 3.1)
+
+| Rute & Form Factor | Perf (Seb → Ses) | A11y | BP | SEO | FCP (Seb → Ses) | LCP (Seb → Ses) | TBT (Seb → Ses) | CLS | Transfer (Seb → Ses) | Target Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `/` Landing — **Desktop** | *(uncompressed)* → **`99`** | **`100`** | **`100`** | **`100`** | `309 ms` | **`743 ms`** | **`84 ms`** | **`0`** | `994` → **`294 KB`** | **TERCAPAI** (Perf ≥90, LCP ≤2,5s) |
+| `/masuk` — **Desktop** | `92` → **`99`** | **`100`** | **`100`** | **`100`** | `395` → **`302 ms`** | `1.612` → **`852 ms`** | `120` → **`70 ms`** | **`0,0013`** | `992` → **`286 KB`** | **TERCAPAI** (Perf ≥90, LCP ≤2,5s) |
+| `/` Landing — **Mobile** | `61` → **`81`** *(+20)* | **`100`** | **`100`** | **`100`** | `1.314` → **`967 ms`** | `6.905` → **`3.414 ms`** *(−50,6%)* | `1.366` → **`424 ms`** *(−69,0%)* | **`0`** | `994` → **`336 KB`** | A11y/BP/SEO/CLS **TERCAPAI**; Perf Mobile `81` (< 90)* |
+| `/masuk` — **Mobile** | `62` → **`75`** *(+13)* | **`100`** | **`100`** | **`100`** | `1.304` → **`939 ms`** | `7.699` → **`3.735 ms`** *(−51,5%)* | `516` → `549 ms` | **`0`** | `1.050` → **`286 KB`** | A11y/BP/SEO/CLS **TERCAPAI**; Perf Mobile `75` (< 90)* |
+
+*\*Pelaporan Jujur Kekurangan Mobile Lab:* Mobile Performance (`81` di `/`, `75` di `/masuk`) dan LCP Mobile (`3,41 s` / `3,74 s`) meningkat sangat signifikan dari baseline awal (`61` / `6,91 s`), tetapi **belum mencapai target lab Mobile ≥ 90 / LCP ≤ 2,5 s** karena `@supabase/supabase-js` (`232 kB` raw / `60,6 kB` gzip) dan `zod` (`94 kB` raw / `26,8 kB` gzip) masih dimuat secara eager oleh `AuthProvider` dan `AppProvider` di atas Landing Page. Pemisahan lazy `AuthProvider`/`AppProvider` untuk rute publik menjadi rekomendasi prioritas pertama pada Phase 4.
+
+### E. Waktu Respons Endpoint Produksi (`backend/dist/index.js`, `SERVE_FRONTEND=true`)
+
+| Endpoint | HTTP Status | Latency Aktual | Header `Cache-Control` |
+|---|---:|---:|---|
+| `GET /api/health` | `200` | `8–11 ms` | *(dinamis)* |
+| `GET /api/ai/health?mode=demo` | `200` | `7–11 ms` | `no-store, private` |
+| `GET /api/notifications/config` | `200` | `3–15 ms` | `no-store, private` |
+| `GET /api/market/catalog` (cold → upstream PIHPS) | `200` | `335–356 ms` | `public, max-age=60, stale-while-revalidate=300` |
+| `GET /api/market/catalog` (warm cache) | `200` | `9–16 ms` | `public, max-age=60, stale-while-revalidate=300` |
+| `GET /manifest.webmanifest` / `/sw.js` / `/offline.html` | `200` | `8–20 ms` | `public, max-age=0` |
+| `GET /` & `GET /app/pengaturan` (SPA deep link) | `200` | `13–17 ms` | `no-cache` |

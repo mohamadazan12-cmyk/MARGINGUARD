@@ -176,4 +176,92 @@ test.describe('Phase 3 — Google OAuth Welcome Card, Dual Mode Landing, Privacy
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('P31-E2E-03: PWA assets (/manifest.webmanifest, /sw.js, /offline.html), Notification Settings + Bell Center simulation, all 6 responsive viewports & all 10 palettes (Light + Dark)', async ({
+    page,
+    request,
+  }, testInfo) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    // 1. Verify PWA static assets serve cleanly
+    const manifestRes = await request.get('/manifest.webmanifest');
+    expect(manifestRes.status()).toBe(200);
+    const manifestJson = await manifestRes.json();
+    expect(manifestJson.name).toBe('MarginGuard');
+    expect(manifestJson.display).toBe('standalone');
+
+    const swRes = await request.get('/sw.js');
+    expect(swRes.status()).toBe(200);
+    expect(await swRes.text()).toContain("pathname.startsWith('/api/')");
+
+    const offlineRes = await request.get('/offline.html');
+    expect(offlineRes.status()).toBe(200);
+    expect(await offlineRes.text()).toContain('MarginGuard');
+
+    // 2. Enter Mode Demo Putra & test PWA card + Notification Settings + Bell Center
+    await page.goto('/');
+    await page.getByTestId('cta-demo-putra').click();
+    await page.waitForURL('**/app');
+    await page.goto('/app/pengaturan');
+
+    await expect(page.getByTestId('pwa-install-card')).toBeVisible();
+    await expect(page.getByTestId('notification-settings-card')).toBeVisible();
+
+    // Trigger clearly labeled Mode Demo in-app simulation -> verify Bell badge + popover + mark all read
+    const visibleBellBtn = page.locator('[data-testid="btn-notification-bell"]:visible');
+    const visibleBellBadge = page.locator('[data-testid="notification-bell-badge"]:visible');
+    await page.getByTestId('btn-demo-simulate-notification').click();
+    await expect(visibleBellBadge).toHaveText('1');
+    await visibleBellBtn.click();
+    const visiblePopover = page.locator('[data-testid="notification-center-popover"]:visible');
+    await expect(visiblePopover).toBeVisible();
+    await expect(visiblePopover).toContainText('Simulasi');
+    await page.locator('[data-testid="btn-mark-all-notifications-read"]:visible').click();
+    await expect(visibleBellBadge).toHaveCount(0);
+
+    // 3. Test all 6 responsive widths (360, 390, 768, 1024, 1280, 1440) + all 10 palettes in Light & Dark Mode
+    if (testInfo.project.name === 'desktop-chromium') {
+      const palettes = [
+        'ink-cobalt',
+        'graphite',
+        'midnight',
+        'sandstone',
+        'burgundy',
+        'terracotta',
+        'slate',
+        'plum',
+        'copper',
+        'monochrome',
+      ];
+      for (const mode of ['light', 'dark'] as const) {
+        await page.getByTestId(`theme-mode-${mode}`).click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+        for (const palette of palettes) {
+          await page.getByTestId(`palette-card-${palette}`).click();
+          await expect(page.locator('html')).toHaveAttribute('data-palette', palette);
+        }
+      }
+      // Restore default palette & light mode
+      await page.getByTestId('theme-mode-light').click();
+      await page.getByTestId('palette-card-ink-cobalt').click();
+
+      for (const width of [360, 390, 768, 1024, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const route of ['/app/pengaturan', '/app/asisten']) {
+          await page.goto(route);
+          const hasOverflow = await page.evaluate(
+            () => document.documentElement.scrollWidth > window.innerWidth + 1
+          );
+          expect(hasOverflow, `Horizontal overflow on ${route} at ${width}px`).toBe(false);
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
+
+    expect(consoleErrors).toEqual([]);
+  });
 });
