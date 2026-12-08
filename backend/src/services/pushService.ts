@@ -1,10 +1,6 @@
 import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
 import net from 'node:net';
-import type webpushTypes from 'web-push';
-
-const require = createRequire(import.meta.url);
-const webpush = require('web-push') as typeof webpushTypes;
+import * as webpush from 'web-push';
 
 /**
  * Strict allowlist of trusted browser Web Push service hostnames.
