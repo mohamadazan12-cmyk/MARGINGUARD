@@ -5,7 +5,36 @@
 
 ---
 
-## 1. Evaluasi Jujur Platform Free Tier (Arsitektur Split)
+## 0. Opsi Direkomendasikan (Paling Ringkas) — Vercel + Supabase Saja (Tanpa Render)
+
+Repository kini mendukung deployment **1 domain (*same-origin*)** cukup dengan **Vercel + Supabase**:
+- [`vercel.json`](file:///c:/Users/Hype%20AMD/MARGINGUARD/vercel.json) (root repo) mem-build `backend` + `frontend`, menyajikan SPA/PWA dari `frontend/dist`, dan mengarahkan seluruh `/api/*` ke Vercel Node.js Function [`api/index.mjs`](file:///c:/Users/Hype%20AMD/MARGINGUARD/api/index.mjs) (`maxDuration: 60`, `includeFiles: "backend/dist/**"`).
+- **Keuntungan:** Hanya 2 platform (Vercel + Supabase), tanpa sleep 15 menit Render Free, `VITE_API_BASE_URL` tidak perlu diisi (kosong = same-origin `/api/*`), cookie `HttpOnly` Mode Demo menjadi *first-party cookie*, serta kuota akun (`20/hari`), kuota sesi demo (`5/hari`), `2 RPM`, dan plafon global demo (`50/hari`) semuanya tersimpan persisten di PostgreSQL Supabase.
+- **Root Directory di Vercel:** biarkan **`.` (root repository)** — JANGAN ubah ke `frontend`.
+- **Environment Variables di Vercel (Project Settings → Environment Variables):**
+  - *Publik (hanya 2 variabel `VITE_*` yang masuk browser):* `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
+  - *Server-only (tanpa prefix `VITE_*` — hanya terbaca di `/api/*`, tidak pernah bocor ke bundle frontend):* `NODE_ENV=production`, `AI_ENABLED=true`, `AI_PROVIDER_MODE=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`, `AI_DATA_POLICY=demo_only` *(atau `production` bila memakai Paid Tier)*, `AI_DAILY_USER_QUOTA=20`, `AI_DEMO_DAILY_SESSION_QUOTA=5`, `AI_DEMO_RATE_LIMIT_RPM=2`, `AI_DEMO_GLOBAL_RPD=50`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, `DEMO_SESSION_SECRET`, `CORS_ALLOWED_ORIGINS=https://<domain-vercel-anda>`.
+- **Jadwal Cron 6 Jam Sekali langsung dari Supabase (`pg_cron` + `pg_net`):** Aktifkan ekstensi `pg_cron` dan `pg_net` di **Supabase Dashboard → Database → Extensions**, lalu jalankan SQL berikut di **SQL Editor**:
+  ```sql
+  SELECT cron.schedule(
+    'marginguard-price-alerts-6h',
+    '0 */6 * * *',
+    $$
+    SELECT net.http_post(
+      url := 'https://<domain-vercel-anda>/api/cron/price-alerts',
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'X-Cron-Secret', '<CRON_SECRET_ANDA>'
+      ),
+      body := '{}'::jsonb
+    );
+    $$
+  );
+  ```
+
+---
+
+## 1. Evaluasi Jujur Platform Free Tier (Arsitektur Split Alternatif: Vercel + Render)
 
 MarginGuard terdiri dari 3 lapisan: **Frontend Vite SPA/PWA**, **Backend Express API + Web Push + Cron Endpoint**, dan **Database Supabase PostgreSQL**.
 

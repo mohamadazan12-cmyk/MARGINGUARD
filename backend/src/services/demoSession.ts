@@ -138,6 +138,10 @@ export class DemoAiRpmLimiter {
     this.nowFn = options?.nowFn ?? (() => Date.now());
   }
 
+  get maxRpm(): number {
+    return this.maxPerSessionRpm;
+  }
+
   private prune(map: Map<string, number[]>, key: string, nowMs: number): number[] {
     const cutoff = nowMs - 60_000;
     const prev = map.get(key) ?? [];

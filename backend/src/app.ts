@@ -119,6 +119,8 @@ export function createApp(options: CreateAppOptions = {}) {
   const app = express();
 
   app.disable('x-powered-by');
+  // Trust first proxy hop (Vercel Edge / Render / reverse proxy) for accurate req.ip & req.secure
+  app.set('trust proxy', 1);
   app.use(compression({ threshold: 1024 }));
   app.use(
     helmet({
@@ -127,29 +129,38 @@ export function createApp(options: CreateAppOptions = {}) {
     })
   );
 
-  // Strict CORS allowlist (never wildcard * for authenticated APIs)
+  // Strict CORS allowlist + exact same-origin support for single-origin deployments (Vercel / SERVE_FRONTEND).
+  // Never uses wildcard `*` for authenticated APIs.
   const allowedOrigins = new Set(env.CORS_ALLOWED_ORIGINS);
   app.use(
-    cors({
-      origin: (origin, callback) => {
-        // Allow same-origin / server-to-server / supertest requests without Origin header
-        if (!origin || allowedOrigins.has(origin)) {
-          callback(null, true);
-          return;
-        }
-        callback(null, false);
-      },
-      allowedHeaders: [
-        'Content-Type',
-        'Authorization',
-        'X-MG-Client-Id',
-        'X-MG-Consent-Ai',
-        'X-MG-Demo-Session',
-        'X-Cron-Secret',
-      ],
-      exposedHeaders: ['X-MG-Demo-Session'],
-      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      credentials: true,
+    cors((req, callback) => {
+      const origin = req.header('origin');
+      const forwardedHost = req.header('x-forwarded-host')?.split(',')[0]?.trim();
+      const host = forwardedHost || req.header('host')?.trim();
+      const proto = req.header('x-forwarded-proto')?.split(',')[0]?.trim() || req.protocol || 'https';
+      const sameOriginHttps = host ? `https://${host}` : null;
+      const sameOriginProto = host ? `${proto}://${host}` : null;
+
+      const isAllowed =
+        !origin ||
+        allowedOrigins.has(origin) ||
+        (sameOriginHttps !== null && origin === sameOriginHttps) ||
+        (sameOriginProto !== null && origin === sameOriginProto);
+
+      callback(null, {
+        origin: isAllowed,
+        allowedHeaders: [
+          'Content-Type',
+          'Authorization',
+          'X-MG-Client-Id',
+          'X-MG-Consent-Ai',
+          'X-MG-Demo-Session',
+          'X-Cron-Secret',
+        ],
+        exposedHeaders: ['X-MG-Demo-Session'],
+        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        credentials: true,
+      });
     })
   );
 

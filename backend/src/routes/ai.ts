@@ -485,6 +485,7 @@ export function createAiRouter(
 
       if (useDemoQuota && demoIdentity) {
         // 6a. Mode Demo RPM protection (max 2 req/min per demo session + shared-network IP layer)
+        // Enforces both in-memory AND persistent DB bucket (`ai_global_usage`) for serverless safety!
         const rpmCheck = demoRpmLimiter.consume(demoIdentity.quotaKey, demoIdentity.ipHash);
         if (!rpmCheck.allowed) {
           res.setHeader('Retry-After', String(rpmCheck.retryAfterSec ?? 30));
@@ -497,6 +498,28 @@ export function createAiRouter(
             },
           });
           return;
+        }
+
+        if (supabaseService?.adminConfigured) {
+          const dbRpm = await supabaseService.checkGlobalBucket(
+            'demo_session_rpm',
+            demoIdentity.sessionHash,
+            demoRpmLimiter.maxRpm,
+            60
+          );
+          if (dbRpm && !dbRpm.allowed) {
+            const retrySec = dbRpm.retryAfterSec ?? 30;
+            res.setHeader('Retry-After', String(retrySec));
+            res.status(429).json({
+              error: {
+                code: 'DEMO_RATE_LIMITED',
+                message: `Terlalu banyak permintaan AI pada Mode Demo dalam 1 menit. Tunggu sekitar ${retrySec} detik lalu coba lagi.`,
+                retryable: true,
+                retryAfterSec: retrySec,
+              },
+            });
+            return;
+          }
         }
 
         // 6a-bis. Cookieless / incognito IP guard: clients that strip cookies/headers cannot bypass 5/day
@@ -523,6 +546,7 @@ export function createAiRouter(
         }
 
         // 6b. Atomic Demo Global RPD protection (max 50 provider requests/day across ALL demo users, even incognito!)
+        // Backed by both in-memory atomic tracker AND persistent Supabase `ai_global_usage` bucket for serverless!
         demoGlobalRes = demoGlobalRpdTracker.reserve();
         if (!demoGlobalRes.allowed) {
           cookielessIpRes?.release();
@@ -546,6 +570,40 @@ export function createAiRouter(
             userQuota: { ...snap, remaining: 0 },
           });
           return;
+        }
+
+        if (supabaseService?.adminConfigured) {
+          const globalLimit = demoGlobalRpdTracker.getSnapshot().limit;
+          const dbGlobal = await supabaseService.checkGlobalBucket(
+            'demo_global_rpd',
+            `demo-global:${dayKey}`,
+            globalLimit,
+            86_400
+          );
+          if (dbGlobal && !dbGlobal.allowed) {
+            demoGlobalRes.release();
+            cookielessIpRes?.release();
+            const exhaustedFallback = buildRuleFallbackAnalysis(
+              rawPayload,
+              'Kuota AI Mode Demo hari ini telah habis. Anda tetap dapat menggunakan fitur analisis dan simulasi MarginGuard.'
+            );
+            const snap = await readUserQuotaSnapshot(
+              verifiedUserId,
+              subject,
+              activeTracker,
+              demoIdentity.sessionHash
+            );
+            res.status(200).json({
+              ...exhaustedFallback,
+              quotaExhausted: true,
+              demoGlobalQuotaExhausted: true,
+              privacyPolicy: aiDataPolicy,
+              cacheHit: false,
+              upstreamAttempts: 0,
+              userQuota: { ...snap, remaining: 0 },
+            });
+            return;
+          }
         }
 
         // 6c. Optional DB-backed atomic demo session quota when Supabase admin + migration 0005 active
