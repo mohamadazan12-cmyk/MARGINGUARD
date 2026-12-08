@@ -218,8 +218,8 @@ export function AppShell() {
         >
           <button
             type="button"
-            onClick={() => navigate('/')}
-            title="MarginGuard — Beranda"
+            onClick={() => navigate(auth?.isAuthenticated ? '/app' : '/')}
+            title={auth?.isAuthenticated ? 'MarginGuard — Ringkasan Usaha' : 'MarginGuard — Beranda'}
             className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left"
           >
             <BrandMark size="sm" />
@@ -466,8 +466,12 @@ export function AppShell() {
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3.5 lg:hidden">
           <button
             type="button"
-            onClick={() => navigate('/')}
-            aria-label="Ke halaman beranda MarginGuard"
+            onClick={() => navigate(auth?.isAuthenticated ? '/app' : '/')}
+            aria-label={
+              auth?.isAuthenticated
+                ? 'Ke halaman ringkasan usaha MarginGuard'
+                : 'Ke halaman beranda MarginGuard'
+            }
             className="cursor-pointer"
           >
             <BrandMark size="sm" />

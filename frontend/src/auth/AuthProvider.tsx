@@ -274,7 +274,7 @@ export function AuthProvider({
       user,
       session,
       accessToken,
-      loading,
+      loading: initialAuthOverride?.loading ?? loading,
       isAuthenticated: Boolean(user),
       isSupabaseConfigured: initialAuthOverride?.isSupabaseConfigured ?? supabaseConfig.configured,
       supabaseNotice: initialAuthOverride?.supabaseNotice ?? supabaseConfig.notice,

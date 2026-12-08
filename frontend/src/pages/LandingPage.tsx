@@ -28,6 +28,21 @@ import {
   saveAppearancePreferences,
 } from '../theme/appearance';
 
+function hasPersistedSupabaseSession(): boolean {
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && /^sb-[a-z0-9-]+-auth-token$/i.test(key)) {
+        const val = window.localStorage.getItem(key);
+        if (val && val.length > 20) return true;
+      }
+    }
+  } catch {
+    // Ignore restricted storage access
+  }
+  return false;
+}
+
 export function LandingPage() {
   const {
     selectDemoProfile,
@@ -47,13 +62,10 @@ export function LandingPage() {
     resolveEffectiveTheme(loadAppearancePreferences().mode)
   );
 
-  // If Supabase OAuth returned to Site URL `/` with ?code= or #access_token=, route cleanly once cloud status resolves
+  // Auto-enter user's account directly whenever an active Google session exists on `/`
+  // (including reopening browser, PWA Home Screen launch `/?source=pwa`, or OAuth return).
   useEffect(() => {
     if (!auth?.isAuthenticated || !auth.user) return;
-    const hasOAuthReturn =
-      window.location.search.includes('code=') ||
-      window.location.hash.includes('access_token=');
-    if (!hasOAuthReturn) return;
     if (cloudLoading || cloudResolvedForUserId !== auth.user.id) return;
     if (cloudError && !cloudBusinessId) {
       navigate('/app', { replace: true });
@@ -117,6 +129,27 @@ export function LandingPage() {
       pushToast('error', res.message);
     }
   };
+
+  const shouldAutoEnterAccount = Boolean(
+    (auth?.isAuthenticated && auth.user) ||
+      (auth?.isSupabaseConfigured && auth.loading && hasPersistedSupabaseSession())
+  );
+
+  if (shouldAutoEnterAccount) {
+    return (
+      <div
+        className={`flex min-h-dvh flex-col items-center justify-center gap-3 px-4 text-center text-[var(--foreground)] ${pageBgClass}`}
+        data-testid="landing-auth-redirect-loading"
+        role="status"
+        aria-live="polite"
+      >
+        <BrandMark size="md" />
+        <p className="text-sm font-medium text-[var(--foreground-secondary)]">
+          Membuka akun usaha Anda...
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className={`min-h-dvh text-[var(--foreground)] transition-colors duration-200 ${pageBgClass}`}>

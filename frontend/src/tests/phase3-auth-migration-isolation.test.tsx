@@ -765,4 +765,130 @@ describe('Phase 3 Bug Fixes — Auth Routing, Strict Isolation, Onboarding Provi
     expect(screen.queryByTestId('btn-save-business-profile')).toBeNull();
     expect(screen.queryByLabelText(/Jenis Usaha/i)).toBeNull();
   });
+
+  it('auto-redirects returning authenticated users from `/` straight into `/app` (or `/onboarding` if brand new) without flashing LandingPage', async () => {
+    const existingBizId = '99999999-9999-4999-8999-999999999999';
+    const baseState = createInitialAppState('2026-12-08');
+
+    const cloudRepoReturning = {
+      loadAccountBundle: vi.fn().mockResolvedValue(
+        makeCloudBundle(existingBizId, 'Warung Kembali')
+      ),
+    };
+
+    const { unmount } = render(
+      <AuthProvider
+        initialAuthOverride={{
+          isSupabaseConfigured: true,
+          isAuthenticated: true,
+          loading: false,
+          user: { id: 'user-ret-1', email: 'ret@example.com', fullName: 'Owner Kembali' },
+        }}
+      >
+        <AppProvider
+          repository={new MemoryRepo(baseState)}
+          cloudRepository={cloudRepoReturning as unknown as SupabaseBusinessRepository}
+        >
+          <MemoryRouter initialEntries={['/?source=pwa']}>
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/app" element={<div data-testid="redirected-app-dashboard">Dashboard Usaha</div>} />
+              <Route path="/onboarding" element={<div data-testid="redirected-onboarding">Onboarding</div>} />
+            </Routes>
+          </MemoryRouter>
+        </AppProvider>
+      </AuthProvider>
+    );
+
+    // Must never flash Landing CTA buttons for an already logged-in user
+    expect(screen.queryByTestId('landing-path-my-business')).toBeNull();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('redirected-app-dashboard')).toBeTruthy();
+    });
+    unmount();
+
+    // Brand-new authenticated user (business: null) goes directly to /onboarding
+    const emptyBundle: CloudAccountBundle = {
+      business: null,
+      ingredients: [],
+      priceEntries: [],
+      products: [],
+      recipeItems: [],
+      sales: [],
+      purchases: [],
+      expenses: [],
+      cashAdjustments: [],
+      alerts: [],
+      scenarios: [],
+      consents: makeEmptyConsents(),
+      conversations: [],
+    };
+    const cloudRepoNewUser = {
+      loadAccountBundle: vi.fn().mockResolvedValue(emptyBundle),
+    };
+
+    const { unmount: unmountNewUser } = render(
+      <AuthProvider
+        initialAuthOverride={{
+          isSupabaseConfigured: true,
+          isAuthenticated: true,
+          loading: false,
+          user: { id: 'user-new-2', email: 'new@example.com', fullName: 'Owner Baru' },
+        }}
+      >
+        <AppProvider
+          repository={new MemoryRepo(baseState)}
+          cloudRepository={cloudRepoNewUser as unknown as SupabaseBusinessRepository}
+        >
+          <MemoryRouter initialEntries={['/']}>
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/app" element={<div data-testid="redirected-app-dashboard">Dashboard Usaha</div>} />
+              <Route path="/onboarding" element={<div data-testid="redirected-onboarding">Onboarding</div>} />
+            </Routes>
+          </MemoryRouter>
+        </AppProvider>
+      </AuthProvider>
+    );
+
+    expect(screen.queryByTestId('landing-path-my-business')).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByTestId('redirected-onboarding')).toBeTruthy();
+    });
+    unmountNewUser();
+
+    // Returning user while Supabase session is still hydrating (persisted sb-*-auth-token)
+    // must see redirect loading screen without flashing LandingPage
+    window.localStorage.setItem(
+      'sb-demo123-auth-token',
+      JSON.stringify({ access_token: 'fake-persisted-jwt-token-value' })
+    );
+    try {
+      const { unmount: unmountHydrating } = render(
+        <AuthProvider
+          initialAuthOverride={{
+            isSupabaseConfigured: true,
+            isAuthenticated: false,
+            loading: true,
+            user: null,
+          }}
+        >
+          <AppProvider repository={new MemoryRepo(baseState)} cloudRepository={null}>
+            <MemoryRouter initialEntries={['/']}>
+              <Routes>
+                <Route path="/" element={<LandingPage />} />
+              </Routes>
+            </MemoryRouter>
+          </AppProvider>
+        </AuthProvider>
+      );
+
+      expect(screen.getByTestId('landing-auth-redirect-loading')).toBeTruthy();
+      expect(screen.queryByTestId('landing-path-my-business')).toBeNull();
+      unmountHydrating();
+    } finally {
+      window.localStorage.removeItem('sb-demo123-auth-token');
+    }
+  });
 });

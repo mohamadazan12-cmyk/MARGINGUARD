@@ -7,8 +7,11 @@ import { z } from 'zod';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Always load backend/.env consistently regardless of invocation working directory
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+// Always load backend/.env consistently regardless of invocation working directory.
+// Skip during automated test runs so tests never read local secrets or mutate live databases.
+if (process.env.VITEST !== 'true' && process.env.NODE_ENV !== 'test') {
+  dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+}
 
 // Ephemeral fallback secret for signed Mode Demo session cookies in local dev when DEMO_SESSION_SECRET is unset
 const EPHEMERAL_DEMO_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
