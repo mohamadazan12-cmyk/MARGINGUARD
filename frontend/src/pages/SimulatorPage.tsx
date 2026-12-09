@@ -372,6 +372,10 @@ export function SimulatorPage() {
   const handleAiCompare = () => {
     if (!baseline || results.length === 0) return;
     if (activeBusiness.mode === 'local' && !aiExternalConsent) {
+      pushToast(
+        'warning',
+        'Aktifkan persetujuan Asisten AI terlebih dahulu untuk membandingkan skenario.'
+      );
       navigate('/app/asisten');
       return;
     }
@@ -406,6 +410,10 @@ export function SimulatorPage() {
     setCandidates(scen.candidates);
     setObjective(scen.objective);
     setScenarioTitle(scen.title);
+    pushToast('info', `Skenario "${scen.title}" berhasil dimuat.`);
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   return (

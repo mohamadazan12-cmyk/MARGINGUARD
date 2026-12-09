@@ -69,6 +69,7 @@ export function IngredientsPage() {
     recordPriceQuote,
     recordPurchase,
     deletePurchase,
+    pushToast,
   } = useApp();
 
   const today = getJakartaToday();
@@ -271,27 +272,31 @@ export function IngredientsPage() {
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setAddError(null);
+    const failAdd = (msg: string) => {
+      setAddError(msg);
+      pushToast('warning', msg);
+    };
     const qty = Number(qtyStr);
     const totalRp = totalRpStr.trim() === '' ? NaN : Number(totalRpStr);
 
     if (!ingName.trim()) {
-      setAddError('Nama bahan wajib diisi.');
+      failAdd('Nama bahan wajib diisi.');
       return;
     }
     if (!Number.isFinite(qty) || qty <= 0) {
-      setAddError('Jumlah beli wajib angka valid > 0.');
+      failAdd('Jumlah beli wajib angka valid > 0.');
       return;
     }
     if (!Number.isFinite(totalRp) || totalRp < 0) {
-      setAddError('Nominal total wajib diisi (kolom kosong tidak dianggap Rp0).');
+      failAdd('Nominal total wajib diisi (kolom kosong tidak dianggap Rp0).');
       return;
     }
     if (totalRp === 0 && !isExplicitFree) {
-      setAddError('Harga Rp0 hanya valid jika bahan ditandai gratis secara eksplisit.');
+      failAdd('Harga Rp0 hanya valid jika bahan ditandai gratis secara eksplisit.');
       return;
     }
     if (mappingType !== 'manual' && (!selectedCommodity || !mappingConfirmed)) {
-      setAddError('Centang konfirmasi pemantauan harga otomatis sebelum menyimpan.');
+      failAdd('Centang konfirmasi pemantauan harga otomatis sebelum menyimpan.');
       return;
     }
 

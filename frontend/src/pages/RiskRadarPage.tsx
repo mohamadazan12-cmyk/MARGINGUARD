@@ -254,7 +254,7 @@ export function RiskRadarPage() {
       context,
     };
 
-    const res = await runAiAnalysis(payload);
+    const res = await runAiAnalysis(payload, { suppressResultToast: true });
     if (res) {
       saveRiskAiExplanation(alert.id, {
         alertId: alert.id,
@@ -263,10 +263,17 @@ export function RiskRadarPage() {
         explainedAt: res.generatedAt || new Date().toISOString(),
       });
       setActiveAiAlertId((curr) => (curr === alert.id ? null : curr));
-      pushToast(
-        'success',
-        `Risiko ${alert.ingredientName} telah dijelaskan oleh AI — lihat hasilnya di dalam detail kartu.`
-      );
+      if (res.mode === 'ai_live') {
+        pushToast(
+          'success',
+          `Risiko ${alert.ingredientName} telah dijelaskan oleh AI — lihat hasilnya di dalam detail kartu.`
+        );
+      } else {
+        pushToast(
+          'warning',
+          `Asisten AI belum tersedia — menampilkan analisis otomatis untuk ${alert.ingredientName} di dalam detail kartu.`
+        );
+      }
       scrollAlertAiIntoView(alert.id);
     }
   };

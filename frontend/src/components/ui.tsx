@@ -437,8 +437,17 @@ export function InlineAlert({
     success: CheckCircle2,
   }[tone];
 
+  const alertRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (tone === 'danger' && alertRef.current && typeof alertRef.current.scrollIntoView === 'function') {
+      alertRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [tone, children]);
+
   return (
     <div
+      ref={alertRef}
       role={tone === 'danger' ? 'alert' : 'status'}
       className={`flex flex-col gap-3 rounded-[14px] border border-l-[3px] p-4 sm:flex-row sm:items-start sm:justify-between ${styles} ${className}`}
       {...rest}

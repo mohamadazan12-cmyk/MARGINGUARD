@@ -48,6 +48,7 @@ export function ProductsPage() {
     saveProductWithRecipe,
     applyProductSellingPrice,
     archiveOrDeleteProduct,
+    pushToast,
   } = useApp();
   const navigate = useNavigate();
 
@@ -152,6 +153,10 @@ export function ProductsPage() {
     e.preventDefault();
     setFormError(null);
     setSellingPriceError(null);
+    const failForm = (msg: string) => {
+      setFormError(msg);
+      pushToast('warning', msg);
+    };
 
     const sellingPrice = parseLocaleNumber(sellingPriceStr);
     const extraCost = extraCostStr.trim() === '' ? 0 : parseLocaleNumber(extraCostStr);
@@ -159,31 +164,31 @@ export function ProductsPage() {
     const targetMargin = targetMarginStr.trim() ? parseLocaleNumber(targetMarginStr) : null;
 
     if (!prodName.trim()) {
-      setFormError('Nama produk wajib diisi.');
+      failForm('Nama produk wajib diisi.');
       return;
     }
     if (!sellingPriceStr.trim() || !Number.isFinite(sellingPrice) || sellingPrice <= 0) {
       setSellingPriceError('Harga jual harus lebih dari Rp0.');
-      setFormError('Harga jual harus lebih dari Rp0.');
+      failForm('Harga jual harus lebih dari Rp0.');
       return;
     }
     if (!Number.isFinite(extraCost) || extraCost < 0) {
-      setFormError('Biaya produksi tambahan per porsi tidak boleh negatif.');
+      failForm('Biaya produksi tambahan per porsi tidak boleh negatif.');
       return;
     }
     if (assumedVol !== null && (!Number.isInteger(assumedVol) || assumedVol < 0)) {
-      setFormError('Perkiraan penjualan harian harus bilangan bulat 0 atau lebih.');
+      failForm('Perkiraan penjualan harian harus bilangan bulat 0 atau lebih.');
       return;
     }
     if (rows.length === 0) {
-      setFormError('Tambahkan minimal 1 bahan ke dalam resep.');
+      failForm('Tambahkan minimal 1 bahan ke dalam resep.');
       return;
     }
     if (
       targetMargin !== null &&
       (!Number.isFinite(targetMargin) || targetMargin < 0 || targetMargin >= 100)
     ) {
-      setFormError('Target persentase keuntungan harus di antara 0% sampai 99,99%.');
+      failForm('Target persentase keuntungan harus di antara 0% sampai 99,99%.');
       return;
     }
 
@@ -197,13 +202,13 @@ export function ProductsPage() {
     });
 
     if (parsedItems.some((i) => !Number.isFinite(i.quantity) || i.quantity <= 0)) {
-      setFormError('Semua takaran bahan dalam resep harus lebih besar dari 0.');
+      failForm('Semua takaran bahan dalam resep harus lebih besar dari 0.');
       return;
     }
 
     const uniqueIds = new Set(parsedItems.map((i) => i.ingredientId));
     if (uniqueIds.size !== parsedItems.length) {
-      setFormError(
+      failForm(
         'Bahan yang sama tidak boleh dimasukkan dua kali dalam satu resep — gabungkan takarannya.'
       );
       return;

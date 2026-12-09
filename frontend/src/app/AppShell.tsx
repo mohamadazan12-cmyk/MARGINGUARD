@@ -2,11 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  AlertCircle,
   AlertTriangle,
   Bot,
   Calculator,
+  CheckCircle2,
   ChefHat,
   ChevronRight,
+  Info,
   LayoutDashboard,
   MoreHorizontal,
   Package,
@@ -533,14 +536,37 @@ export function AppShell() {
                     : t.tone === 'success'
                       ? 'border-l-[var(--success)]'
                       : 'border-l-[var(--primary)]';
+              const ToneIcon =
+                t.tone === 'error'
+                  ? AlertCircle
+                  : t.tone === 'warning'
+                    ? AlertTriangle
+                    : t.tone === 'success'
+                      ? CheckCircle2
+                      : Info;
+              const toneIconColor =
+                t.tone === 'error'
+                  ? 'text-[var(--danger-text)]'
+                  : t.tone === 'warning'
+                    ? 'text-[var(--warning-text)]'
+                    : t.tone === 'success'
+                      ? 'text-[var(--success-text)]'
+                      : 'text-[var(--primary-text)]';
               return (
                 <div
                   key={t.id}
                   role="status"
                   data-testid="app-toast"
-                  className={`pointer-events-auto flex items-center justify-between gap-3 rounded-[14px] border border-[var(--border-strong)] border-l-[4px] bg-[var(--surface-elevated)] px-4 py-3 text-sm text-[var(--foreground)] shadow-[var(--shadow-md)] ${toneBorder}`}
+                  data-tone={t.tone}
+                  className={`pointer-events-auto flex items-center justify-between gap-2.5 rounded-[14px] border border-[var(--border-strong)] border-l-[4px] bg-[var(--surface-elevated)] px-3.5 py-3 text-[13px] text-[var(--foreground)] shadow-[var(--shadow-md)] sm:px-4 sm:text-sm ${toneBorder}`}
                 >
-                  <span className="leading-snug">{t.message}</span>
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <ToneIcon
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${toneIconColor}`}
+                      aria-hidden="true"
+                    />
+                    <span className="leading-snug">{t.message}</span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => dismissToast(t.id)}

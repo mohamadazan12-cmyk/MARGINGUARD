@@ -398,11 +398,15 @@ export function AiAnalystPage() {
     setQuestionErr(null);
     const trimmed = qText.trim();
     if (!trimmed) {
-      setQuestionErr('Masukkan pertanyaan terlebih dahulu.');
+      const msg = 'Masukkan pertanyaan terlebih dahulu.';
+      setQuestionErr(msg);
+      pushToast('warning', msg);
       return;
     }
     if (trimmed.length > 800) {
-      setQuestionErr('Pertanyaan maksimal 800 karakter.');
+      const msg = 'Pertanyaan maksimal 800 karakter.';
+      setQuestionErr(msg);
+      pushToast('warning', msg);
       return;
     }
 
@@ -425,25 +429,27 @@ export function AiAnalystPage() {
     }
 
     if (isInCooldown) {
-      setQuestionErr(
-        `Layanan AI sedang jeda sementara. Anda baru dapat menggunakan Asisten AI lagi dalam ${cooldownRemainingSec} detik.`
-      );
+      const msg = `Layanan AI sedang jeda sementara. Anda baru dapat menggunakan Asisten AI lagi dalam ${cooldownRemainingSec} detik.`;
+      setQuestionErr(msg);
+      pushToast('warning', msg);
       return;
     }
 
     if (isQuotaExhausted) {
-      setQuestionErr(
+      const msg =
         activeBusiness.mode === 'demo'
           ? 'Kuota AI Mode Demo hari ini telah habis. Anda tetap dapat menggunakan fitur analisis dan simulasi MarginGuard.'
-          : 'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.'
-      );
+          : 'Kuota AI hari ini telah habis. Anda tetap dapat menggunakan seluruh fitur utama MarginGuard.';
+      setQuestionErr(msg);
+      pushToast('warning', msg);
       return;
     }
 
     if (!canInvokeAi) {
-      setQuestionErr(
-        'Centang persetujuan pengiriman ringkasan data ke layanan AI terlebih dahulu, atau gunakan fitur analisis otomatis non-AI.'
-      );
+      const msg =
+        'Centang persetujuan pengiriman ringkasan data ke layanan AI terlebih dahulu, atau gunakan fitur analisis otomatis non-AI.';
+      setQuestionErr(msg);
+      pushToast('warning', msg);
       return;
     }
 
@@ -1131,6 +1137,7 @@ export function AiAnalystPage() {
                       onClick={() => {
                         selectAiChatSession(sess.id);
                         setHistoryOpen(false);
+                        pushToast('info', `Membuka percakapan "${sess.title}".`);
                       }}
                       data-testid={`open-chat-session-${sess.id}`}
                       className="min-w-0 flex-1 cursor-pointer text-left"

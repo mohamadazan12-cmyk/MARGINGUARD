@@ -362,7 +362,7 @@ export interface AppContextValue {
   }) => void;
   runAiAnalysis: (
     payload: AiAnalyzeRequestPayload,
-    options?: { recordInChat?: boolean }
+    options?: { recordInChat?: boolean; suppressResultToast?: boolean }
   ) => Promise<AiAnalyzeResponseDto | null>;
 
   // Profile actions
@@ -633,7 +633,13 @@ export function AppProvider({
 
   const pushToast = useCallback((tone: ToastMessage['tone'], message: string) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev.slice(-3), { id, tone, message }]);
+    setToasts((prev) => {
+      const latest = prev[prev.length - 1];
+      if (latest && latest.tone === tone && latest.message === message) {
+        return prev;
+      }
+      return [...prev.slice(-2), { id, tone, message }];
+    });
     const timerId = window.setTimeout(() => {
       toastTimersRef.current.delete(timerId);
       setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -655,6 +661,12 @@ export function AppProvider({
             setPrivacyConsents((prev) =>
               prev ? { ...prev, ai_external_processing: record } : prev
             );
+            pushToast(
+              granted ? 'success' : 'info',
+              granted
+                ? 'Persetujuan Asisten AI aktif dan tersimpan di akun Anda.'
+                : 'Persetujuan Asisten AI dinonaktifkan.'
+            );
           })
           .catch(() => {
             pushToast('error', 'Gagal menyimpan preferensi izin AI ke akun cloud.');
@@ -665,6 +677,10 @@ export function AppProvider({
         } catch {
           // Ignore storage error for consent preference
         }
+        pushToast(
+          granted ? 'success' : 'info',
+          granted ? 'Persetujuan Asisten AI diaktifkan.' : 'Persetujuan Asisten AI dinonaktifkan.'
+        );
       }
     },
     [auth?.user?.id, pushToast]
@@ -686,6 +702,12 @@ export function AppProvider({
           .upsertPrivacyConsent(auth.user.id, 'ai_chat_history', enabled)
           .then((record) => {
             setPrivacyConsents((prev) => (prev ? { ...prev, ai_chat_history: record } : prev));
+            pushToast(
+              enabled ? 'success' : 'info',
+              enabled
+                ? 'Penyimpanan riwayat percakapan AI diaktifkan.'
+                : 'Penyimpanan riwayat percakapan AI dinonaktifkan.'
+            );
           })
           .catch(() => {
             pushToast('error', 'Gagal menyimpan preferensi riwayat percakapan ke akun cloud.');
@@ -712,6 +734,12 @@ export function AppProvider({
         } catch {
           // Ignore storage error
         }
+        pushToast(
+          enabled ? 'success' : 'info',
+          enabled
+            ? 'Penyimpanan riwayat percakapan AI diaktifkan.'
+            : 'Penyimpanan riwayat percakapan AI dinonaktifkan.'
+        );
       }
     },
     [auth?.user?.id, pushToast]
@@ -1294,9 +1322,17 @@ export function AppProvider({
   const selectBusiness = useCallback(
     (businessId: string): boolean => {
       try {
+        const prevActiveId = stateRef.current.activeBusinessId;
         abortInflightForProfileSwitch();
         const next = selectBusinessState(stateRef.current, businessId);
-        return commitState(next);
+        const ok = commitState(next);
+        if (ok && businessId !== prevActiveId) {
+          const targetBiz = next.businesses.find((b) => b.id === businessId);
+          if (targetBiz) {
+            pushToast('info', `Beralih ke profil "${targetBiz.name}".`);
+          }
+        }
+        return ok;
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : 'Gagal mengganti profil.');
         return false;
@@ -2545,7 +2581,8 @@ export function AppProvider({
       loading: false,
       error: 'Permintaan analisis AI dibatalkan oleh pengguna.',
     }));
-  }, []);
+    pushToast('info', 'Permintaan Asisten AI dibatalkan.');
+  }, [pushToast]);
 
   const startNewAiChatSession = useCallback(() => {
     const bid = stateRef.current.activeBusinessId;
@@ -2563,31 +2600,36 @@ export function AppProvider({
 
       // Lazy-load paginated messages for older cloud conversations on demand (Phase 3.9 & 3.12)
       if (bid === cloudBusinessIdRef.current && cloudRepoRef.current && !sessionId.startsWith('sess-')) {
-        void cloudRepoRef.current.loadConversationMessages(sessionId, 30).then((msgs) => {
-          if (msgs.length === 0) return;
-          setAiSessionsByBusinessId((prev) => ({
-            ...prev,
-            [bid]: (prev[bid] ?? []).map((s) =>
-              s.id === sessionId
-                ? {
-                  ...s,
-                  entries: msgs.map((m) => ({
-                    id: m.id,
-                    pairId: m.pairId,
-                    role: m.role,
-                    content: m.content,
-                    response: m.response,
-                    dataFingerprint: m.dataFingerprint,
-                    createdAt: m.createdAt,
-                  })),
-                }
-                : s
-            ),
-          }));
-        });
+        void cloudRepoRef.current
+          .loadConversationMessages(sessionId, 30)
+          .then((msgs) => {
+            if (msgs.length === 0) return;
+            setAiSessionsByBusinessId((prev) => ({
+              ...prev,
+              [bid]: (prev[bid] ?? []).map((s) =>
+                s.id === sessionId
+                  ? {
+                    ...s,
+                    entries: msgs.map((m) => ({
+                      id: m.id,
+                      pairId: m.pairId,
+                      role: m.role,
+                      content: m.content,
+                      response: m.response,
+                      dataFingerprint: m.dataFingerprint,
+                      createdAt: m.createdAt,
+                    })),
+                  }
+                  : s
+              ),
+            }));
+          })
+          .catch(() => {
+            pushToast('warning', 'Gagal memuat sebagian riwayat percakapan lama dari server.');
+          });
       }
     },
-    [clearAiSession]
+    [clearAiSession, pushToast]
   );
 
   const deleteAiChatSession = useCallback(
@@ -2715,14 +2757,15 @@ export function AppProvider({
         result: input.response,
         lastRequestPayload: input.requestPayload ?? null,
       });
+      pushToast('info', 'Dijawab langsung dari data usaha Anda (tidak memotong kuota AI).');
     },
-    [appendPairToBusinessSession]
+    [appendPairToBusinessSession, pushToast]
   );
 
   const runAiAnalysis = useCallback(
     async (
       payload: AiAnalyzeRequestPayload,
-      options?: { recordInChat?: boolean }
+      options?: { recordInChat?: boolean; suppressResultToast?: boolean }
     ): Promise<AiAnalyzeResponseDto | null> => {
       // Prevent duplicate concurrent requests via double-click (Section 12 & 21)
       if (aiInflightRef.current) {
@@ -2783,6 +2826,34 @@ export function AppProvider({
           appendPairToBusinessSession(targetBizId, userEntry, assistantEntry);
         }
 
+        if (!options?.suppressResultToast) {
+          if (result.mode === 'ai_live') {
+            if (result.cacheHit) {
+              pushToast('info', 'Jawaban Asisten AI siap dari cache cepat (tidak memotong kuota).');
+            } else {
+              pushToast('success', 'Jawaban Asisten AI selesai.');
+            }
+          } else if (
+            result.fallbackReason === 'demo_session_quota_exhausted' ||
+            result.fallbackReason === 'user_daily_quota_exhausted'
+          ) {
+            pushToast(
+              'warning',
+              'Kuota AI hari ini telah habis — menampilkan Analisis Otomatis Sederhana.'
+            );
+          } else if (result.retryAfterSec && result.retryAfterSec > 0) {
+            pushToast(
+              'warning',
+              `Asisten AI sedang sibuk sementara (coba lagi dalam ${result.retryAfterSec} dtk) — menampilkan Analisis Otomatis Sederhana.`
+            );
+          } else {
+            pushToast(
+              'warning',
+              'Asisten AI belum dapat merespons — menampilkan Analisis Otomatis Sederhana.'
+            );
+          }
+        }
+
         return result;
       } catch (err) {
         if (epoch !== profileEpochRef.current || controller.signal.aborted) {
@@ -2803,10 +2874,11 @@ export function AppProvider({
           retryAfterSec,
           cooldownStartedAt: retryAfterSec ? Date.now() : undefined,
         });
+        pushToast('error', msg);
         return null;
       }
     },
-    [appendPairToBusinessSession]
+    [appendPairToBusinessSession, pushToast]
   );
 
   const dismissQuarantineNotice = useCallback(() => {

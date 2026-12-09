@@ -29,7 +29,7 @@ function categoryLabel(cat: NotificationItemDto['category'], isSim?: boolean): s
 }
 
 export function NotificationBellCenter() {
-  const { activeBusiness, cloudBusinessId } = useApp();
+  const { activeBusiness, cloudBusinessId, pushToast } = useApp();
   const auth = useOptionalAuth();
   const navigate = useNavigate();
 
@@ -144,9 +144,16 @@ export function NotificationBellCenter() {
     if (isCloudBusiness) {
       setCloudItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setCloudUnread(0);
-      void markAllNotificationsReadApi(activeBusiness.id).catch(() => {});
+      try {
+        await markAllNotificationsReadApi(activeBusiness.id);
+        pushToast('info', 'Semua notifikasi ditandai sudah dibaca.');
+      } catch {
+        pushToast('error', 'Gagal memperbarui status notifikasi di server.');
+        void refreshCloud();
+      }
     } else {
       setDemoItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      pushToast('info', 'Semua notifikasi ditandai sudah dibaca.');
     }
   };
 

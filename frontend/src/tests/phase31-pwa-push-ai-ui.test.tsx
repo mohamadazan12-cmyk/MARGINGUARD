@@ -3,9 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider, type AuthContextValue } from '../auth/AuthProvider';
 import { AppProvider } from '../app/AppProvider';
+import { AppShell } from '../app/AppShell';
 import { PwaInstallCard } from '../components/PwaInstallCard';
 import { NotificationSettingsCard } from '../components/NotificationSettingsCard';
 import { NotificationBellCenter } from '../components/NotificationBellCenter';
@@ -398,5 +399,137 @@ describe('Phase 3.1 — AI Mode Demo Quota UI (Section 9)', () => {
     expect(screen.getByTestId('ai-cooldown-banner').textContent).toMatch(/30 detik|29 detik/);
     expect((screen.getByTestId('ai-submit-btn') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId('ai-submit-btn').textContent).toMatch(/Tunggu (30|29) dtk/);
+  });
+
+  it('shows clear closure toast notifications for AI live success, rule_fallback warning, and network error', async () => {
+    vi.spyOn(apiClient, 'fetchAiHealth').mockResolvedValue({
+      enabled: true,
+      configured: true,
+      providerMode: 'gemini',
+      providerLabel: 'Google Gemini API',
+      model: 'gemini-3.5-flash-lite',
+      status: 'available',
+      providerReachable: true,
+      lastVerifiedAt: '2026-12-08T02:00:00Z',
+      lastLatencyMs: 250,
+      lastErrorCode: null,
+      message: 'Asisten AI MarginGuard aktif.',
+      dataPolicy: 'production',
+      userQuota: {
+        used: 0,
+        limit: 5,
+        remaining: 5,
+        resetAtLabel: '00.00 WIB',
+        timezone: 'Asia/Jakarta',
+        dayKey: '2026-12-08',
+        scope: 'demo_session',
+        scopeNote: 'Kuota harian khusus Mode Demo.',
+      },
+    });
+
+    const aiSpy = vi.spyOn(apiClient, 'requestAiAnalysis');
+    aiSpy.mockResolvedValueOnce({
+      mode: 'ai_live',
+      provider: 'gemini',
+      model: 'gemini-3.5-flash-lite',
+      priority: 'low',
+      summary: 'Margin usaha cukup sehat.',
+      findings: [],
+      actions: [],
+      assumptions: [],
+      limitations: [],
+      suggestedQuestions: [],
+      cacheHit: false,
+      generatedAt: '2026-12-08T02:10:00Z',
+    });
+
+    const demoState = {
+      ...createInitialAppState('2026-12-08'),
+      activeBusinessId: PUTRA_BUSINESS_ID,
+    };
+
+    const { unmount } = render(
+      <AuthProvider initialAuthOverride={{ isSupabaseConfigured: true, isAuthenticated: false }}>
+        <AppProvider repository={new MemoryRepo(demoState)} cloudRepository={null}>
+          <MemoryRouter initialEntries={['/app/asisten']}>
+            <Routes>
+              <Route path="/app" element={<AppShell />}>
+                <Route path="asisten" element={<AiAnalystPage />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </AppProvider>
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-question-input')).toBeTruthy();
+    });
+
+    // 1. Live AI success -> success toast
+    fireEvent.change(screen.getByTestId('ai-question-input'), {
+      target: { value: 'Bagaimana kondisi keuntungan saya bulan ini?' },
+    });
+    fireEvent.click(screen.getByTestId('ai-submit-btn'));
+
+    await waitFor(() => {
+      const toasts = screen.getAllByTestId('app-toast');
+      expect(
+        toasts.some(
+          (t) =>
+            t.getAttribute('data-tone') === 'success' &&
+            t.textContent?.includes('Jawaban Asisten AI selesai')
+        )
+      ).toBe(true);
+    });
+
+    // 2. Network/server error -> error toast
+    aiSpy.mockRejectedValueOnce(new Error('Koneksi ke server AI terputus.'));
+    fireEvent.change(screen.getByTestId('ai-question-input'), {
+      target: { value: 'Produk apa yang paling rawan rugi?' },
+    });
+    fireEvent.click(screen.getByTestId('ai-submit-btn'));
+
+    await waitFor(() => {
+      const toasts = screen.getAllByTestId('app-toast');
+      expect(
+        toasts.some(
+          (t) =>
+            t.getAttribute('data-tone') === 'error' &&
+            t.textContent?.includes('Koneksi ke server AI terputus.')
+        )
+      ).toBe(true);
+    });
+
+    // 3. Fallback response -> warning toast
+    aiSpy.mockResolvedValueOnce({
+      mode: 'rule_fallback',
+      provider: 'gemini',
+      priority: 'medium',
+      summary: 'Ringkasan otomatis sementara.',
+      findings: [],
+      actions: [],
+      assumptions: [],
+      limitations: [],
+      suggestedQuestions: [],
+      generatedAt: '2026-12-08T02:11:00Z',
+    });
+    fireEvent.change(screen.getByTestId('ai-question-input'), {
+      target: { value: 'Apa saran hemat biaya produksi?' },
+    });
+    fireEvent.click(screen.getByTestId('ai-submit-btn'));
+
+    await waitFor(() => {
+      const toasts = screen.getAllByTestId('app-toast');
+      expect(
+        toasts.some(
+          (t) =>
+            t.getAttribute('data-tone') === 'warning' &&
+            t.textContent?.includes('Analisis Otomatis Sederhana')
+        )
+      ).toBe(true);
+    });
+
+    unmount();
   });
 });
