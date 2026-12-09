@@ -245,21 +245,11 @@ export function BusinessProfilePage() {
               <h2 className="text-base font-semibold text-[var(--foreground)]">
                 {activeBusiness.name}
               </h2>
-              <StatusBadge
-                tone={
-                  activeBusiness.mode === 'demo'
-                    ? 'demo'
-                    : isCloudBusiness
-                      ? 'success'
-                      : 'info'
-                }
-              >
-                {activeBusiness.mode === 'demo'
-                  ? 'Mode Demo'
-                  : isCloudBusiness
-                    ? 'Usaha Saya (Cloud)'
-                    : 'Profil Lokal'}
-              </StatusBadge>
+              {activeBusiness.mode === 'demo' ? (
+                <StatusBadge tone="demo">Mode Demo</StatusBadge>
+              ) : !isCloudBusiness ? (
+                <StatusBadge tone="info">Profil Lokal</StatusBadge>
+              ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--foreground-muted)]">
               <span>{activeBusiness.type}</span>

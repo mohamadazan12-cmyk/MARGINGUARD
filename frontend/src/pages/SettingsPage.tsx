@@ -367,13 +367,11 @@ export function SettingsPage() {
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-semibold text-[var(--foreground)]">{b.name}</span>
-                    <StatusBadge tone={b.mode === 'demo' ? 'demo' : 'info'}>
-                      {b.mode === 'demo'
-                        ? 'Mode Demo'
-                        : b.id === cloudBusinessId
-                          ? 'Usaha Saya (Cloud)'
-                          : 'Profil Lokal'}
-                    </StatusBadge>
+                    {b.mode === 'demo' ? (
+                      <StatusBadge tone="demo">Mode Demo</StatusBadge>
+                    ) : b.id !== cloudBusinessId ? (
+                      <StatusBadge tone="info">Profil Lokal</StatusBadge>
+                    ) : null}
                     {b.id === activeBusiness.id && <StatusBadge tone="accent">Aktif</StatusBadge>}
                   </div>
                   <p className="mt-1 text-[var(--foreground-muted)]">
@@ -515,8 +513,7 @@ export function SettingsPage() {
           />
           <div className="space-y-1.5">
             <p className="font-semibold text-[var(--foreground)]">
-              Privasi, Penyimpanan Data &amp; Ketentuan Penggunaan AI (Versi{' '}
-              {health?.appVersion ?? '2.0.0'})
+              Privasi, Penyimpanan Data &amp; Ketentuan Penggunaan AI
             </p>
             <p>
               {isCloudAccount

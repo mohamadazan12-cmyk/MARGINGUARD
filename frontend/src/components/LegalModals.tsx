@@ -26,8 +26,8 @@ export function PrivacyPolicyModal({
           />
           <p>
             MarginGuard menjelaskan secara terbuka bagaimana data akun dan data usaha Anda disimpan,
-            dipisahkan antar akun, serta dibatasi saat menggunakan fitur Asisten AI pada versi
-            aplikasi saat ini (Versi Kebijakan 3.0.0).
+            dipisahkan antar akun, serta dibatasi saat menggunakan fitur Asisten AI pada aplikasi
+            saat ini.
           </p>
         </div>
 
