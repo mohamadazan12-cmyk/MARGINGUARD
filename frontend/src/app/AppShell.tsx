@@ -265,7 +265,7 @@ export function AppShell() {
 
         {/* Primary & Operational Navigation — Floating Capsule Rail when Collapsed (Oritics) */}
         <nav
-          className={`flex-1 overflow-y-auto ${
+          className={`mg-scrollbar-none flex-1 overflow-x-hidden overflow-y-auto ${
             sidebarCollapsed
               ? 'mg-floating-rail flex w-full flex-col items-center justify-start gap-2 px-1.5 py-2.5'
               : 'space-y-5 px-3 py-3'
@@ -664,7 +664,7 @@ export function AppShell() {
               if (e.target === e.currentTarget) setMoreOpen(false);
             }}
           >
-            <div className="mg-safe-bottom max-h-[85dvh] w-full overflow-y-auto rounded-t-[22px] border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-2.5 shadow-[var(--shadow-modal)]">
+            <div className="mg-safe-bottom mg-scrollbar-none max-h-[85dvh] w-full overflow-y-auto rounded-t-[22px] border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-2.5 shadow-[var(--shadow-modal)]">
               <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)]" aria-hidden="true" />
               <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
                 <p className="text-sm font-semibold text-[var(--foreground)]">Menu MarginGuard</p>
