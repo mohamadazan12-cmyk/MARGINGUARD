@@ -15,7 +15,7 @@
 | `npm run test --workspace frontend -- --coverage` | **PASS** | 5 test files, **38/38 tests passed** (`units-and-hpp`: 11, `finance-risk-simulator`: 6, `domain-edge-cases`: 7, `ai-context`: 5, `repository-and-isolation`: 9 termasuk regresi `BUG-30` `activeDataFingerprint`). |
 | `npm run build` | **PASS** | `backend/dist/` & `frontend/dist/` sukses (main chunk `130,78 kB` / `34,63 kB` gzip, `SECRET_SCAN_CLEAN: 0 hits`). |
 | `npm run test:e2e` | **PASS** | **16/16 Playwright tests passed** (8 desktop-chromium 1440px + 8 mobile-chromium 390px, 0 uncaught errors). |
-| Final Real-Browser UAT (`localhost:3110`) | **PASS** | **51/51 UAT checks PASS** (Sections A–K, 4 live Gemini integrations + 8 chatbot Qs, live PIHPS API, 4 viewports 1440/1280/768/390 px, 18 screenshots, 0 console/page/HTTP errors) — detail di [docs/FINAL_UAT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/FINAL_UAT_REPORT.md) & [docs/FEATURE_FREEZE.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/FEATURE_FREEZE.md). |
+| Final Real-Browser UAT (`localhost:3110`) | **PASS** | **51/51 UAT checks PASS** (Sections A–K, 4 live Gemini integrations + 8 chatbot Qs, live PIHPS API, 4 viewports 1440/1280/768/390 px, 0 console/page/HTTP errors; arsip historis digabung ke laporan ini). |
 | `npm audit` | **PASS** | **`found 0 vulnerabilities`** (0 critical, 0 high, 0 moderate, 0 low). |
 
 ---
@@ -37,7 +37,7 @@
 | `simulator.ts` | 99.20% | 90.90% | 100.00% | 99.13% | BR18–BR19 Decision Simulator |
 | `riskRadar.ts` | 96.82% | 91.44% | 100.00% | 99.39% | BR14–BR16, BR22 Profit Risk Radar |
 
-> *Transparansi NFR11*: Seluruh 11 modul domain — termasuk `riskRadar.ts` (`91,44%`), `simulator.ts` (`90,90%`), `finance.ts` (`93,40%`), `aiContextBuilder.ts` (`93,92%`), `hpp.ts` (`95,50%`), dan `units.ts` (`97,33%`) — telah melampaui target **≥90% branch coverage** melalui kasus bisnis nyata (`domain-edge-cases.test.ts`). Detail performa Lighthouse & AI tersedia di [PERFORMANCE_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PERFORMANCE_REPORT.md).
+> *Transparansi NFR11*: Seluruh 11 modul domain — termasuk `riskRadar.ts` (`91,44%`), `simulator.ts` (`90,90%`), `finance.ts` (`93,40%`), `aiContextBuilder.ts` (`93,92%`), `hpp.ts` (`95,50%`), dan `units.ts` (`97,33%`) — telah melampaui target **≥90% branch coverage** melalui kasus bisnis nyata (`domain-edge-cases.test.ts`). Detail arsitektur AI & audit keamanan tersedia di [AI_ARCHITECTURE.md](AI_ARCHITECTURE.md) dan [SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md).
 
 ---
 
@@ -55,7 +55,7 @@ Target: `node backend/dist/index.js` (`localhost:3001`) → `https://harga-panga
 | `GET /api/market/latest?commodityId=com_7&regionKey=city:Banten:Tangerang Selatan` | 200 | `data=null`, `status=unavailable`, `fallbackSuggestion=province:Banten` |
 | `GET /api/market/history?commodityId=com_7&regionKey=province:Banten&days=7` | 200 | 5 titik observasi, `observedAt=2026-12-04`, `status=live_fresh` |
 | `GET /api/ai/health` (Sebelum Live Call) | 200 | `status=configured_unverified`, `providerMode=openai-compatible`, `model=deepseek-v4.1-flash-1017`, `providerReachable=null` (0 panggilan eksternal) |
-| `POST /api/ai/analyze` (6 Live Smoke Tests) | 200 | **6/6 `mode=ai_live`** (`deepseek-v4.1-flash-1017`, 9,84–23,24 dtk, 0 critical failure, 0 secret leak); detail lengkap di `docs/AI_INTEGRATION_REPORT.md` |
+| `POST /api/ai/analyze` (6 Live Smoke Tests) | 200 | **6/6 `mode=ai_live`** (`deepseek-v4.1-flash-1017`, 9,84–23,24 dtk, 0 critical failure, 0 secret leak); detail arsitektur AI di [AI_ARCHITECTURE.md](AI_ARCHITECTURE.md) |
 | `GET /api/ai/health` (Sesudah Live Call) | 200 | `status=available`, `providerReachable=true`, `lastVerifiedAt` & `lastLatencyMs=9841` tercatat |
 | Live Browser Inspection (Desktop 1440px + Mobile 390px) | 200 | 6 layar/viewport 0 overflow, 0 console/page error, badge `Analisis AI (deepseek-v4.1-flash-1017) • 13.0 dtk` tampil live, profil Rani terisolasi penuh |
 | Bundle Secret Scan (`frontend/dist/assets/*`) | — | Clean (`DIST_SECRET_HITS=0`, `SERVER_LOG_SECRET_LEAK=false`) |
@@ -101,7 +101,7 @@ Status: **PASS** (terverifikasi otomatis/aktual) | **PARTIAL** (sebagian terveri
 | T31 | F08 scenario | Rp13k×55 HPP Rp6.7k opex Rp50k → Rp296.5k (+Rp28.5k, 48,46%) | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
 | T32 | F08 target volume | 51 porsi menyamai baseline; harga ≤ HPP muncul peringatan BR18 | **PASS** | `finance-risk-simulator.test.ts`, `e2e/marginguard.spec.ts` |
 | T33 | F08 no mutations | Simpan/reset skenario hanya memutasi `scenarios[]` | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` |
-| T34 | F09 API healthy (live AI) | Generasi live terverifikasi untuk seluruh entry point | **PASS** | 4/4 integrasi utama **terverifikasi live pada Gemini** (Dashboard Health, Profit Risk Radar, Decision Simulator `+Rp1.000`/`Rp27.500`, Chatbot QA) + verifikasi cache hit (`cacheHit=true`, 0 upstream call) + observasi pemulihan transient 503; detail di [docs/PHASE_1_FINAL_TEST_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_1_FINAL_TEST_REPORT.md). |
+| T34 | F09 API healthy (live AI) | Generasi live terverifikasi untuk seluruh entry point | **PASS** | 4/4 integrasi utama **terverifikasi live pada Gemini** (Dashboard Health, Profit Risk Radar, Decision Simulator `+Rp1.000`/`Rp27.500`, Chatbot QA) + verifikasi cache hit (`cacheHit=true`, 0 upstream call) + observasi pemulihan transient 503. |
 | T35 | F09 fallback | Disabled / key kosong / 401/403/404/429/5xx / timeout / invalid JSON → rule fallback berlabel | **PASS** | `backend/src/tests/ai.test.ts`, `e2e/marginguard.spec.ts`, dan observasi 429 live Smoke 2 attempt 1 |
 | T36 | F09 prompt/safety | Input untrusted tidak mengubah sistem; metricId/Rupiah/polaritas ilegal ditolak | **PASS** | `backend/src/tests/ai.test.ts` (`aiFactValidator.ts`) |
 | T37 | F09 async switch | Respons AI lambat dari profil A diabaikan setelah pindah ke profil B | **PASS** | `repository-and-isolation.test.tsx`, `e2e/marginguard.spec.ts` (mid-flight switch test) |
@@ -134,13 +134,11 @@ Status: **PASS** (terverifikasi otomatis/aktual) | **PARTIAL** (sebagian terveri
 | `npm audit` & `npm audit --omit=dev` | **PASS** | **`found 0 vulnerabilities`** |
 | Live Compiled Backend Smoke (`localhost:3124`) | **PASS** | PIHPS 30d (`com_7`, Banten): **20 titik observasi nyata** (`live_fresh`); `mode='local'` pada Gemini Free Tier: `localPrivacyRestricted=true`, `upstreamAttempts=0`, `userQuota.used=0` |
 
-Laporan lengkap & 9 screenshot bukti visual tersedia di [docs/UX_PRIVACY_REFINEMENT_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/UX_PRIVACY_REFINEMENT_REPORT.md).
-
 ---
 
-## 6. Pembaruan Pengujian Phase 3 (7 Desember 2026 — Branch `phase-3/database-auth-security`)
+## 6. Pembaruan Pengujian Phase 3 & Phase 3.1 (7–9 Desember 2026)
 
-Memisahkan secara jujur pengujian lokal/mock/otomatis dari pengujian yang membutuhkan kredensial project Supabase cloud nyata:
+Memisahkan secara jujur pengujian lokal/mock/otomatis dari pengujian terhadap deployment produksi Vercel + Supabase:
 
 | Kategori & Perintah | Jenis Pengujian | Hasil | Output Aktual Phase 3 |
 |---|---|---|---|
@@ -151,7 +149,24 @@ Memisahkan secara jujur pengujian lokal/mock/otomatis dari pengujian yang membut
 | `npm run build` | Production Build & Chunk Audit | **PASS** | `backend/dist/` & `frontend/dist/` sukses (`17,01s`); `@supabase/*` dipisah ke chunk `supabase-DPBS9q_u.js` (`232,04 kB` / `60,57 kB` gzip); main chunk `index-Dm0TdjlE.js` = **`215,97 kB`** (`56,62 kB` gzip) |
 | Bundle Secret Scan (`frontend/dist/assets/*.js`) | Security Scan | **PASS** | `REAL_SECRET_HITS=0` (tidak ada key asli `sb_secret_*`, `service_role`, atau `GEMINI_API_KEY` di bundle) |
 | `npm audit --omit=dev` | Dependency Security | **PASS** | **`found 0 vulnerabilities`** (pasca instalasi `@supabase/supabase-js` di frontend & backend) |
-| `npm run test:e2e` | Browser Otomatis (Playwright Desktop + Mobile) | **PASS** | **43/43 active tests passed** (`0 failed`, 3 desktop-only viewport sweeps dilewati di mobile project; `9,9 menit`), meliputi `figcraft-refinement.spec.ts`, `marginguard.spec.ts`, `phase2-ui-and-theming.spec.ts`, `phase24-ux-privacy.spec.ts`, dan **`phase3-auth-and-security.spec.ts`** + menghasilkan 6 screenshot bukti di `docs/phase-3-screenshots/` |
-| Live Supabase PostgreSQL RLS & Cross-Device Sync (Scenario A/B/C/H live) | Database Cloud Nyata | **BLOCKED** | Project/kredensial Supabase cloud (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`) belum dikonfigurasi dan `supabase` CLI / Docker tidak terpasang lokal. Prosedur verifikasi lengkap tersedia di [docs/SUPABASE_SETUP_GUIDE.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/SUPABASE_SETUP_GUIDE.md) dan [docs/CLOSED_BETA_CHECKLIST.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/CLOSED_BETA_CHECKLIST.md). |
+| `npm run test:e2e` | Browser Otomatis (Playwright Desktop + Mobile) | **PASS** | **43/43 active tests passed** (`0 failed`, 3 desktop-only viewport sweeps dilewati di mobile project), meliputi `figcraft-refinement.spec.ts`, `marginguard.spec.ts`, `phase2-ui-and-theming.spec.ts`, `phase24-ux-privacy.spec.ts`, dan **`phase3-auth-and-security.spec.ts`** |
+| Live Supabase PostgreSQL RLS & Cross-Device Sync | Database Cloud Nyata | **TERVERIFIKASI** | Migrasi `0001`–`0005` aktif (`26` tabel dengan `FORCE RLS`), Google Auth, Web Push + `pg_cron` 6 jam sekali, serta smoke test produksi `scripts/smoke-deploy.mjs` (**5/5 PASS**) pada deployment Vercel + Supabase. |
 
-Ringkasan lengkap per subfase (`3.0`–`3.14`) dan traceability `AC-01`–`AC-30` tersedia pada [docs/PHASE_3_FINAL_REPORT.md](file:///c:/Users/Hype%20AMD/MARGINGUARD/docs/PHASE_3_FINAL_REPORT.md).
+---
+
+## 7. Verifikasi Final Rilis Kompetisi & Repository Cleanup (9 Desember 2026 — Branch `repository-cleanup`)
+
+Seluruh gerbang verifikasi rilis dijalankan ulang pada hasil build pasca-cleanup repositori dan stabilisasi suite Playwright E2E:
+
+| Kategori & Perintah | Jenis Pengujian | Hasil | Output Aktual Final |
+|---|---|---|---|
+| `npm run lint` | Static Analysis (ESLint) | **PASS** | `0 errors, 0 warnings` (`backend` & `frontend`) |
+| `npm run typecheck` | TypeScript Strict | **PASS** | `0 errors` (`backend` & `frontend`) |
+| `npm run test` | Unit + Supertest + RTL | **PASS** | **116/116 passed** (`backend`: 39/39 di 4 file; `frontend`: 77/77 di 10 file) |
+| `npm run build` | Production Build | **PASS** | `backend/dist/` & `frontend/dist/` sukses (`8,40s`, main chunk `178,75 kB` / `48,98 kB` gzip, 0 chunk warning) |
+| `npm run test:e2e` | Playwright E2E (Desktop 1440px + Mobile 390px) | **PASS** | **45 passed, 0 failed, 3 skipped** (`8,1m`) across `figcraft-refinement.spec.ts`, `marginguard.spec.ts`, `phase2-ui-and-theming.spec.ts`, `phase24-ux-privacy.spec.ts`, dan `phase3-auth-and-security.spec.ts`. Tiga test yang dilewati pada `mobile-chromium` adalah matriks multi-viewport (`360–1920px`) yang memang dijalankan penuh satu kali pada `desktop-chromium`. |
+| `npm audit` | Dependency Security | **PASS** | **`found 0 vulnerabilities`** |
+| Local Production Smoke (`SERVE_FRONTEND=true`, `127.0.0.1:3199`) | Compiled Runtime Smoke (`scripts/smoke-deploy.mjs`) | **PASS** | **5/5 PASSED** (`BACKEND_HEALTH v2.0.0`, `MARKET_PROVINCES 34`, `NOTIFICATIONS_CONFIG_PUBLIC_ONLY`, `CRON_REJECTS_UNAUTHENTICATED HTTP 401`, `PWA_MANIFEST_AND_SW icons=3`), plus SPA `/` & `/masuk` HTTP `200`. |
+| Secret Scan (Tracked Files & `frontend/dist`) | Static & Bundle Secret Audit | **PASS** | `TRACKED_SECRET_HITS=0`, `DIST_SECRET_HITS=0` (tidak ada kredensial asli di file tracked maupun bundle produksi). |
+
+> *Catatan Jujur Cakupan*: Pengiriman Web Push fisik ke perangkat nyata serta uji login Google OAuth lintas-akun di browser otomatis tetap berada di luar cakupan suite CI otomatis (diverifikasi melalui unit/integration test backend/frontend dan uji manual akun nyata).

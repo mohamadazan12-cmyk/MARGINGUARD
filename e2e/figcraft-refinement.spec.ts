@@ -1,4 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+async function dismissVisibleToasts(page: Page) {
+  const closeBtns = page.locator('[data-testid="app-toast"] button[aria-label="Tutup notifikasi"]');
+  while ((await closeBtns.count()) > 0) {
+    await closeBtns.first().click();
+  }
+}
+
+async function scrollIntoViewClear(locator: Locator) {
+  await locator.evaluate((el) => {
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+  });
+}
 
 test.describe('MarginGuard — FigCraft Functional Fix & UX Refinement E2E Regressions', () => {
   test.beforeEach(async ({ page }) => {
@@ -215,11 +228,24 @@ test.describe('MarginGuard — FigCraft Functional Fix & UX Refinement E2E Regre
     ).toBeVisible();
 
     await page.getByTestId('btn-ai-compare-scenario').click();
+    await expect(page.getByTestId('ai-result-card')).toBeVisible();
+    await expect(page.getByTestId('ai-result-details')).toHaveCount(0);
     await expect(page.getByText('Buka Halaman Terkait')).toHaveCount(0);
+
+    // Expand collapsed "Lihat Lebih Lanjut" section before invoking verified AI actions
+    await dismissVisibleToasts(page);
+    await scrollIntoViewClear(page.getByTestId('ai-toggle-detail-btn'));
+    await page.getByTestId('ai-toggle-detail-btn').click();
+    await expect(page.getByTestId('ai-result-details')).toBeVisible();
+
     // Same-page action scrolls & shows closure toast instead of doing nothing!
+    await scrollIntoViewClear(page.getByTestId('ai-action-btn-open_scenario'));
     await page.getByTestId('ai-action-btn-open_scenario').click();
     await expect(page.getByTestId('app-toast-stack')).toContainText('Simulasi Bisnis');
+    await dismissVisibleToasts(page);
+
     // Cross-page action navigates to Ingredients page cleanly!
+    await scrollIntoViewClear(page.getByTestId('ai-action-btn-open_ingredients'));
     await page.getByTestId('ai-action-btn-open_ingredients').click();
     await expect(page).toHaveURL(/\/app\/bahan$/);
 
@@ -232,6 +258,8 @@ test.describe('MarginGuard — FigCraft Functional Fix & UX Refinement E2E Regre
     );
 
     await page.getByTestId('ai-question-input').fill('Bagaimana kondisi usaha saya hari ini?');
+    await dismissVisibleToasts(page);
+    await scrollIntoViewClear(page.getByTestId('ai-submit-btn'));
     await page.getByTestId('ai-submit-btn').click();
     await expect(page.getByTestId('ai-quota-counter')).toContainText('2/20 pesan');
 

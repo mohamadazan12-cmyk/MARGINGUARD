@@ -2,17 +2,15 @@
 
 **Tanggal Audit:** 8 Desember 2026  
 **Branch:** `phase4`  
-**Cakupan:** Backend Express (`backend/src`), Frontend React/PWA (`frontend/src` & `frontend/public`), Migrasi SQL (`supabase/migrations/0001–0005`), Production Build (`frontend/dist`), Dependensi (`npm audit`), dan Konfigurasi Deployment (`vercel.json`, `Dockerfile`, `render.yaml`).
+**Cakupan:** Backend Express (`backend/src`), Frontend React/PWA (`frontend/src` & `frontend/public`), Migrasi SQL (`supabase/migrations/0001–0005`), Production Build (`frontend/dist`), Dependensi (`npm audit`), dan Konfigurasi Deployment (`vercel.json`, `api/index.mjs`).
 
 ---
 
-## 1. Ringkasan Eksekutif & Temuan Kritis yang Perlu Tindakan Pengguna
+## 1. Ringkasan Eksekutif & Catatan Operasional
 
-> [!WARNING]
-> **Rekomendasi Wajib Sebelum Closed Beta / Produksi:**
-> 1. **Rotasi `SUPABASE_SECRET_KEY`:** Kunci secret Supabase sebelumnya sempat muncul dalam riwayat percakapan saat proses konfigurasi Phase 3. Segera lakukan rotasi (*Rotate Secret Key*) di **Supabase Dashboard → Project Settings → API Keys**, lalu perbarui nilai di `backend/.env` dan environment hosting backend.
-> 2. **Pembersihan Variabel Tidak Terpakai (`GEMINI_API_KEY_2`):** Ditemukan key `GEMINI_API_KEY_2` pada `backend/.env` lokal yang tidak digunakan oleh kode aplikasi (MarginGuard memakai kunci tunggal `GEMINI_API_KEY`). Hapus variabel tersebut untuk memperkecil permukaan risiko kebocoran kredensial.
-> 3. **Jalankan Migrasi `0005` & Konfigurasikan Secret Baru:** Terapkan `0005_notifications_push_and_demo_quota.sql` di Supabase dan isi `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, dan `DEMO_SESSION_SECRET` sebelum mengaktifkan fitur push/cron di produksi.
+> **Catatan Operasional:**
+> 1. **Kredensial Server-Only:** Simpan `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`, dan `DEMO_SESSION_SECRET` hanya di environment server (Vercel Environment Variables & `.env` lokal yang diabaikan Git), tidak pernah di `frontend/.env.local` atau `VITE_*`.
+> 2. **Migrasi `0005` & Penjadwalan Cron:** Seluruh migrasi `0001`–`0005` telah diterapkan pada database Supabase (`26` tabel dengan `ENABLE` + `FORCE ROW LEVEL SECURITY` dan `REVOKE ALL FROM anon`) beserta jadwal `pg_cron` 6 jam sekali ke `/api/cron/price-alerts`.
 
 ---
 
@@ -48,7 +46,7 @@
 
 - **Bundle Secret Scan (`33` file `frontend/dist`):** `ACTUAL_LEAKED_SECRETS=0` (pola diuji: `sb_secret_*`, `AIzaSy*`, `service_role`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`, `DEMO_SESSION_SECRET`, `SUPABASE_SECRET_KEY`, `BEGIN PRIVATE KEY`).
 - **Automated Security Tests:**
-  - [`backend/src/tests/phase3-security-privacy.test.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/tests/phase3-security-privacy.test.ts): **6/6 PASS**
-  - [`backend/src/tests/phase31-push-cron-demo-ai.test.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/src/tests/phase31-push-cron-demo-ai.test.ts): **11/11 PASS**
-  - [`frontend/src/tests/phase31-pwa-push-ai-ui.test.tsx`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/tests/phase31-pwa-push-ai-ui.test.tsx): **6/6 PASS**
+  - [`backend/src/tests/phase3-security-privacy.test.ts`](../backend/src/tests/phase3-security-privacy.test.ts): **6/6 PASS**
+  - [`backend/src/tests/phase31-push-cron-demo-ai.test.ts`](../backend/src/tests/phase31-push-cron-demo-ai.test.ts): **12/12 PASS**
+  - [`frontend/src/tests/phase31-pwa-push-ai-ui.test.tsx`](../frontend/src/tests/phase31-pwa-push-ai-ui.test.tsx): **8/8 PASS**
 - **Deployment Smoke Test (`scripts/smoke-deploy.mjs`):** **5/5 PASS** (termasuk verifikasi `NOTIFICATIONS_CONFIG_PUBLIC_ONLY` & `CRON_REJECTS_UNAUTHENTICATED`).

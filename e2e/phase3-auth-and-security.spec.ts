@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/phase-3-screenshots');
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results/phase-3-screenshots');
 
 test.describe('Phase 3 — Google OAuth Welcome Card, Dual Mode Landing, Privacy Disclosures & Responsive QA', () => {
   test.beforeAll(() => {

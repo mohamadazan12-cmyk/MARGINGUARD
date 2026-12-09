@@ -24,12 +24,12 @@ Panduan ini disusun untuk menyiapkan database cloud, autentikasi, dan Row Level 
    - **Secret key** (`sb_secret_...` atau legacy `service_role` key) → **HANYA untuk `backend/.env`** (dibutuhkan untuk endpoint hapus akun terotorisasi dan RPC kuota AI atomik).
 
 ## Langkah 5 — Isi Environment Variables Lokal
-1. **Frontend:** Salin [`frontend/.env.example`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/.env.example) menjadi `frontend/.env.local` lalu isi:
+1. **Frontend:** Salin [`frontend/.env.example`](../frontend/.env.example) menjadi `frontend/.env.local` lalu isi:
    ```env
    VITE_SUPABASE_URL=https://<project-ref>.supabase.co
    VITE_SUPABASE_PUBLISHABLE_KEY=<publishable_atau_anon_key>
    ```
-2. **Backend:** Pastikan `backend/.env` (lihat template [`backend/.env.example`](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/.env.example)) berisi:
+2. **Backend:** Pastikan `backend/.env` (lihat template [`backend/.env.example`](../backend/.env.example)) berisi:
    ```env
    SUPABASE_URL=https://<project-ref>.supabase.co
    SUPABASE_PUBLISHABLE_KEY=<publishable_atau_anon_key>
@@ -43,10 +43,10 @@ Panduan ini disusun untuk menyiapkan database cloud, autentikasi, dan Row Level 
 
 ## Langkah 6 — Jalankan SQL Migrations Secara Berurutan
 Buka **SQL Editor** di Supabase Dashboard, lalu jalankan isi 3 file berikut **persis sesuai urutan**:
-1. [`supabase/migrations/0001_initial_schema.sql`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0001_initial_schema.sql)
-2. [`supabase/migrations/0002_rls_policies.sql`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0002_rls_policies.sql)
-3. [`supabase/migrations/0003_atomic_rpc_functions.sql`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0003_atomic_rpc_functions.sql)
-4. [`supabase/migrations/0004_service_role_grants.sql`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0004_service_role_grants.sql) *(hak baca/tulis eksplisit untuk backend `service_role` pada proyek Supabase terbaru)*
+1. [`supabase/migrations/0001_initial_schema.sql`](../supabase/migrations/0001_initial_schema.sql)
+2. [`supabase/migrations/0002_rls_policies.sql`](../supabase/migrations/0002_rls_policies.sql)
+3. [`supabase/migrations/0003_atomic_rpc_functions.sql`](../supabase/migrations/0003_atomic_rpc_functions.sql)
+4. [`supabase/migrations/0004_service_role_grants.sql`](../supabase/migrations/0004_service_role_grants.sql) *(hak baca/tulis eksplisit untuk backend `service_role` pada proyek Supabase terbaru)*
 
 *(Jika Anda memasang Supabase CLI, Anda juga dapat menjalankan `supabase link --project-ref <ref>` lalu `supabase db push`.)*
 

@@ -50,7 +50,7 @@ Dokumen ini menjelaskan arsitektur, konfigurasi VAPID, keamanan anti-SSRF, priva
    CRON_SECRET=<string_acak_minimal_32_karakter>
    DEMO_SESSION_SECRET=<string_acak_minimal_32_karakter>
    ```
-3. Pastikan migrasi [`supabase/migrations/0005_notifications_push_and_demo_quota.sql`](file:///c:/Users/Hype%20AMD/MARGINGUARD/supabase/migrations/0005_notifications_push_and_demo_quota.sql) sudah dijalankan pada Supabase SQL Editor.
+3. Pastikan migrasi [`supabase/migrations/0005_notifications_push_and_demo_quota.sql`](../supabase/migrations/0005_notifications_push_and_demo_quota.sql) sudah dijalankan pada Supabase SQL Editor.
 
 ---
 
