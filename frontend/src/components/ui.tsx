@@ -325,7 +325,7 @@ export function KpiCard({
   return (
     <div
       data-testid={testId}
-      className={`flex flex-col justify-between rounded-[20px] border bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] transition-colors duration-150 ${
+      className={`flex flex-col justify-between rounded-[20px] border bg-[var(--surface)] p-4 sm:p-5 shadow-[var(--shadow-sm)] transition-colors duration-150 ${
         emphasized
           ? 'border-[var(--primary-soft-border)] ring-1 ring-[var(--primary-soft)]'
           : 'border-[var(--border)]'
@@ -590,10 +590,13 @@ export function Modal({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`flex max-h-[90dvh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-t-[22px] border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-[var(--shadow-modal)] outline-none sm:rounded-[20px]`}
+        className={`flex max-h-[92dvh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-t-[24px] border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-[var(--shadow-modal)] outline-none sm:max-h-[90dvh] sm:rounded-[20px]`}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-4">
-          <h2 className="text-base font-semibold tracking-tight text-[var(--foreground)]">
+        <div className="flex shrink-0 justify-center pt-2.5 sm:hidden" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-[var(--border-strong)]" />
+        </div>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 sm:px-5 sm:py-4">
+          <h2 className="text-[15px] font-semibold tracking-tight text-[var(--foreground)] sm:text-base">
             {title}
           </h2>
           <button
@@ -605,7 +608,9 @@ export function Modal({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+        <div className="mg-scrollbar-none min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:p-5">
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -630,19 +635,21 @@ export function PageHeader({
   return (
     <header className="flex flex-col gap-3 pb-1 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-[1.45rem] font-semibold tracking-[-0.03em] text-[var(--foreground)] sm:text-[1.75rem] sm:leading-tight">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-[1.35rem] leading-snug font-semibold tracking-[-0.03em] text-[var(--foreground)] sm:text-[1.75rem] sm:leading-tight">
             {title}
           </h1>
           {chips && <div className="flex flex-wrap items-center gap-1.5">{chips}</div>}
         </div>
         {subtitle && (
-          <p className="max-w-3xl text-[13.5px] leading-relaxed text-[var(--foreground-muted)] sm:text-sm">
+          <p className="max-w-3xl text-[13px] leading-relaxed text-[var(--foreground-muted)] sm:text-sm">
             {subtitle}
           </p>
         )}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">{actions}</div>
+      )}
     </header>
   );
 }

@@ -463,7 +463,7 @@ export function AppShell() {
         )}
 
         {/* Compact Mobile Top Header (Design 1 Signature Chrome) */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3.5 lg:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)]/92 px-3.5 backdrop-blur-md lg:hidden">
           <button
             type="button"
             onClick={() => navigate(auth?.isAuthenticated ? '/app' : '/')}
@@ -522,7 +522,7 @@ export function AppShell() {
           <div
             aria-live="polite"
             data-testid="app-toast-stack"
-            className="pointer-events-none fixed bottom-20 left-3.5 right-3.5 z-50 flex flex-col gap-2 sm:left-auto sm:right-5 sm:w-full sm:max-w-md lg:bottom-5"
+            className="pointer-events-none fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-3.5 right-3.5 z-50 flex flex-col gap-2 sm:left-auto sm:right-5 sm:w-full sm:max-w-md lg:bottom-5"
           >
             {toasts.map((t) => {
               const toneBorder =
@@ -556,7 +556,7 @@ export function AppShell() {
         )}
 
         {/* Full-Width Proportional Workspace Container */}
-        <main className="mx-auto w-full max-w-[1680px] flex-1 space-y-5 px-4 py-5 pb-24 sm:px-6 lg:px-7 lg:py-6 lg:pb-10 xl:px-9">
+        <main className="mx-auto w-full max-w-[1680px] flex-1 space-y-4 px-3.5 py-4 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:space-y-5 sm:px-6 sm:py-5 lg:px-7 lg:py-6 lg:pb-10 xl:px-9">
           {quarantinedNotice && (
             <InlineAlert
               tone="warning"
@@ -598,7 +598,7 @@ export function AppShell() {
       {/* Mobile Bottom Navigation — max 5 items with safe-area padding */}
       <nav
         aria-label="Navigasi bawah mobile"
-        className="mg-safe-bottom fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--surface)] lg:hidden"
+        className="mg-safe-bottom fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md lg:hidden"
       >
         {MOBILE_PRIMARY_TABS.map((item) => {
           const Icon = item.icon;
@@ -609,7 +609,7 @@ export function AppShell() {
               to={item.to}
               end={item.to === '/app'}
               className={({ isActive }) =>
-                `relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition-colors ${
+                `relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10.5px] font-medium transition-transform active:scale-95 ${
                   isActive
                     ? 'font-semibold text-[var(--primary-text)]'
                     : 'text-[var(--foreground-muted)]'
@@ -624,10 +624,16 @@ export function AppShell() {
                       className="absolute inset-x-4 top-0 h-[2.5px] rounded-full bg-[var(--primary)]"
                     />
                   )}
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  <span
+                    className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                      isActive ? 'bg-[var(--primary-soft)]' : ''
+                    }`}
+                  >
+                    <Icon className="h-[19px] w-[19px]" aria-hidden="true" />
+                  </span>
                   <span className="truncate">{item.shortLabel}</span>
                   {showDot && (
-                    <span className="absolute right-3 top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[10px] font-bold text-white tabular-nums">
+                    <span className="absolute right-3 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[10px] font-bold text-white tabular-nums">
                       {unreadAlertCount}
                     </span>
                   )}
@@ -641,11 +647,17 @@ export function AppShell() {
           onClick={() => setMoreOpen(true)}
           aria-expanded={moreOpen}
           aria-label="Menu navigasi lainnya"
-          className={`flex min-h-[56px] cursor-pointer flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium ${
+          className={`flex min-h-[58px] cursor-pointer flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10.5px] font-medium transition-transform active:scale-95 ${
             moreOpen ? 'font-semibold text-[var(--primary-text)]' : 'text-[var(--foreground-muted)]'
           }`}
         >
-          <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+          <span
+            className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+              moreOpen ? 'bg-[var(--primary-soft)]' : ''
+            }`}
+          >
+            <MoreHorizontal className="h-[19px] w-[19px]" aria-hidden="true" />
+          </span>
           <span>Lainnya</span>
         </button>
       </nav>

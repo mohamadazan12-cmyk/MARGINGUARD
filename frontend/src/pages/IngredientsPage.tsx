@@ -401,11 +401,11 @@ export function IngredientsPage() {
       />
 
       {/* Pill Filter Tabs + Search Bar (Hybrid Design 1 + Oritics) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
         <div
           role="group"
           aria-label="Filter jenis pemantauan bahan"
-          className="flex flex-wrap items-center gap-1.5"
+          className="mg-scrollbar-none flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:w-auto sm:flex-wrap"
         >
           {(
             [
@@ -421,7 +421,7 @@ export function IngredientsPage() {
               aria-pressed={mappingFilter === val}
               data-testid={val === 'purchases' ? 'tab-purchase-history' : undefined}
               onClick={() => setMappingFilter(val)}
-              className={`min-h-[36px] cursor-pointer rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                 mappingFilter === val
                   ? 'border-[var(--nav-active-bg)] bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[var(--shadow-xs)]'
                   : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
@@ -432,7 +432,7 @@ export function IngredientsPage() {
           ))}
         </div>
 
-        <div className="relative min-w-[200px] max-w-xs flex-1">
+        <div className="relative w-full sm:min-w-[200px] sm:max-w-xs sm:flex-1">
           <Search
             className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-[var(--foreground-subtle)]"
             aria-hidden="true"
@@ -457,12 +457,12 @@ export function IngredientsPage() {
       {mappingFilter === 'purchases' ? (
         <div className="space-y-4" data-testid="purchase-history-section">
           {/* Period Filter Bar: Hari ini | 7 Hari | 30 Hari | Kustom */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
               <div
                 role="group"
                 aria-label="Filter periode riwayat pembelian"
-                className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]"
+                className="mg-scrollbar-none flex w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)] sm:inline-flex sm:w-auto"
               >
                 {(
                   [
@@ -478,7 +478,7 @@ export function IngredientsPage() {
                     aria-pressed={purchasePreset === val}
                     data-testid={`purchase-period-${val}`}
                     onClick={() => setPurchasePreset(val)}
-                    className={`min-h-[32px] cursor-pointer rounded-full px-3 text-xs font-medium transition-colors ${
+                    className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors sm:min-h-[32px] ${
                       purchasePreset === val
                         ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
                         : 'text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
@@ -490,21 +490,21 @@ export function IngredientsPage() {
               </div>
 
               {purchasePreset === 'custom' && (
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--foreground-muted)]">
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 text-xs text-[var(--foreground-muted)] sm:flex">
                   <input
                     aria-label="Tanggal mulai pembelian"
                     type="date"
                     value={purchaseCustomStart}
                     onChange={(e) => setPurchaseCustomStart(e.target.value)}
-                    className="mg-input w-auto px-2.5 py-1.5 text-xs"
+                    className="mg-input px-2.5 py-1.5 text-xs sm:w-auto"
                   />
-                  <span>–</span>
+                  <span className="text-center">–</span>
                   <input
                     aria-label="Tanggal akhir pembelian"
                     type="date"
                     value={purchaseCustomEnd}
                     onChange={(e) => setPurchaseCustomEnd(e.target.value)}
-                    className="mg-input w-auto px-2.5 py-1.5 text-xs"
+                    className="mg-input px-2.5 py-1.5 text-xs sm:w-auto"
                   />
                 </div>
               )}
@@ -595,67 +595,110 @@ export function IngredientsPage() {
 
               {showPurchaseTable && (
                 <div
-                  className="overflow-x-auto border-t border-[var(--border-subtle)] pt-3"
+                  className="border-t border-[var(--border-subtle)] pt-3"
                   data-testid="purchase-history-table"
                 >
-                  <table className="w-full min-w-[660px] text-left text-xs">
-                    <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
-                      <tr>
-                        <th className="py-2 pr-3 font-medium">Tanggal</th>
-                        <th className="py-2 pr-3 font-medium">Bahan</th>
-                        <th className="py-2 pr-3 font-medium">Jumlah</th>
-                        <th className="py-2 pr-3 font-medium">Harga Satuan</th>
-                        <th className="py-2 pr-3 font-medium">Total Bayar</th>
-                        <th className="py-2 pr-3 font-medium">Pemasok &amp; Bayar</th>
-                        <th className="py-2 text-right font-medium">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
-                      {filteredPurchases.map((p) => {
-                        const unitPrice = p.quantity > 0 ? Math.round(p.totalRp / p.quantity) : 0;
-                        return (
-                          <tr key={p.id}>
-                            <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
-                              {formatDateId(p.date)}
-                            </td>
-                            <td className="py-2.5 pr-3">
-                              <span className="font-semibold text-[var(--foreground)]">
+                  <div className="space-y-2.5 sm:hidden">
+                    {filteredPurchases.map((p) => {
+                      const unitPrice = p.quantity > 0 ? Math.round(p.totalRp / p.quantity) : 0;
+                      return (
+                        <div
+                          key={p.id}
+                          className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 p-3.5 text-xs tabular-nums"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[var(--foreground)]">
                                 {p.ingredientNameSnapshot}
-                              </span>
-                              {p.note && (
-                                <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
-                                  {p.note}
-                                </p>
-                              )}
-                            </td>
-                            <td className="whitespace-nowrap py-2.5 pr-3">
-                              {formatNumberId(p.quantity)} {p.unit}
-                            </td>
-                            <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
-                              {formatRp(unitPrice)}/{p.unit}
-                            </td>
-                            <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-[var(--danger-text)]">
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                                {formatDateId(p.date)} • {formatNumberId(p.quantity)} {p.unit} ({formatRp(unitPrice)}/{p.unit})
+                              </p>
+                            </div>
+                            <p className="shrink-0 font-semibold text-[var(--danger-text)]">
                               -{formatRp(p.totalRp)}
-                            </td>
-                            <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
+                            </p>
+                          </div>
+                          {p.note && (
+                            <p className="mt-1.5 text-[11px] text-[var(--foreground-muted)]">{p.note}</p>
+                          )}
+                          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+                            <span className="truncate text-[11px] text-[var(--foreground-muted)]">
                               {p.supplier || '—'} • {formatPaymentMethodLabel(p.paymentMethod)}
-                            </td>
-                            <td className="whitespace-nowrap py-2.5 text-right">
-                              <button
-                                type="button"
-                                aria-label={`Hapus pembelian ${p.ingredientNameSnapshot}`}
-                                onClick={() => setDeletePurchaseTarget(p)}
-                                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                Hapus
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setDeletePurchaseTarget(p)}
+                              className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-[8px] border border-[var(--danger-border)] bg-[var(--danger-bg)]/60 px-2.5 py-1 text-xs font-medium text-[var(--danger-text)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Hapus
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="hidden overflow-x-auto sm:block">
+                    <table className="w-full min-w-[660px] text-left text-xs">
+                      <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
+                        <tr>
+                          <th className="py-2 pr-3 font-medium">Tanggal</th>
+                          <th className="py-2 pr-3 font-medium">Bahan</th>
+                          <th className="py-2 pr-3 font-medium">Jumlah</th>
+                          <th className="py-2 pr-3 font-medium">Harga Satuan</th>
+                          <th className="py-2 pr-3 font-medium">Total Bayar</th>
+                          <th className="py-2 pr-3 font-medium">Pemasok &amp; Bayar</th>
+                          <th className="py-2 text-right font-medium">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
+                        {filteredPurchases.map((p) => {
+                          const unitPrice = p.quantity > 0 ? Math.round(p.totalRp / p.quantity) : 0;
+                          return (
+                            <tr key={p.id}>
+                              <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                                {formatDateId(p.date)}
+                              </td>
+                              <td className="py-2.5 pr-3">
+                                <span className="font-semibold text-[var(--foreground)]">
+                                  {p.ingredientNameSnapshot}
+                                </span>
+                                {p.note && (
+                                  <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                                    {p.note}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="whitespace-nowrap py-2.5 pr-3">
+                                {formatNumberId(p.quantity)} {p.unit}
+                              </td>
+                              <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                                {formatRp(unitPrice)}/{p.unit}
+                              </td>
+                              <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-[var(--danger-text)]">
+                                -{formatRp(p.totalRp)}
+                              </td>
+                              <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
+                                {p.supplier || '—'} • {formatPaymentMethodLabel(p.paymentMethod)}
+                              </td>
+                              <td className="whitespace-nowrap py-2.5 text-right">
+                                <button
+                                  type="button"
+                                  aria-label={`Hapus pembelian ${p.ingredientNameSnapshot}`}
+                                  onClick={() => setDeletePurchaseTarget(p)}
+                                  className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Hapus
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </Card>
@@ -883,7 +926,7 @@ export function IngredientsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             <div>
               <label
                 htmlFor="new-ing-qty"
@@ -933,7 +976,7 @@ export function IngredientsPage() {
                 ))}
               </select>
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label
                 htmlFor="new-ing-price"
                 className="block text-xs font-semibold text-[var(--foreground-secondary)]"
@@ -1058,7 +1101,7 @@ export function IngredientsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="new-ing-date"
@@ -1164,7 +1207,7 @@ export function IngredientsPage() {
             </InlineAlert>
             {actError && <InlineAlert tone="danger">{actError}</InlineAlert>}
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               <div>
                 <label
                   htmlFor="act-qty"
@@ -1205,7 +1248,7 @@ export function IngredientsPage() {
                   )}
                 </select>
               </div>
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <label
                   htmlFor="act-total"
                   className="block text-xs font-semibold text-[var(--foreground-secondary)]"
@@ -1244,7 +1287,7 @@ export function IngredientsPage() {
               Bahan gratis (Rp0 eksplisit)
             </label>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="act-date"

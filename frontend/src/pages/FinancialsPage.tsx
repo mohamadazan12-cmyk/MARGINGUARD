@@ -418,9 +418,9 @@ export function FinancialsPage() {
       />
 
       {/* Period & Search Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="mg-scrollbar-none flex w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)] sm:inline-flex sm:w-auto">
             {(
               [
                 ['today', 'Hari ini'],
@@ -435,7 +435,7 @@ export function FinancialsPage() {
                 type="button"
                 aria-pressed={preset === v}
                 onClick={() => setPreset(v)}
-                className={`min-h-[34px] cursor-pointer rounded-full px-3 text-xs font-medium transition-colors ${
+                className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors ${
                   preset === v
                     ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
                     : 'text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
@@ -446,27 +446,27 @@ export function FinancialsPage() {
             ))}
           </div>
           {preset === 'custom' && (
-            <div className="flex items-center gap-1.5 text-xs text-[var(--foreground-muted)]">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 text-xs text-[var(--foreground-muted)] sm:flex">
               <input
                 aria-label="Mulai"
                 type="date"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
-                className="mg-input w-auto px-2 py-1.5 text-xs"
+                className="mg-input px-2 py-1.5 text-xs sm:w-auto"
               />
-              <span>–</span>
+              <span className="text-center">–</span>
               <input
                 aria-label="Akhir"
                 type="date"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="mg-input w-auto px-2 py-1.5 text-xs"
+                className="mg-input px-2 py-1.5 text-xs sm:w-auto"
               />
             </div>
           )}
         </div>
 
-        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+        <div className="relative w-full sm:min-w-[200px] sm:max-w-xs sm:flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--foreground-subtle)]"
             aria-hidden="true"
@@ -579,7 +579,7 @@ export function FinancialsPage() {
         id="financials-ledger-section"
         role="group"
         aria-label="Kategori catatan keuangan"
-        className="flex flex-wrap gap-2 pb-1"
+        className="mg-scrollbar-none flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap"
       >
         {(
           [
@@ -594,7 +594,7 @@ export function FinancialsPage() {
             type="button"
             aria-pressed={tab === key}
             onClick={() => setTab(key)}
-            className={`min-h-[38px] cursor-pointer rounded-full border px-4 text-xs font-semibold transition-colors ${
+            className={`min-h-[38px] shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-4 text-xs font-semibold transition-colors ${
               tab === key
                 ? 'border-[var(--nav-active-bg)] bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[var(--shadow-xs)]'
                 : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)]'
@@ -623,106 +623,179 @@ export function FinancialsPage() {
                 }
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] text-left text-xs">
-                  <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
-                    <tr>
-                      <th className="py-2 pr-3 font-medium">Tanggal</th>
-                      <th className="py-2 pr-3 font-medium">Produk</th>
-                      <th className="py-2 pr-3 font-medium">Jumlah</th>
-                      <th className="py-2 pr-3 font-medium">Harga Jual</th>
-                      <th className="py-2 pr-3 font-medium">Biaya Produksi Saat Penjualan</th>
-                      <th className="py-2 pr-3 font-medium">Total Penjualan</th>
-                      <th className="py-2 pr-3 font-medium">Laba Kotor</th>
-                      <th className="py-2 text-right font-medium">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
-                    {filteredSales.map((s) => {
-                      const rev = s.quantity * s.sellPriceRpSnapshot;
-                      const gp = rev - s.quantity * s.hppRpSnapshot;
-                      return (
-                        <tr key={s.id} data-testid={`sale-row-${s.id}`}>
-                          <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
-                            {formatDateId(s.date)}
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            <span className="font-semibold text-[var(--foreground)]">
+              <>
+                <div className="space-y-2.5 sm:hidden" data-testid="sales-mobile-cards">
+                  {filteredSales.map((s) => {
+                    const rev = s.quantity * s.sellPriceRpSnapshot;
+                    const gp = rev - s.quantity * s.hppRpSnapshot;
+                    return (
+                      <div
+                        key={s.id}
+                        className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 p-3.5 text-xs tabular-nums"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[var(--foreground)]">
                               {s.productNameSnapshot}
-                            </span>
-                            {s.editedAt && (
-                              <StatusBadge tone="info" className="ml-1.5">
-                                Dikoreksi
-                              </StatusBadge>
-                            )}
-                            {s.hppManualOverride && (
-                              <StatusBadge tone="warning" className="ml-1.5">
-                                HPP Manual
-                              </StatusBadge>
-                            )}
-                            {s.note && (
-                              <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
-                                {s.note}
-                              </p>
-                            )}
-                          </td>
-                          <td className="py-2.5 pr-3">{s.quantity}</td>
-                          <td className="whitespace-nowrap py-2.5 pr-3">
-                            {formatRp(s.sellPriceRpSnapshot)}
-                          </td>
-                          <td className="whitespace-nowrap py-2.5 pr-3 font-medium">
-                            {formatRp(s.hppRpSnapshot)}
-                          </td>
-                          <td className="whitespace-nowrap py-2.5 pr-3 font-semibold">
-                            {formatRp(rev)}
-                          </td>
-                          <td
-                            className={`whitespace-nowrap py-2.5 pr-3 font-semibold ${
-                              gp < 0 ? 'text-[var(--danger-text)]' : 'text-[var(--success-text)]'
-                            }`}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                              {formatDateId(s.date)} • {s.quantity}× {formatRp(s.sellPriceRpSnapshot)}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="font-semibold text-[var(--foreground)]">{formatRp(rev)}</p>
+                            <p
+                              className={`mt-0.5 text-[11px] font-semibold ${
+                                gp < 0 ? 'text-[var(--danger-text)]' : 'text-[var(--success-text)]'
+                              }`}
+                            >
+                              Laba {formatRp(gp)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--foreground-muted)]">
+                          <span>HPP/porsi: {formatRp(s.hppRpSnapshot)}</span>
+                          {s.editedAt && <StatusBadge tone="info">Dikoreksi</StatusBadge>}
+                          {s.hppManualOverride && <StatusBadge tone="warning">HPP Manual</StatusBadge>}
+                        </div>
+                        {s.note && (
+                          <p className="mt-1.5 text-[11px] text-[var(--foreground-muted)]">{s.note}</p>
+                        )}
+                        <div className="mt-2.5 flex justify-end gap-1.5 border-t border-[var(--border-subtle)] pt-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSale(s);
+                              setEditQty(String(s.quantity));
+                              setEditSell(String(s.sellPriceRpSnapshot));
+                              setEditHpp(String(s.hppRpSnapshot));
+                              setEditReason('');
+                            }}
+                            className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--foreground-secondary)]"
                           >
-                            {formatRp(gp)}
-                          </td>
-                          <td className="whitespace-nowrap py-2.5 text-right">
-                            <div className="inline-flex gap-1">
-                              <button
-                                type="button"
-                                aria-label={`Edit penjualan ${s.productNameSnapshot}`}
-                                onClick={() => {
-                                  setEditingSale(s);
-                                  setEditQty(String(s.quantity));
-                                  setEditSell(String(s.sellPriceRpSnapshot));
-                                  setEditHpp(String(s.hppRpSnapshot));
-                                  setEditReason('');
-                                }}
-                                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Hapus penjualan ${s.productNameSnapshot}`}
-                                onClick={() =>
-                                  setDeleteTarget({
-                                    kind: 'sales',
-                                    id: s.id,
-                                    label: `Penjualan ${s.quantity}× ${s.productNameSnapshot} (${s.date})`,
-                                  })
-                                }
-                                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                Hapus
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDeleteTarget({
+                                kind: 'sales',
+                                id: s.id,
+                                label: `Penjualan ${s.quantity}× ${s.productNameSnapshot} (${s.date})`,
+                              })
+                            }
+                            className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[8px] border border-[var(--danger-border)] bg-[var(--danger-bg)]/60 px-2.5 py-1 text-xs font-medium text-[var(--danger-text)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Hapus
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="hidden overflow-x-auto sm:block">
+                  <table className="w-full min-w-[680px] text-left text-xs">
+                    <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
+                      <tr>
+                        <th className="py-2 pr-3 font-medium">Tanggal</th>
+                        <th className="py-2 pr-3 font-medium">Produk</th>
+                        <th className="py-2 pr-3 font-medium">Jumlah</th>
+                        <th className="py-2 pr-3 font-medium">Harga Jual</th>
+                        <th className="py-2 pr-3 font-medium">Biaya Produksi Saat Penjualan</th>
+                        <th className="py-2 pr-3 font-medium">Total Penjualan</th>
+                        <th className="py-2 pr-3 font-medium">Laba Kotor</th>
+                        <th className="py-2 text-right font-medium">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
+                      {filteredSales.map((s) => {
+                        const rev = s.quantity * s.sellPriceRpSnapshot;
+                        const gp = rev - s.quantity * s.hppRpSnapshot;
+                        return (
+                          <tr key={s.id} data-testid={`sale-row-${s.id}`}>
+                            <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                              {formatDateId(s.date)}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              <span className="font-semibold text-[var(--foreground)]">
+                                {s.productNameSnapshot}
+                              </span>
+                              {s.editedAt && (
+                                <StatusBadge tone="info" className="ml-1.5">
+                                  Dikoreksi
+                                </StatusBadge>
+                              )}
+                              {s.hppManualOverride && (
+                                <StatusBadge tone="warning" className="ml-1.5">
+                                  HPP Manual
+                                </StatusBadge>
+                              )}
+                              {s.note && (
+                                <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                                  {s.note}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-3">{s.quantity}</td>
+                            <td className="whitespace-nowrap py-2.5 pr-3">
+                              {formatRp(s.sellPriceRpSnapshot)}
+                            </td>
+                            <td className="whitespace-nowrap py-2.5 pr-3 font-medium">
+                              {formatRp(s.hppRpSnapshot)}
+                            </td>
+                            <td className="whitespace-nowrap py-2.5 pr-3 font-semibold">
+                              {formatRp(rev)}
+                            </td>
+                            <td
+                              className={`whitespace-nowrap py-2.5 pr-3 font-semibold ${
+                                gp < 0 ? 'text-[var(--danger-text)]' : 'text-[var(--success-text)]'
+                              }`}
+                            >
+                              {formatRp(gp)}
+                            </td>
+                            <td className="whitespace-nowrap py-2.5 text-right">
+                              <div className="inline-flex gap-1">
+                                <button
+                                  type="button"
+                                  aria-label={`Edit penjualan ${s.productNameSnapshot}`}
+                                  onClick={() => {
+                                    setEditingSale(s);
+                                    setEditQty(String(s.quantity));
+                                    setEditSell(String(s.sellPriceRpSnapshot));
+                                    setEditHpp(String(s.hppRpSnapshot));
+                                    setEditReason('');
+                                  }}
+                                  className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+                                >
+                                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Hapus penjualan ${s.productNameSnapshot}`}
+                                  onClick={() =>
+                                    setDeleteTarget({
+                                      kind: 'sales',
+                                      id: s.id,
+                                      label: `Penjualan ${s.quantity}× ${s.productNameSnapshot} (${s.date})`,
+                                    })
+                                  }
+                                  className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Hapus
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </>
         )}
@@ -743,56 +816,99 @@ export function FinancialsPage() {
                 }
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[600px] text-left text-xs">
-                  <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
-                    <tr>
-                      <th className="py-2 pr-3 font-medium">Tanggal</th>
-                      <th className="py-2 pr-3 font-medium">Bahan</th>
-                      <th className="py-2 pr-3 font-medium">Jumlah</th>
-                      <th className="py-2 pr-3 font-medium">Total Kas Keluar</th>
-                      <th className="py-2 pr-3 font-medium">Pemasok / Bayar</th>
-                      <th className="py-2 text-right font-medium">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
-                    {filteredPurchases.map((p) => (
-                      <tr key={p.id}>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
-                          {formatDateId(p.date)}
-                        </td>
-                        <td className="py-2.5 pr-3 font-semibold">{p.ingredientNameSnapshot}</td>
-                        <td className="whitespace-nowrap py-2.5 pr-3">
-                          {formatNumberId(p.quantity)} {p.unit}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-[var(--danger-text)]">
+              <>
+                <div className="space-y-2.5 sm:hidden">
+                  {filteredPurchases.map((p) => (
+                    <div
+                      key={p.id}
+                      className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 p-3.5 text-xs tabular-nums"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[var(--foreground)]">
+                            {p.ingredientNameSnapshot}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                            {formatDateId(p.date)} • {formatNumberId(p.quantity)} {p.unit}
+                          </p>
+                        </div>
+                        <p className="shrink-0 font-semibold text-[var(--danger-text)]">
                           -{formatRp(p.totalRp)}
-                        </td>
-                        <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
+                        </p>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+                        <span className="truncate text-[11px] text-[var(--foreground-muted)]">
                           {p.supplier || '—'} • {formatPaymentMethod(p.paymentMethod)}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 text-right">
-                          <button
-                            type="button"
-                            aria-label={`Hapus pembelian ${p.ingredientNameSnapshot}`}
-                            onClick={() =>
-                              setDeleteTarget({
-                                kind: 'purchases',
-                                id: p.id,
-                                label: `Pembelian ${p.ingredientNameSnapshot} (${formatRp(p.totalRp)})`,
-                              })
-                            }
-                            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Hapus
-                          </button>
-                        </td>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteTarget({
+                              kind: 'purchases',
+                              id: p.id,
+                              label: `Pembelian ${p.ingredientNameSnapshot} (${formatRp(p.totalRp)})`,
+                            })
+                          }
+                          className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-[8px] border border-[var(--danger-border)] bg-[var(--danger-bg)]/60 px-2.5 py-1 text-xs font-medium text-[var(--danger-text)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden overflow-x-auto sm:block">
+                  <table className="w-full min-w-[600px] text-left text-xs">
+                    <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
+                      <tr>
+                        <th className="py-2 pr-3 font-medium">Tanggal</th>
+                        <th className="py-2 pr-3 font-medium">Bahan</th>
+                        <th className="py-2 pr-3 font-medium">Jumlah</th>
+                        <th className="py-2 pr-3 font-medium">Total Kas Keluar</th>
+                        <th className="py-2 pr-3 font-medium">Pemasok / Bayar</th>
+                        <th className="py-2 text-right font-medium">Aksi</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
+                      {filteredPurchases.map((p) => (
+                        <tr key={p.id}>
+                          <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                            {formatDateId(p.date)}
+                          </td>
+                          <td className="py-2.5 pr-3 font-semibold">{p.ingredientNameSnapshot}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-3">
+                            {formatNumberId(p.quantity)} {p.unit}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-[var(--danger-text)]">
+                            -{formatRp(p.totalRp)}
+                          </td>
+                          <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
+                            {p.supplier || '—'} • {formatPaymentMethod(p.paymentMethod)}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 text-right">
+                            <button
+                              type="button"
+                              aria-label={`Hapus pembelian ${p.ingredientNameSnapshot}`}
+                              onClick={() =>
+                                setDeleteTarget({
+                                  kind: 'purchases',
+                                  id: p.id,
+                                  label: `Pembelian ${p.ingredientNameSnapshot} (${formatRp(p.totalRp)})`,
+                                })
+                              }
+                              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Hapus
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </>
         )}
@@ -820,63 +936,107 @@ export function FinancialsPage() {
                 }
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[600px] text-left text-xs">
-                  <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
-                    <tr>
-                      <th className="py-2 pr-3 font-medium">Tanggal</th>
-                      <th className="py-2 pr-3 font-medium">Kategori</th>
-                      <th className="py-2 pr-3 font-medium">Jenis</th>
-                      <th className="py-2 pr-3 font-medium">Nominal</th>
-                      <th className="py-2 text-right font-medium">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
-                    {filteredExpenses.map((ex) => (
-                      <tr key={ex.id}>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
-                          {formatDateId(ex.date)}
-                        </td>
-                        <td className="py-2.5 pr-3 font-semibold">
-                          {ex.category}
-                          {ex.note && (
-                            <p className="mt-0.5 font-normal text-[var(--foreground-muted)]">
-                              {ex.note}
-                            </p>
-                          )}
-                        </td>
-                        <td className="py-2.5 pr-3">
-                          <StatusBadge tone={ex.type === 'operating' ? 'warning' : 'info'}>
-                            {ex.type === 'operating'
-                              ? 'Operasional (kurangi laba & kas)'
-                              : 'Kas Produksi HPP (kas saja, tidak kurangi laba ganda)'}
-                          </StatusBadge>
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-[var(--danger-text)]">
+              <>
+                <div className="space-y-2.5 sm:hidden">
+                  {filteredExpenses.map((ex) => (
+                    <div
+                      key={ex.id}
+                      className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 p-3.5 text-xs tabular-nums"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[var(--foreground)]">{ex.category}</p>
+                          <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                            {formatDateId(ex.date)}
+                          </p>
+                        </div>
+                        <p className="shrink-0 font-semibold text-[var(--danger-text)]">
                           -{formatRp(ex.amountRp)}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 text-right">
-                          <button
-                            type="button"
-                            aria-label={`Hapus pengeluaran ${ex.category}`}
-                            onClick={() =>
-                              setDeleteTarget({
-                                kind: 'expenses',
-                                id: ex.id,
-                                label: `Pengeluaran ${ex.category} (${formatRp(ex.amountRp)})`,
-                              })
-                            }
-                            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Hapus
-                          </button>
-                        </td>
+                        </p>
+                      </div>
+                      {ex.note && (
+                        <p className="mt-1.5 text-[11px] text-[var(--foreground-muted)]">{ex.note}</p>
+                      )}
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+                        <StatusBadge tone={ex.type === 'operating' ? 'warning' : 'info'}>
+                          {ex.type === 'operating' ? 'Operasional' : 'Kas Produksi HPP'}
+                        </StatusBadge>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteTarget({
+                              kind: 'expenses',
+                              id: ex.id,
+                              label: `Pengeluaran ${ex.category} (${formatRp(ex.amountRp)})`,
+                            })
+                          }
+                          className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-[8px] border border-[var(--danger-border)] bg-[var(--danger-bg)]/60 px-2.5 py-1 text-xs font-medium text-[var(--danger-text)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden overflow-x-auto sm:block">
+                  <table className="w-full min-w-[600px] text-left text-xs">
+                    <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
+                      <tr>
+                        <th className="py-2 pr-3 font-medium">Tanggal</th>
+                        <th className="py-2 pr-3 font-medium">Kategori</th>
+                        <th className="py-2 pr-3 font-medium">Jenis</th>
+                        <th className="py-2 pr-3 font-medium">Nominal</th>
+                        <th className="py-2 text-right font-medium">Aksi</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
+                      {filteredExpenses.map((ex) => (
+                        <tr key={ex.id}>
+                          <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                            {formatDateId(ex.date)}
+                          </td>
+                          <td className="py-2.5 pr-3 font-semibold">
+                            {ex.category}
+                            {ex.note && (
+                              <p className="mt-0.5 font-normal text-[var(--foreground-muted)]">
+                                {ex.note}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <StatusBadge tone={ex.type === 'operating' ? 'warning' : 'info'}>
+                              {ex.type === 'operating'
+                                ? 'Operasional (kurangi laba & kas)'
+                                : 'Kas Produksi HPP (kas saja, tidak kurangi laba ganda)'}
+                            </StatusBadge>
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-[var(--danger-text)]">
+                            -{formatRp(ex.amountRp)}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 text-right">
+                            <button
+                              type="button"
+                              aria-label={`Hapus pengeluaran ${ex.category}`}
+                              onClick={() =>
+                                setDeleteTarget({
+                                  kind: 'expenses',
+                                  id: ex.id,
+                                  label: `Pengeluaran ${ex.category} (${formatRp(ex.amountRp)})`,
+                                })
+                              }
+                              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Hapus
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </>
         )}
@@ -906,36 +1066,30 @@ export function FinancialsPage() {
                 }
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[580px] text-left text-xs">
-                  <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
-                    <tr>
-                      <th className="py-2 pr-3 font-medium">Tanggal</th>
-                      <th className="py-2 pr-3 font-medium">Jenis</th>
-                      <th className="py-2 pr-3 font-medium">Nominal</th>
-                      <th className="py-2 pr-3 font-medium">Catatan</th>
-                      <th className="py-2 text-right font-medium">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
-                    {filteredAdjustments.map((adj) => (
-                      <tr key={adj.id}>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
-                          {formatDateId(adj.date)}
-                        </td>
-                        <td className="py-2.5 pr-3">
+              <>
+                <div className="space-y-2.5 sm:hidden">
+                  {filteredAdjustments.map((adj) => (
+                    <div
+                      key={adj.id}
+                      className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 p-3.5 text-xs tabular-nums"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-1">
                           <StatusBadge tone={adj.direction === 'in' ? 'success' : 'warning'}>
                             {adj.reason === 'capital'
-                              ? 'Tambah Modal Usaha (Kas Masuk)'
+                              ? 'Tambah Modal Usaha'
                               : adj.reason === 'draw'
-                                ? 'Ambil Uang untuk Keperluan Pribadi (Kas Keluar)'
+                                ? 'Ambil Dana Pribadi'
                                 : adj.direction === 'in'
                                   ? 'Kas Masuk Lain'
                                   : 'Kas Keluar Lain'}
                           </StatusBadge>
-                        </td>
-                        <td
-                          className={`whitespace-nowrap py-2.5 pr-3 font-semibold ${
+                          <p className="text-[11px] text-[var(--foreground-muted)]">
+                            {formatDateId(adj.date)}
+                          </p>
+                        </div>
+                        <p
+                          className={`shrink-0 font-semibold ${
                             adj.direction === 'in'
                               ? 'text-[var(--success-text)]'
                               : 'text-[var(--danger-text)]'
@@ -943,32 +1097,94 @@ export function FinancialsPage() {
                         >
                           {adj.direction === 'in' ? '+' : '-'}
                           {formatRp(adj.amountRp)}
-                        </td>
-                        <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
-                          {adj.note || '—'}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 text-right">
-                          <button
-                            type="button"
-                            aria-label="Hapus catatan arus kas"
-                            onClick={() =>
-                              setDeleteTarget({
-                                kind: 'adjustments',
-                                id: adj.id,
-                                label: `Arus kas ${formatRp(adj.amountRp)}`,
-                              })
-                            }
-                            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Hapus
-                          </button>
-                        </td>
+                        </p>
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+                        <span className="truncate text-[11px] text-[var(--foreground-muted)]">
+                          {adj.note || 'Tanpa catatan'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteTarget({
+                              kind: 'adjustments',
+                              id: adj.id,
+                              label: `Arus kas ${formatRp(adj.amountRp)}`,
+                            })
+                          }
+                          className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-[8px] border border-[var(--danger-border)] bg-[var(--danger-bg)]/60 px-2.5 py-1 text-xs font-medium text-[var(--danger-text)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden overflow-x-auto sm:block">
+                  <table className="w-full min-w-[580px] text-left text-xs">
+                    <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
+                      <tr>
+                        <th className="py-2 pr-3 font-medium">Tanggal</th>
+                        <th className="py-2 pr-3 font-medium">Jenis</th>
+                        <th className="py-2 pr-3 font-medium">Nominal</th>
+                        <th className="py-2 pr-3 font-medium">Catatan</th>
+                        <th className="py-2 text-right font-medium">Aksi</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums text-[var(--foreground)]">
+                      {filteredAdjustments.map((adj) => (
+                        <tr key={adj.id}>
+                          <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--foreground-secondary)]">
+                            {formatDateId(adj.date)}
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <StatusBadge tone={adj.direction === 'in' ? 'success' : 'warning'}>
+                              {adj.reason === 'capital'
+                                ? 'Tambah Modal Usaha (Kas Masuk)'
+                                : adj.reason === 'draw'
+                                  ? 'Ambil Uang untuk Keperluan Pribadi (Kas Keluar)'
+                                  : adj.direction === 'in'
+                                    ? 'Kas Masuk Lain'
+                                    : 'Kas Keluar Lain'}
+                            </StatusBadge>
+                          </td>
+                          <td
+                            className={`whitespace-nowrap py-2.5 pr-3 font-semibold ${
+                              adj.direction === 'in'
+                                ? 'text-[var(--success-text)]'
+                                : 'text-[var(--danger-text)]'
+                            }`}
+                          >
+                            {adj.direction === 'in' ? '+' : '-'}
+                            {formatRp(adj.amountRp)}
+                          </td>
+                          <td className="py-2.5 pr-3 text-[var(--foreground-muted)]">
+                            {adj.note || '—'}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 text-right">
+                            <button
+                              type="button"
+                              aria-label="Hapus catatan arus kas"
+                              onClick={() =>
+                                setDeleteTarget({
+                                  kind: 'adjustments',
+                                  id: adj.id,
+                                  label: `Arus kas ${formatRp(adj.amountRp)}`,
+                                })
+                              }
+                              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Hapus
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </>
         )}
@@ -1128,7 +1344,7 @@ export function FinancialsPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="sale-pay"
@@ -1218,7 +1434,7 @@ export function FinancialsPage() {
             noValidate
           >
             {editErr && <InlineAlert tone="danger">{editErr}</InlineAlert>}
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <div>
                 <label
                   htmlFor="corr-qty"
@@ -1331,7 +1547,7 @@ export function FinancialsPage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             <div>
               <label
                 htmlFor="pur-qty"
@@ -1372,7 +1588,7 @@ export function FinancialsPage() {
                 ))}
               </select>
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label
                 htmlFor="pur-total"
                 className="block text-xs font-semibold text-[var(--foreground-secondary)]"
@@ -1391,7 +1607,7 @@ export function FinancialsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="pur-date"
@@ -1427,7 +1643,7 @@ export function FinancialsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <input
               aria-label="Pemasok"
               type="text"
@@ -1495,7 +1711,7 @@ export function FinancialsPage() {
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="exp-date"
@@ -1703,7 +1919,7 @@ export function FinancialsPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="adj-date"

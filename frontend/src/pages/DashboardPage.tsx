@@ -292,11 +292,11 @@ export function DashboardPage() {
         </div>
 
         {/* Pill Period Filter + Quick Actions */}
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex w-full shrink-0 flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
           <div
             role="group"
             aria-label="Filter periode analisis"
-            className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)]"
+            className="mg-scrollbar-none flex w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-xs)] sm:inline-flex sm:w-auto"
           >
             {(
               [
@@ -312,7 +312,7 @@ export function DashboardPage() {
                 type="button"
                 aria-pressed={preset === val}
                 onClick={() => setPreset(val)}
-                className={`min-h-[30px] cursor-pointer rounded-full px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150 sm:min-h-[30px] sm:px-2.5 ${
                   preset === val
                     ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
                     : 'text-[var(--foreground-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'
@@ -323,39 +323,57 @@ export function DashboardPage() {
             ))}
           </div>
 
-          <Button size="sm" onClick={() => navigate('/app/keuangan')}>
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Catat Penjualan
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => navigate('/app/bahan')}>
-            <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
-            Pembelian
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => navigate('/app/simulasi')}>
-            <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
-            Simulasi
-          </Button>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <Button
+              size="sm"
+              onClick={() => navigate('/app/keuangan')}
+              className="col-span-2 w-full sm:col-span-1 sm:w-auto"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Catat Penjualan
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => navigate('/app/bahan')}
+              className="w-full sm:w-auto"
+            >
+              <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
+              Pembelian
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => navigate('/app/simulasi')}
+              className="w-full sm:w-auto"
+            >
+              <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+              Simulasi
+            </Button>
+          </div>
         </div>
       </header>
 
       {preset === 'custom' && (
-        <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs text-[var(--foreground-muted)] shadow-[var(--shadow-xs)]">
+        <div className="grid grid-cols-1 gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-xs text-[var(--foreground-muted)] shadow-[var(--shadow-xs)] sm:flex sm:flex-wrap sm:items-center sm:px-4">
           <span className="font-medium text-[var(--foreground-secondary)]">Rentang kustom:</span>
-          <input
-            aria-label="Tanggal mulai"
-            type="date"
-            value={customStart}
-            onChange={(e) => setCustomStart(e.target.value)}
-            className="mg-input w-auto px-2.5 py-1.5 text-xs"
-          />
-          <span>s.d.</span>
-          <input
-            aria-label="Tanggal selesai"
-            type="date"
-            value={customEnd}
-            onChange={(e) => setCustomEnd(e.target.value)}
-            className="mg-input w-auto px-2.5 py-1.5 text-xs"
-          />
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:flex sm:items-center">
+            <input
+              aria-label="Tanggal mulai"
+              type="date"
+              value={customStart}
+              onChange={(e) => setCustomStart(e.target.value)}
+              className="mg-input px-2.5 py-1.5 text-xs sm:w-auto"
+            />
+            <span className="text-center">s.d.</span>
+            <input
+              aria-label="Tanggal selesai"
+              type="date"
+              value={customEnd}
+              onChange={(e) => setCustomEnd(e.target.value)}
+              className="mg-input px-2.5 py-1.5 text-xs sm:w-auto"
+            />
+          </div>
         </div>
       )}
 
@@ -366,19 +384,19 @@ export function DashboardPage() {
         aria-label="Ringkasan kesehatan keuangan"
         className="mg-stagger-2 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-sm)]"
       >
-        <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+        <div className="grid grid-cols-2 divide-[var(--border-subtle)] lg:grid-cols-4 lg:divide-x">
           {/* KPI 1: Total Penjualan */}
-          <div className="flex flex-col justify-between p-5" data-testid="kpi-revenue">
+          <div className="flex min-w-0 flex-col justify-between p-3.5 sm:p-5" data-testid="kpi-revenue">
             <div>
-              <p className="text-[12.5px] font-medium text-[var(--foreground-muted)]">
+              <p className="text-[11.5px] font-medium text-[var(--foreground-muted)] sm:text-[12.5px]">
                 Total Penjualan
               </p>
-              <p className="mg-kpi-num mt-2 text-[1.85rem] font-normal text-[var(--foreground)] sm:text-[2.1rem]">
+              <p className="mg-kpi-num mt-1.5 break-words text-[1.25rem] font-normal text-[var(--foreground)] sm:mt-2 sm:text-[1.9rem] xl:text-[2.1rem]">
                 {summary.hasData ? formatRp(summary.revenueRp) : 'Belum ada data'}
               </p>
             </div>
-            <div className="mt-4 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+            <div className="mt-3 space-y-1.5 sm:mt-4 sm:space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] tabular-nums sm:text-[11px]">
                 <span className="truncate text-[var(--foreground-muted)]">
                   {summary.hasData ? `Terjual ${summary.totalUnitsSold} porsi` : 'Belum ada penjualan'}
                 </span>
@@ -393,7 +411,7 @@ export function DashboardPage() {
                   percent={grossProfitRatioPct}
                   ticks={26}
                   tone="primary"
-                  heightClass="h-4"
+                  heightClass="h-3.5 sm:h-4"
                   ariaLabel="Porsi laba kotor dari total penjualan"
                 />
               ) : (
@@ -406,17 +424,17 @@ export function DashboardPage() {
 
           {/* KPI 2: Persentase Keuntungan */}
           <div
-            className="flex flex-col justify-between border-t border-[var(--border-subtle)] p-5 sm:border-t-0 sm:border-l lg:border-l-0"
+            className="flex min-w-0 flex-col justify-between border-l border-[var(--border-subtle)] p-3.5 sm:p-5 lg:border-l-0"
             data-testid="kpi-margin"
           >
             <div>
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[12.5px] font-medium text-[var(--foreground-muted)]">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <p className="text-[11.5px] font-medium text-[var(--foreground-muted)] sm:text-[12.5px]">
                   Persentase Keuntungan
                 </p>
                 {marginGapPp !== null && (
                   <span
-                    className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${
+                    className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums sm:px-2 sm:text-[10.5px] ${
                       marginGapPp >= 0
                         ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]'
                         : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
@@ -432,7 +450,7 @@ export function DashboardPage() {
                 )}
               </div>
               <p
-                className={`mg-kpi-num mt-2 text-[1.85rem] font-normal sm:text-[2.1rem] ${
+                className={`mg-kpi-num mt-1.5 break-words text-[1.25rem] font-normal sm:mt-2 sm:text-[1.9rem] xl:text-[2.1rem] ${
                   actualMargin !== null && actualMargin < 0
                     ? 'text-[var(--danger-text)]'
                     : 'text-[var(--foreground)]'
@@ -441,8 +459,8 @@ export function DashboardPage() {
                 {actualMargin !== null ? formatPct(actualMargin) : 'Belum dapat dihitung'}
               </p>
             </div>
-            <div className="mt-4 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+            <div className="mt-3 space-y-1.5 sm:mt-4 sm:space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] tabular-nums sm:text-[11px]">
                 <span className="truncate text-[var(--foreground-muted)]">
                   {targetMargin !== null
                     ? `Target${activeBusiness.targetMarginIsExample ? ' (contoh)' : ''}`
@@ -464,7 +482,7 @@ export function DashboardPage() {
                         : 'positive'
                   }
                   targetPct={clampedTargetTick}
-                  heightClass="h-4"
+                  heightClass="h-3.5 sm:h-4"
                   ariaLabel="Persentase keuntungan terhadap target"
                 />
               ) : (
@@ -477,17 +495,17 @@ export function DashboardPage() {
 
           {/* KPI 3: Estimasi Laba Usaha */}
           <div
-            className="flex flex-col justify-between border-t border-[var(--border-subtle)] p-5 lg:border-t-0"
+            className="flex min-w-0 flex-col justify-between border-t border-[var(--border-subtle)] p-3.5 sm:p-5 lg:border-t-0"
             data-testid="kpi-operating-profit"
           >
             <div>
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[12.5px] font-medium text-[var(--foreground-muted)]">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <p className="text-[11.5px] font-medium text-[var(--foreground-muted)] sm:text-[12.5px]">
                   Estimasi Laba Usaha
                 </p>
                 {summary.hasData && (
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+                    className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold sm:px-2 sm:text-[10.5px] ${
                       summary.estimatedOperatingProfitRp < 0
                         ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
                         : summary.estimatedOperatingProfitRp > 0
@@ -504,7 +522,7 @@ export function DashboardPage() {
                 )}
               </div>
               <p
-                className={`mg-kpi-num mt-2 text-[1.85rem] font-normal sm:text-[2.1rem] ${
+                className={`mg-kpi-num mt-1.5 break-words text-[1.25rem] font-normal sm:mt-2 sm:text-[1.9rem] xl:text-[2.1rem] ${
                   summary.estimatedOperatingProfitRp < 0
                     ? 'text-[var(--danger-text)]'
                     : 'text-[var(--foreground)]'
@@ -513,8 +531,8 @@ export function DashboardPage() {
                 {summary.hasData ? formatRp(summary.estimatedOperatingProfitRp) : 'Belum ada data'}
               </p>
             </div>
-            <div className="mt-4 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+            <div className="mt-3 space-y-1.5 sm:mt-4 sm:space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] tabular-nums sm:text-[11px]">
                 <span className="truncate text-[var(--foreground-muted)]">Biaya operasional</span>
                 <span className="shrink-0 font-semibold text-[var(--foreground-secondary)]">
                   {formatRp(summary.operatingExpensesRp)}
@@ -531,7 +549,7 @@ export function DashboardPage() {
                         ? 'positive'
                         : 'neutral'
                   }
-                  heightClass="h-4"
+                  heightClass="h-3.5 sm:h-4"
                   ariaLabel="Rasio estimasi laba usaha terhadap penjualan"
                 />
               ) : (
@@ -544,17 +562,17 @@ export function DashboardPage() {
 
           {/* KPI 4: Arus Kas Bersih */}
           <div
-            className="flex flex-col justify-between border-t border-[var(--border-subtle)] p-5 sm:border-l lg:border-t-0 lg:border-l-0"
+            className="flex min-w-0 flex-col justify-between border-t border-l border-[var(--border-subtle)] p-3.5 sm:p-5 lg:border-t-0 lg:border-l-0"
             data-testid="kpi-net-cashflow"
           >
             <div>
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[12.5px] font-medium text-[var(--foreground-muted)]">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <p className="text-[11.5px] font-medium text-[var(--foreground-muted)] sm:text-[12.5px]">
                   Arus Kas Bersih
                 </p>
                 {summary.hasData && (
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+                    className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold sm:px-2 sm:text-[10.5px] ${
                       summary.netCashflowRp < 0
                         ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
                         : summary.netCashflowRp > 0
@@ -571,7 +589,7 @@ export function DashboardPage() {
                 )}
               </div>
               <p
-                className={`mg-kpi-num mt-2 text-[1.85rem] font-normal sm:text-[2.1rem] ${
+                className={`mg-kpi-num mt-1.5 break-words text-[1.25rem] font-normal sm:mt-2 sm:text-[1.9rem] xl:text-[2.1rem] ${
                   summary.netCashflowRp < 0
                     ? 'text-[var(--danger-text)]'
                     : summary.netCashflowRp > 0
@@ -582,8 +600,8 @@ export function DashboardPage() {
                 {summary.hasData ? formatRp(summary.netCashflowRp) : 'Belum ada data'}
               </p>
             </div>
-            <div className="mt-4 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+            <div className="mt-3 space-y-1.5 sm:mt-4 sm:space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] tabular-nums sm:text-[11px]">
                 <span className="truncate text-[var(--foreground-muted)]">Uang masuk − keluar</span>
                 <span className="shrink-0 font-semibold text-[var(--foreground-secondary)]">
                   {formatRp(summary.totalCashInRp)} − {formatRp(summary.totalCashOutRp)}
@@ -600,7 +618,7 @@ export function DashboardPage() {
                         ? 'positive'
                         : 'neutral'
                   }
-                  heightClass="h-4"
+                  heightClass="h-3.5 sm:h-4"
                   ariaLabel="Rasio sisa arus kas bersih terhadap uang masuk"
                 />
               ) : (

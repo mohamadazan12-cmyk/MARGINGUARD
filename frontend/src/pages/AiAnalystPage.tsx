@@ -101,6 +101,7 @@ export function AiAnalystPage() {
   const [questionErr, setQuestionErr] = useState<string | null>(null);
   const [aiHealth, setAiHealth] = useState<AiHealthStatus | null>(null);
   const [showMoreQuestions, setShowMoreQuestions] = useState(false);
+  const [mobileContextOpen, setMobileContextOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [deleteSinglePairId, setDeleteSinglePairId] = useState<string | null>(null);
@@ -635,50 +636,74 @@ export function AiAnalystPage() {
         )}
       </Card>
 
-      {/* Grounded Active-Profile Context Summary Strip */}
+      {/* Grounded Active-Profile Context Summary Strip (Collapsible on Mobile for Chat-First UX) */}
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
-            Konteks Data Usaha Aktif — {activeBusiness.name} ({range.label})
-          </p>
-          <span className="text-[11px] text-[var(--foreground-subtle)]">
-            Sumber tunggal jawaban AI
-          </span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-[11px] font-semibold tracking-wider text-[var(--foreground-muted)] uppercase">
+              Konteks Data Usaha Aktif — {activeBusiness.name} ({range.label})
+            </p>
+            <span className="hidden text-[11px] text-[var(--foreground-subtle)] sm:inline">
+              Sumber tunggal jawaban AI
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileContextOpen((v) => !v)}
+            aria-expanded={mobileContextOpen}
+            className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1 text-[11px] font-semibold text-[var(--foreground-secondary)] sm:hidden"
+          >
+            {mobileContextOpen ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                Tutup
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                Ringkasan Data
+              </>
+            )}
+          </button>
         </div>
-        <div className="mt-3 grid gap-2.5 text-xs tabular-nums sm:grid-cols-3 lg:grid-cols-5">
-          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
+        <div
+          className={`mt-3 grid grid-cols-2 gap-2 text-xs tabular-nums sm:grid sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-5 ${
+            mobileContextOpen ? 'grid' : 'hidden sm:grid'
+          }`}
+        >
+          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2.5 sm:px-3.5 sm:py-3">
             <span className="block text-[11px] text-[var(--foreground-muted)]">Total Penjualan</span>
-            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
+            <strong className="mg-kpi-num mt-1 block break-words text-[14.5px] font-medium text-[var(--foreground)] sm:text-[16px]">
               {summary.hasData ? formatRp(summary.revenueRp) : 'Belum ada data'}
             </strong>
           </div>
-          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
+          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2.5 sm:px-3.5 sm:py-3">
             <span className="block text-[11px] text-[var(--foreground-muted)]">
               Estimasi Laba Usaha
             </span>
-            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
+            <strong className="mg-kpi-num mt-1 block break-words text-[14.5px] font-medium text-[var(--foreground)] sm:text-[16px]">
               {summary.hasData ? formatRp(summary.estimatedOperatingProfitRp) : 'Belum ada data'}
             </strong>
           </div>
-          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
+          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2.5 sm:px-3.5 sm:py-3">
             <span className="block text-[11px] text-[var(--foreground-muted)]">
               Arus Kas Bersih
             </span>
-            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
+            <strong className="mg-kpi-num mt-1 block break-words text-[14.5px] font-medium text-[var(--foreground)] sm:text-[16px]">
               {summary.hasData ? formatRp(summary.netCashflowRp) : 'Belum ada data'}
             </strong>
           </div>
-          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
+          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2.5 sm:px-3.5 sm:py-3">
             <span className="block text-[11px] text-[var(--foreground-muted)]">
               Persentase Keuntungan
             </span>
-            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
+            <strong className="mg-kpi-num mt-1 block break-words text-[14.5px] font-medium text-[var(--foreground)] sm:text-[16px]">
               {formatPct(summary.weightedGrossMarginPct)}
             </strong>
           </div>
-          <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3.5 py-3">
+          <div className="col-span-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2.5 sm:col-span-1 sm:px-3.5 sm:py-3">
             <span className="block text-[11px] text-[var(--foreground-muted)]">Risiko Aktif</span>
-            <strong className="mg-kpi-num mt-1 block text-[16px] font-medium text-[var(--foreground)]">
+            <strong className="mg-kpi-num mt-1 block text-[14.5px] font-medium text-[var(--foreground)] sm:text-[16px]">
               {activeAlerts.filter((a) => a.status !== 'resolved').length} sinyal
             </strong>
           </div>
@@ -785,7 +810,7 @@ export function AiAnalystPage() {
             onScroll={handleChatViewportScroll}
             aria-label="Percakapan Asisten AI MarginGuard"
             data-testid="ai-chat-viewport"
-            className="max-h-[540px] min-h-[240px] space-y-4 overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--border-subtle)] bg-[var(--surface-muted)]/40 p-3 sm:p-4"
+            className="mg-scrollbar-none max-h-[56dvh] min-h-[210px] space-y-3.5 overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--border-subtle)] bg-[var(--surface-muted)]/40 p-3 sm:max-h-[540px] sm:min-h-[240px] sm:space-y-4 sm:p-4"
           >
             {conversationPairs.length === 0 && !aiSession.loading && !aiSession.error ? (
               <EmptyState
@@ -934,20 +959,23 @@ export function AiAnalystPage() {
               </Button>
             </div>
 
-            <div className="flex flex-wrap gap-2" data-testid="ai-suggested-questions">
+            <div
+              className="mg-scrollbar-none flex flex-nowrap gap-2 overflow-x-auto pb-0.5 sm:flex-wrap"
+              data-testid="ai-suggested-questions"
+            >
               {suggestedBundle.featured.map((sq, idx) => (
                 <Button
                   key={sq.label}
                   size="sm"
                   variant="secondary"
-                  className="h-auto whitespace-normal text-left"
+                  className="h-auto shrink-0 whitespace-nowrap text-left sm:whitespace-normal"
                   disabled={aiSession.loading || !canInvokeAi || isInCooldown}
                   onClick={() => ask(sq.kind, sq.label)}
                   data-testid={
                     idx === 0 ? 'ai-quick-health' : idx === 1 ? 'ai-quick-risk' : undefined
                   }
                 >
-                  <Bot className="h-3.5 w-3.5 text-[var(--primary-text)]" aria-hidden="true" />
+                  <Bot className="h-3.5 w-3.5 shrink-0 text-[var(--primary-text)]" aria-hidden="true" />
                   {sq.label}
                 </Button>
               ))}
@@ -1002,7 +1030,7 @@ export function AiAnalystPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-2" noValidate>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex items-center gap-2">
               <input
                 aria-label="Tulis pertanyaan tentang usaha Anda"
                 type="text"
@@ -1012,21 +1040,27 @@ export function AiAnalystPage() {
                   setQuestion(e.target.value);
                   if (questionErr) setQuestionErr(null);
                 }}
-                placeholder="Contoh: Kenapa keuntungan saya turun minggu ini?"
-                className="mg-input flex-1 !rounded-full px-4 py-2.5"
+                placeholder="Tanya soal margin, bahan, atau laba..."
+                className="mg-input min-w-0 flex-1 !rounded-full px-4 py-2.5"
                 data-testid="ai-question-input"
               />
               <Button
                 type="submit"
                 disabled={aiSession.loading || !canInvokeAi || isInCooldown}
                 data-testid="ai-submit-btn"
+                className="shrink-0"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
-                {aiSession.loading
-                  ? 'Memproses...'
-                  : isInCooldown
-                    ? `Tunggu ${cooldownRemainingSec} dtk`
-                    : 'Kirim Pertanyaan'}
+                {aiSession.loading ? (
+                  'Memproses...'
+                ) : isInCooldown ? (
+                  `Tunggu ${cooldownRemainingSec} dtk`
+                ) : (
+                  <>
+                    <span className="hidden sm:inline">Kirim Pertanyaan</span>
+                    <span className="sm:hidden">Kirim</span>
+                  </>
+                )}
               </Button>
             </div>
             {questionErr && (

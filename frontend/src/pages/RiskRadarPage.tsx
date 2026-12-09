@@ -1146,7 +1146,7 @@ export function RiskRadarPage() {
               </label>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               <div>
                 <label
                   htmlFor="conf-qty"
@@ -1187,7 +1187,7 @@ export function RiskRadarPage() {
                   ))}
                 </select>
               </div>
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <label
                   htmlFor="conf-total"
                   className="block text-xs font-semibold text-[var(--foreground-secondary)]"
@@ -1208,7 +1208,7 @@ export function RiskRadarPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="conf-date"

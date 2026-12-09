@@ -449,8 +449,65 @@ export function ProductsPage() {
                   </div>
                 </div>
 
-                {/* Recipe Breakdown Table */}
-                <div className="overflow-x-auto">
+                {/* Recipe Breakdown — Vertical Cards on Mobile, Table on Tablet/Desktop */}
+                <div className="space-y-2 sm:hidden">
+                  {calc.items.map((item) => (
+                    <div
+                      key={item.recipeItemId}
+                      className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)]/55 px-3 py-2.5 text-xs tabular-nums"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[var(--foreground)]">
+                            {item.ingredientName}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[var(--foreground-muted)]">
+                            {formatNumberId(item.quantity)} {item.unit}
+                            {item.unitPricePerBaseRp !== null && item.baseUnit
+                              ? ` • ${formatRp(item.unitPricePerBaseRp)}/${item.baseUnit}`
+                              : ''}
+                          </p>
+                        </div>
+                        <p className="shrink-0 font-semibold text-[var(--foreground)]">
+                          {item.itemCostPerPortionRp !== null
+                            ? formatRp(item.itemCostPerPortionRp)
+                            : '—'}
+                        </p>
+                      </div>
+                      <div className="mt-1.5">
+                        {item.valid ? (
+                          <StatusBadge
+                            tone={
+                              item.mappingType === 'direct'
+                                ? 'success'
+                                : item.mappingType === 'proxy'
+                                  ? 'warning'
+                                  : 'neutral'
+                            }
+                          >
+                            {item.mappingType === 'direct'
+                              ? 'Pantau Otomatis'
+                              : item.mappingType === 'proxy'
+                                ? 'Indikasi Tren'
+                                : 'Manual'}
+                          </StatusBadge>
+                        ) : (
+                          <StatusBadge tone="danger">{item.error ?? 'Error'}</StatusBadge>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-xs tabular-nums">
+                    <span className="font-medium text-[var(--foreground-secondary)]">
+                      Biaya Produksi Tambahan / Porsi
+                    </span>
+                    <span className="shrink-0 font-semibold text-[var(--foreground)]">
+                      {formatRp(prod.extraProductionCostRp)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="hidden overflow-x-auto sm:block">
                   <table className="w-full min-w-[520px] text-left text-xs">
                     <thead className="border-b border-[var(--border)] text-[var(--foreground-muted)]">
                       <tr>
@@ -710,7 +767,10 @@ export function ProductsPage() {
               const unitText = ing ? formatBaseUnitLabel(ing.baseUnit) : 'kg';
 
               return (
-                <div key={row.rowKey} className="grid grid-cols-12 items-center gap-2">
+                <div
+                  key={row.rowKey}
+                  className="flex flex-col gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-muted)]/45 p-2.5 sm:grid sm:grid-cols-12 sm:items-center sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0"
+                >
                   <select
                     aria-label={`Bahan baris ${idx + 1}`}
                     value={row.ingredientId}
@@ -722,7 +782,7 @@ export function ProductsPage() {
                         )
                       );
                     }}
-                    className="mg-select col-span-6 px-2.5 py-2 text-xs"
+                    className="mg-select w-full px-2.5 py-2 text-xs sm:col-span-6"
                   >
                     {usableIngredients.map((i) => (
                       <option key={i.id} value={i.id}>
@@ -730,7 +790,7 @@ export function ProductsPage() {
                       </option>
                     ))}
                   </select>
-                  <div className="col-span-5 flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 sm:col-span-6">
                     <input
                       aria-label={`Takaran baris ${idx + 1}`}
                       type="text"
@@ -755,17 +815,17 @@ export function ProductsPage() {
                     >
                       {unitText}
                     </span>
+                    <button
+                      type="button"
+                      aria-label={`Hapus baris ${idx + 1}`}
+                      onClick={() =>
+                        setRows((prev) => prev.filter((r) => r.rowKey !== row.rowKey))
+                      }
+                      className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--foreground-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Hapus baris ${idx + 1}`}
-                    onClick={() =>
-                      setRows((prev) => prev.filter((r) => r.rowKey !== row.rowKey))
-                    }
-                    className="col-span-1 flex h-9 cursor-pointer items-center justify-center rounded-[6px] text-[var(--foreground-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
                 </div>
               );
             })}
