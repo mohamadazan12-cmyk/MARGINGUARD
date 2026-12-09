@@ -292,12 +292,12 @@ export function AiAnalysisResultView({
             {detailsOpen ? (
               <>
                 <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                Tutup Detail Analisis
+                Tutup Rincian
               </>
             ) : (
               <>
                 <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                Detail Analisis
+                Lihat Lebih Lanjut
               </>
             )}
           </Button>

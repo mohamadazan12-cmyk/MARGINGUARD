@@ -113,6 +113,7 @@ export function AiAnalystPage() {
 
   // REV-20: Container-only smart auto-scroll state
   const chatViewportRef = useRef<HTMLDivElement | null>(null);
+  const latestAnswerRef = useRef<HTMLDivElement | null>(null);
   const isUserScrolledUpRef = useRef(false);
   const [showScrollLatestBtn, setShowScrollLatestBtn] = useState(false);
 
@@ -268,16 +269,57 @@ export function AiAnalystPage() {
     }
   }, []);
 
+  const scrollChatToLatestAnswer = useCallback(
+    (behavior: ScrollBehavior = 'smooth') => {
+      const container = chatViewportRef.current;
+      const target = latestAnswerRef.current;
+      if (!container) return;
+      if (!target) {
+        scrollChatToBottom(behavior);
+        return;
+      }
+      isUserScrolledUpRef.current = false;
+      setShowScrollLatestBtn(false);
+      const targetTop = Math.max(
+        0,
+        target.getBoundingClientRect().top -
+          container.getBoundingClientRect().top +
+          container.scrollTop -
+          12
+      );
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: targetTop, behavior });
+      } else {
+        container.scrollTop = targetTop;
+      }
+    },
+    [scrollChatToBottom]
+  );
+
   const handleChatViewportScroll = useCallback(() => {
     const el = chatViewportRef.current;
     if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const scrolledUp = distanceFromBottom > 96;
+    const target = latestAnswerRef.current;
+    let scrolledUp: boolean;
+    if (target && !aiSession.loading && !aiSession.error) {
+      const targetTopInContainer =
+        target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      scrolledUp = targetTopInContainer > el.scrollTop + el.clientHeight - 40;
+    } else {
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      scrolledUp = distanceFromBottom > 96;
+    }
     isUserScrolledUpRef.current = scrolledUp;
     setShowScrollLatestBtn(scrolledUp);
-  }, []);
+  }, [aiSession.loading, aiSession.error]);
 
-  // Auto-scroll ONLY inside chat container when new message / loading / error arrives unless user is reading older history
+  const latestPairId = conversationPairs[conversationPairs.length - 1]?.id ?? null;
+  const latestAssistantId =
+    conversationPairs[conversationPairs.length - 1]?.assistantEntry?.id ?? null;
+
+  // Auto-scroll ONLY inside chat container:
+  // - While loading or error -> scroll to bottom so status/error is immediately visible
+  // - Once AI answer arrives -> scroll directly to the TOP (first paragraph) of the latest AI answer
   useEffect(() => {
     if (conversationPairs.length === 0 && !aiSession.loading && !aiSession.error) {
       setShowScrollLatestBtn(false);
@@ -286,22 +328,34 @@ export function AiAnalystPage() {
     }
     if (!isUserScrolledUpRef.current) {
       const rafId = window.requestAnimationFrame(() => {
-        scrollChatToBottom('smooth');
+        if (aiSession.loading || aiSession.error) {
+          scrollChatToBottom('smooth');
+        } else {
+          scrollChatToLatestAnswer('smooth');
+        }
       });
       return () => window.cancelAnimationFrame(rafId);
     }
     return undefined;
-  }, [conversationPairs.length, aiSession.loading, aiSession.error, scrollChatToBottom]);
+  }, [
+    conversationPairs.length,
+    latestPairId,
+    latestAssistantId,
+    aiSession.loading,
+    aiSession.error,
+    scrollChatToBottom,
+    scrollChatToLatestAnswer,
+  ]);
 
   // Reset scroll state cleanly when switching profile or opening another chat session
   useEffect(() => {
     isUserScrolledUpRef.current = false;
     setShowScrollLatestBtn(false);
     const rafId = window.requestAnimationFrame(() => {
-      scrollChatToBottom('auto');
+      scrollChatToLatestAnswer('auto');
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [businessId, activeAiChatSessionId, scrollChatToBottom]);
+  }, [businessId, activeAiChatSessionId, scrollChatToLatestAnswer]);
 
   // Handle direct handoff from Dashboard ("Analisis Kesehatan Usaha dengan AI") -> run inside Asisten AI
   useEffect(() => {
@@ -829,7 +883,8 @@ export function AiAnalystPage() {
               />
             ) : (
               <div className="space-y-4" data-testid="ai-chat-thread">
-                {conversationPairs.map((pair) => {
+                {conversationPairs.map((pair, pairIdx) => {
+                  const isLatestPair = pairIdx === conversationPairs.length - 1;
                   const isStale = Boolean(
                     pair.assistantEntry?.dataFingerprint &&
                       pair.assistantEntry.dataFingerprint !== activeDataFingerprint
@@ -880,13 +935,19 @@ export function AiAnalystPage() {
                       )}
 
                       {pair.assistantEntry?.response && (
-                        <AiAnalysisResultView
-                          result={pair.assistantEntry.response}
-                          requestPayload={pair.assistantEntry.requestPayload ?? null}
-                          loading={false}
-                          error={null}
-                          onSelectSuggestedQuestion={(sq) => ask('general_qa', sq)}
-                        />
+                        <div
+                          ref={isLatestPair ? latestAnswerRef : undefined}
+                          data-testid={isLatestPair ? 'ai-latest-answer' : undefined}
+                        >
+                          <AiAnalysisResultView
+                            result={pair.assistantEntry.response}
+                            requestPayload={pair.assistantEntry.requestPayload ?? null}
+                            loading={false}
+                            error={null}
+                            collapsibleDetails
+                            onSelectSuggestedQuestion={(sq) => ask('general_qa', sq)}
+                          />
+                        </div>
                       )}
                     </div>
                   );
@@ -927,7 +988,11 @@ export function AiAnalystPage() {
             <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
               <button
                 type="button"
-                onClick={() => scrollChatToBottom('smooth')}
+                onClick={() =>
+                  aiSession.loading || aiSession.error
+                    ? scrollChatToBottom('smooth')
+                    : scrollChatToLatestAnswer('smooth')
+                }
                 data-testid="ai-scroll-latest-btn"
                 className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--primary-soft-border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--primary-text)] shadow-[var(--shadow-md)] transition-transform hover:-translate-y-0.5"
               >

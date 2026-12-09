@@ -1032,6 +1032,7 @@ export function SimulatorPage() {
                   requestPayload={aiSession.lastRequestPayload}
                   loading={aiSession.loading}
                   error={aiSession.error}
+                  collapsibleDetails
                   contextQuery={{ productId: selectedProduct?.id }}
                   onCancel={cancelAiAnalysis}
                   onRetry={handleAiCompare}

@@ -434,9 +434,15 @@ describe('Phase 3.1 — AI Mode Demo Quota UI (Section 9)', () => {
       model: 'gemini-3.5-flash-lite',
       priority: 'low',
       summary: 'Margin usaha cukup sehat.',
-      findings: [],
+      findings: [
+        {
+          title: 'HPP stabil',
+          reason: 'Harga bahan utama belum berubah signifikan minggu ini.',
+          metricIds: [],
+        },
+      ],
       actions: [],
-      assumptions: [],
+      assumptions: ['Volume penjualan normal.'],
       limitations: [],
       suggestedQuestions: [],
       cacheHit: false,
@@ -466,7 +472,7 @@ describe('Phase 3.1 — AI Mode Demo Quota UI (Section 9)', () => {
       expect(screen.getByTestId('ai-question-input')).toBeTruthy();
     });
 
-    // 1. Live AI success -> success toast
+    // 1. Live AI success -> success toast + compact summary with "Lihat Lebih Lanjut" toggle
     fireEvent.change(screen.getByTestId('ai-question-input'), {
       target: { value: 'Bagaimana kondisi keuntungan saya bulan ini?' },
     });
@@ -482,6 +488,17 @@ describe('Phase 3.1 — AI Mode Demo Quota UI (Section 9)', () => {
         )
       ).toBe(true);
     });
+
+    // Detailed findings start collapsed so user reads the summary first without scrolling up
+    expect(screen.getByTestId('ai-latest-answer')).toBeTruthy();
+    expect(screen.queryByTestId('ai-result-details')).toBeNull();
+    const toggleDetailBtn = screen.getByTestId('ai-toggle-detail-btn');
+    expect(toggleDetailBtn.textContent).toContain('Lihat Lebih Lanjut');
+    fireEvent.click(toggleDetailBtn);
+    expect(screen.getByTestId('ai-result-details').textContent).toContain('HPP stabil');
+    expect(toggleDetailBtn.textContent).toContain('Tutup Rincian');
+    fireEvent.click(toggleDetailBtn);
+    expect(screen.queryByTestId('ai-result-details')).toBeNull();
 
     // 2. Network/server error -> error toast
     aiSpy.mockRejectedValueOnce(new Error('Koneksi ke server AI terputus.'));
