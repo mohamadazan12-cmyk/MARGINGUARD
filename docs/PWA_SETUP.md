@@ -8,13 +8,13 @@ Dokumen ini menjelaskan implementasi Progressive Web App (PWA) MarginGuard yang 
 
 | File | Peran | Header / Perilaku Cache |
 |---|---|---|
-| [`frontend/public/manifest.webmanifest`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/manifest.webmanifest) | Metadata aplikasi (`name: "MarginGuard"`, `short_name: "MarginGuard"`, `display: "standalone"`, `start_url: "/?source=pwa"`, `scope: "/"`, `theme_color: "#2453D4"`, `background_color: "#0B162C"`). | `public, max-age=0` |
-| [`frontend/public/sw.js`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/sw.js) | Service Worker keamanan ketat (public-shell cache only + Web Push receiver + safe notification click). | `no-cache, no-store, must-revalidate` (di `vercel.json`) |
-| [`frontend/public/offline.html`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/offline.html) | Halaman offline informatif berbahasa Indonesia yang ditampilkan saat navigasi tanpa koneksi internet. | Diprecache saat SW `install` |
-| [`frontend/index.html`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/index.html) | Menghubungkan `<link rel="manifest">`, `theme-color` (Light/Dark), `apple-mobile-web-app-capable`, `apple-touch-icon`, serta font preload non-blocking. | `no-cache` |
-| [`frontend/src/lib/pwa.ts`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/lib/pwa.ts) | Mengelola registrasi SW (ditunda via `requestIdleCallback` agar tidak mengganggu LCP), event `beforeinstallprompt`, deteksi `standalone`/iOS/Android, pembaruan aman (`SKIP_WAITING`), dan pembersihan cache saat logout (`CLEAR_RUNTIME_CACHES`). | Runtime klien |
-| [`frontend/src/components/PwaInstallCard.tsx`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/components/PwaInstallCard.tsx) | Kartu instalasi di `/app/pengaturan`: tombol **Instal MarginGuard** hanya tampil jika `beforeinstallprompt` benar-benar tersedia & belum terinstal, dilengkapi panduan jujur Android & iOS. | UI Pengaturan |
-| [`frontend/src/app/AppShell.tsx`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/app/AppShell.tsx) | Banner pembaruan versi aman (**Perbarui Sekarang**) saat Service Worker baru siap di background. | UI AppShell |
+| [`frontend/public/manifest.webmanifest`](../frontend/public/manifest.webmanifest) | Metadata aplikasi (`name: "MarginGuard"`, `short_name: "MarginGuard"`, `display: "standalone"`, `start_url: "/?source=pwa"`, `scope: "/"`, `theme_color: "#2453D4"`, `background_color: "#0B162C"`). | `public, max-age=0` |
+| [`frontend/public/sw.js`](../frontend/public/sw.js) | Service Worker keamanan ketat (public-shell cache only + Web Push receiver + safe notification click). | `no-cache, no-store, must-revalidate` (di `vercel.json`) |
+| [`frontend/public/offline.html`](../frontend/public/offline.html) | Halaman offline informatif berbahasa Indonesia yang ditampilkan saat navigasi tanpa koneksi internet. | Diprecache saat SW `install` |
+| [`frontend/index.html`](../frontend/index.html) | Menghubungkan `<link rel="manifest">`, `theme-color` (Light/Dark), `apple-mobile-web-app-capable`, `apple-touch-icon`, serta font preload non-blocking. | `no-cache` |
+| [`frontend/src/lib/pwa.ts`](../frontend/src/lib/pwa.ts) | Mengelola registrasi SW (ditunda via `requestIdleCallback` agar tidak mengganggu LCP), event `beforeinstallprompt`, deteksi `standalone`/iOS/Android, pembaruan aman (`SKIP_WAITING`), dan pembersihan cache saat logout (`CLEAR_RUNTIME_CACHES`). | Runtime klien |
+| [`frontend/src/components/PwaInstallCard.tsx`](../frontend/src/components/PwaInstallCard.tsx) | Kartu instalasi di `/app/pengaturan`: tombol **Instal MarginGuard** hanya tampil jika `beforeinstallprompt` benar-benar tersedia & belum terinstal, dilengkapi panduan jujur Android & iOS. | UI Pengaturan |
+| [`frontend/src/app/AppShell.tsx`](../frontend/src/app/AppShell.tsx) | Banner pembaruan versi aman (**Perbarui Sekarang**) saat Service Worker baru siap di background. | UI AppShell |
 
 ---
 
@@ -24,12 +24,12 @@ Seluruh ikon saat ini telah digenerate bersih dari perisai logo MarginGuard berl
 
 | File | Dimensi | Ukuran Aktual | Purpose | Keterangan |
 |---|---:|---:|---|---|
-| [`frontend/public/icons/icon-192.png`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/icons/icon-192.png) | `192 × 192 px` | `35 KB` | `any` | Ikon launcher Android / shortcut PWA |
-| [`frontend/public/icons/icon-512.png`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/icons/icon-512.png) | `512 × 512 px` | `181 KB` | `any` | Splash screen & instalasi Chrome/Edge |
-| [`frontend/public/icons/icon-maskable-512.png`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/icons/icon-maskable-512.png) | `512 × 512 px` | `111 KB` | `maskable` | Ikon adaptif Android dengan safe-zone padding `#0B162C` |
-| [`frontend/public/icons/apple-touch-icon-180.png`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/icons/apple-touch-icon-180.png) | `180 × 180 px` | `21 KB` | Apple iOS | Ikon Home Screen iPhone/iPad (Safari) |
-| [`frontend/public/marginguard-logo.png`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/marginguard-logo.png) | `128 × 128 px` | `17 KB` | Navbar / BrandMark | Dioptimalkan dari `60,78 KB` (`256×256`) → `17,10 KB` (`−71,9%`) |
-| [`frontend/public/favicon.png`](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/public/favicon.png) | `64 × 64 px` | `6 KB` | Favicon | Tab browser |
+| [`frontend/public/icons/icon-192.png`](../frontend/public/icons/icon-192.png) | `192 × 192 px` | `35 KB` | `any` | Ikon launcher Android / shortcut PWA |
+| [`frontend/public/icons/icon-512.png`](../frontend/public/icons/icon-512.png) | `512 × 512 px` | `181 KB` | `any` | Splash screen & instalasi Chrome/Edge |
+| [`frontend/public/icons/icon-maskable-512.png`](../frontend/public/icons/icon-maskable-512.png) | `512 × 512 px` | `111 KB` | `maskable` | Ikon adaptif Android dengan safe-zone padding `#0B162C` |
+| [`frontend/public/icons/apple-touch-icon-180.png`](../frontend/public/icons/apple-touch-icon-180.png) | `180 × 180 px` | `21 KB` | Apple iOS | Ikon Home Screen iPhone/iPad (Safari) |
+| [`frontend/public/marginguard-logo.png`](../frontend/public/marginguard-logo.png) | `128 × 128 px` | `17 KB` | Navbar / BrandMark | Dioptimalkan dari `60,78 KB` (`256×256`) → `17,10 KB` (`−71,9%`) |
+| [`frontend/public/favicon.png`](../frontend/public/favicon.png) | `64 × 64 px` | `6 KB` | Favicon | Tab browser |
 
 > **Ingin mengganti ikon dengan ekspor vektor desain baru?** Cukup timpa file dengan **nama dan dimensi persis sama** pada daftar di atas tanpa perlu mengubah `manifest.webmanifest` atau `index.html`. Untuk `icon-maskable-512.png`, sisakan margin aman minimal 10–15% di sekeliling perisai agar tidak terpotong oleh bentuk ikon lingkaran/squircle Android.
 

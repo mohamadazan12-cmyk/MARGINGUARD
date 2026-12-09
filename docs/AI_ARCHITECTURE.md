@@ -1,4 +1,4 @@
-# MarginGuard — AI Architecture & Operations Guide
+# MarginGuard â€” AI Architecture & Operations Guide
 
 **Tanggal:** 5 Desember 2026  
 **Branding Pengguna:** `MarginGuard AI` / `Asisten Bisnis MarginGuard`  
@@ -8,8 +8,8 @@
 
 ## 1. Prinsip Arsitektur
 
-1. **Business Engine adalah Sumber Kebenaran Tunggal**: HPP, margin, omzet, laba operasional, arus kas bersih, proyeksi risiko, dan perhitungan Decision Simulator dihitung secara deterministik di [frontend/src/domain/](file:///c:/Users/Hype%20AMD/MARGINGUARD/frontend/src/domain/types.ts).
-2. **AI Sebagai Lapisan Penjelas & Pendamping Keputusan**: `MarginGuard AI` menjelaskan angka hasil mesin bisnis, membantu memahami trade-off, mengurutkan langkah tindak lanjut, dan menjawab pertanyaan kontekstual — **tidak pernah** mengubah transaksi, resep, harga jual, atau pengaturan secara otomatis.
+1. **Business Engine adalah Sumber Kebenaran Tunggal**: HPP, margin, omzet, laba operasional, arus kas bersih, proyeksi risiko, dan perhitungan Decision Simulator dihitung secara deterministik di [frontend/src/domain/](../frontend/src/domain/types.ts).
+2. **AI Sebagai Lapisan Penjelas & Pendamping Keputusan**: `MarginGuard AI` menjelaskan angka hasil mesin bisnis, membantu memahami trade-off, mengurutkan langkah tindak lanjut, dan menjawab pertanyaan kontekstual â€” **tidak pernah** mengubah transaksi, resep, harga jual, atau pengaturan secara otomatis.
 3. **Server-Side Isolation**: Kunci API (`GEMINI_API_KEY`) hanya berada di `backend/.env`, tidak pernah masuk bundle frontend, tidak pernah dikirim ke browser, dan tidak pernah dicatat pada log.
 4. **On-Demand Only**: AI dipanggil hanya saat pengguna menekan tombol analisis atau mengirim pertanyaan. Tidak ada pemanggilan otomatis saat Dashboard dibuka, halaman berpindah, komponen re-render, sinkronisasi harga, atau pengaturan berubah.
 
@@ -20,7 +20,7 @@
 | # | Halaman | `kind` | Sumber Konteks Minimum |
 |---|---|---|---|
 | 1 | **Dashboard** (`DashboardPage.tsx`) | `health_analysis` | Ringkasan keuangan periode terpilih (`revenue`, `estimated_cogs`, `gross_profit`, `weighted_gross_margin_pct`, `operating_expenses`, `operating_profit`, `purchases_cash_out`, `net_cashflow`), status demo/lokal, dan risiko aktif bila ada. |
-| 2 | **Profit Risk Radar** (`RiskRadarPage.tsx`) | `risk_explanation` | Hanya risiko yang sedang dibuka (`focusedAlert`), bahan terdampak, dan produk terkait — membedakan tegas proyeksi pasar (`hpp_projected`) vs perubahan harga aktual (`hpp_actual`). |
+| 2 | **Profit Risk Radar** (`RiskRadarPage.tsx`) | `risk_explanation` | Hanya risiko yang sedang dibuka (`focusedAlert`), bahan terdampak, dan produk terkait â€” membedakan tegas proyeksi pasar (`hpp_projected`) vs perubahan harga aktual (`hpp_actual`). |
 | 3 | **Decision Simulator** (`SimulatorPage.tsx`) | `scenario_comparison` | Kondisi awal terkunci (`baseline`) dan skenario pembanding dengan field eksplisit (`baselineSellingPriceRp`, `sellingPriceDeltaRp`, `baselineHppRp`, `hppDeltaRp`, `baselineOperatingProfitRp`, `deltaVsBaselineRp`, `minVolumeToMatchBaseline`). |
 | 4 | **MarginGuard AI Chatbot** (`AiAnalystPage.tsx`) | `general_qa` (atau `kind` sesuai pertanyaan) | Konteks minimum profil aktif + maksimal 4 turn terakhir riwayat percakapan. Pertanyaan di luar scope, input ambigu, dan cek harga bahan manual non-API (mis. `"Harga sawi berapa?"`) ditangani **lokal (0 kuota Gemini)** oleh `evaluateLocalChatShortcut`. |
 
@@ -61,12 +61,12 @@ flowchart LR
 - **Versi Prompt**: `AI_PROMPT_VERSION = 'v2.1'` (termasuk dalam cache key sehingga pembaruan prompt otomatis membatalkan cache lama).
 - **Prompt Injection Defense**: `untrustedUserQuestion` dan payload JSON dibungkus sebagai data tidak tepercaya; `systemInstruction` melarang pengungkapan secret/system prompt/profil lain serta melarang eksekusi mutasi data.
 - **Kontrak Output JSON (`AiModelRawOutputSchema`)**:
-  - `summary` (ringkas ≤ 700 karakter, jawaban langsung terlebih dahulu)
+  - `summary` (ringkas â‰¤ 700 karakter, jawaban langsung terlebih dahulu)
   - `priority` (`high` | `medium` | `low`)
   - `findings[]` (`title`, `severity`, `metricIds[]` wajib cocok persis dengan `context.metrics`, `reason`)
   - `actions[]` (`type` terbatas pada whitelist rute aplikasi, `label`, `reason`, `priority`)
   - `assumptions[]`, `limitations[]`, `suggestedQuestions[]`
-- **Optimasi Token**: `compactTrustedContext` membuang array kosong, riwayat percakapan dibatasi 4 turn terakhir (teks asisten dipotong maks 320 char), dan `maxOutputTokens` disesuaikan dengan kompleksitas `kind` (`1024`–`1280`).
+- **Optimasi Token**: `compactTrustedContext` membuang array kosong, riwayat percakapan dibatasi 4 turn terakhir (teks asisten dipotong maks 320 char), dan `maxOutputTokens` disesuaikan dengan kompleksitas `kind` (`1024`â€“`1280`).
 
 ---
 
@@ -74,7 +74,7 @@ flowchart LR
 
 Validator tidak pernah dinonaktifkan dan memverifikasi setiap respons model sebelum dikirim ke UI:
 
-1. **Ekstraksi & Skema**: Strip `<think>` / markdown fence → parse JSON → validasi `AiModelRawOutputSchema`.
+1. **Ekstraksi & Skema**: Strip `<think>` / markdown fence â†’ parse JSON â†’ validasi `AiModelRawOutputSchema`.
 2. **Grounding `metricIds`**: Setiap `metricId` pada `findings` wajib eksis di `context.metrics`.
 3. **Grounding Nominal Rupiah (Perbaikan Bug `Rp1.000` Decision Simulator)**:
    - Loop selisih acak antar semua metrik (`metricNums[i] - metricNums[j]`) telah **dihapus**.
@@ -117,13 +117,13 @@ Validator tidak pernah dinonaktifkan dan memverifikasi setiap respons model sebe
 
 | Kondisi | Retry Upstream | Perilaku | Pesan ke Pengguna |
 |---|---|---|---|
-| `401` / `403` | 0× | Langsung fallback deterministik | *"Layanan AI sedang tidak tersedia karena konfigurasi akses. Berikut analisis otomatis berdasarkan data usaha Anda."* |
-| `429` Sementara | 0× | Hormati header `Retry-After` → fallback | *"Layanan AI sedang mencapai batas penggunaan sementara. Berikut analisis otomatis berdasarkan data usaha Anda."* |
-| `429` Kuota Harian Habis (`RESOURCE_EXHAUSTED` / `RPD`) | 0× | Tandai `GEMINI_429_DAILY_QUOTA` → fallback | *"Layanan AI sedang mencapai batas penggunaan harian. Berikut analisis otomatis berdasarkan data usaha Anda."* |
-| `404` / `500` / `503` / Network / Empty | 0× | Langsung fallback (tidak di-cache) | *"Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda."* |
-| Timeout (`AbortError`) | 0× | Langsung fallback | *"Layanan AI membutuhkan waktu terlalu lama. Berikut analisis otomatis berdasarkan data usaha Anda."* |
-| JSON/Skema/Validasi Faktual Gagal | Maks 1× (*repair retry* dengan `repairHint`, bila kuota mengizinkan) | Bila percobaan ke-2 tetap gagal → fallback | *"Hasil analisis AI belum sesuai data usaha sehingga dialihkan ke analisis otomatis sederhana."* |
-| `AI_ENABLED=false` / Key kosong / `placeholder` | 0× | Langsung fallback (0 panggilan jaringan) | *"Layanan AI belum diaktifkan. Berikut analisis otomatis berdasarkan data usaha Anda."* |
+| `401` / `403` | 0Ã— | Langsung fallback deterministik | *"Layanan AI sedang tidak tersedia karena konfigurasi akses. Berikut analisis otomatis berdasarkan data usaha Anda."* |
+| `429` Sementara | 0Ã— | Hormati header `Retry-After` â†’ fallback | *"Layanan AI sedang mencapai batas penggunaan sementara. Berikut analisis otomatis berdasarkan data usaha Anda."* |
+| `429` Kuota Harian Habis (`RESOURCE_EXHAUSTED` / `RPD`) | 0Ã— | Tandai `GEMINI_429_DAILY_QUOTA` â†’ fallback | *"Layanan AI sedang mencapai batas penggunaan harian. Berikut analisis otomatis berdasarkan data usaha Anda."* |
+| `404` / `500` / `503` / Network / Empty | 0Ã— | Langsung fallback (tidak di-cache) | *"Layanan AI sedang tidak tersedia. Berikut analisis otomatis berdasarkan data usaha Anda."* |
+| Timeout (`AbortError`) | 0Ã— | Langsung fallback | *"Layanan AI membutuhkan waktu terlalu lama. Berikut analisis otomatis berdasarkan data usaha Anda."* |
+| JSON/Skema/Validasi Faktual Gagal | Maks 1Ã— (*repair retry* dengan `repairHint`, bila kuota mengizinkan) | Bila percobaan ke-2 tetap gagal â†’ fallback | *"Hasil analisis AI belum sesuai data usaha sehingga dialihkan ke analisis otomatis sederhana."* |
+| `AI_ENABLED=false` / Key kosong / `placeholder` | 0Ã— | Langsung fallback (0 panggilan jaringan) | *"Layanan AI belum diaktifkan. Berikut analisis otomatis berdasarkan data usaha Anda."* |
 
 ---
 
@@ -138,7 +138,7 @@ Validator tidak pernah dinonaktifkan dan memverifikasi setiap respons model sebe
 
 ## 10. Konfigurasi & Cara Penggantian API Key Secara Manual
 
-Contoh placeholder aman (lihat [backend/.env.example](file:///c:/Users/Hype%20AMD/MARGINGUARD/backend/.env.example); **jangan pernah** menaruh API key asli di repository atau dokumentasi):
+Contoh placeholder aman (lihat [backend/.env.example](../backend/.env.example); **jangan pernah** menaruh API key asli di repository atau dokumentasi):
 
 ```env
 AI_PROVIDER_MODE=gemini
@@ -161,6 +161,20 @@ AI_RATE_LIMIT_RPD=400
 
 ## 11. Keterbatasan Deployment Saat Ini
 
-- **Single-Instance In-Memory Cache & Limiter**: `AiResponseCache`, `AiRequestDeduplicator`, dan `AiQuotaLimiter` tersimpan di memori satu proses Node.js. Pada deployment multi-instance / horizontal scaling di masa depan, limiter & cache ini tidak tersinkronisasi secara global antar-instance (memerlukan store bersama seperti Redis).
-- **Penyimpanan Data Lokal (LocalStorage)**: Isolasi antarprofil usaha berlaku di sisi klien (`localStorage`) dan **bukan** autentikasi atau isolasi multi-tenant tingkat server.
-- **Ketersediaan Layanan Eksternal**: Respons live Gemini bergantung pada ketersediaan endpoint Google Gemini API (pada live smoke test terobservasi 2× transient `GEMINI_HTTP_503` yang ditangani bersih oleh fallback tanpa meng-cache error).
+- **Single-Instance vs Persistence**: `AiResponseCache` dan `AiRequestDeduplicator` berjalan di memori per proses Node.js, sedangkan kuota akun (`20/hari` WIB via `ai_daily_usage`), kuota sesi Mode Demo (`5/hari` WIB via `ai_demo_session_usage`), rate limit demo (`2 RPM` via `demo_session_rpm`), dan plafon global demo (`50/hari` WIB via `demo_global_rpd`) tersimpan persisten di PostgreSQL Supabase (Migrasi `0005`).
+- **Penyimpanan Data Lokal (LocalStorage)**: Isolasi antarprofil usaha Mode Demo berlaku di sisi klien (`localStorage`) dan **bukan** autentikasi multi-tenant tingkat server.
+- **Ketersediaan Layanan Eksternal**: Respons live Gemini bergantung pada ketersediaan endpoint Google Gemini API (`gemini-3.5-flash-lite`). Bila provider sibuk, timeout, atau kuota habis, aplikasi turun ke `rule_fallback` deterministik lokal tanpa meng-cache error dan tanpa memotong kuota pengguna.
+
+---
+
+## 12. Kebijakan Privasi, Data Minimization & Kuota Mode Demo (Terkonsolidasi)
+
+- **Fail-Closed Policy (`AI_DATA_POLICY`)**:
+  - `demo_only` *(default aman di template)*: AI eksternal hanya diizinkan untuk profil demo sintetis (`demo-putra`, `demo-rani`); data usaha nyata (`mode: 'local'`) dijawab lokal (`0` panggilan keluar).
+  - `production`: Diaktifkan setelah penyedia & ketentuan privasi memenuhi syarat; tetap mewajibkan JWT terverifikasi, kepemilikan `businessId` di DB, dan opt-in eksplisit `privacy_consents.ai_external_processing = true` di Supabase.
+- **Data Minimization & Anti-PII**: `minimizeAiRequestPayload()` hanya mengirim ringkasan metrik allowlist (tanpa email, token, API key, nama pemasok, atau daftar transaksi mentah). `redactSensitiveText()` menyamarkan pola token, email, nomor HP, NIK, dan kata sandi, sementara `detectPromptInjection()` menahan pola injeksi instruksi sebelum request keluar.
+- **Perlindungan Anti-Bypass Mode Demo**:
+  - Cookie `HttpOnly; SameSite=Lax` (`mg_demo_sid`) bertandatangan HMAC-SHA256 + header `X-MG-Demo-Session`.
+  - Batas per sesi `5/hari` WIB (`AI_DEMO_DAILY_SESSION_QUOTA=5`), `2 RPM` (`AI_DEMO_RATE_LIMIT_RPM=2`), guard cookieless berbasis IP (`5/hari`, `6 RPM`), dan plafon global Mode Demo `50/hari` WIB (`AI_DEMO_GLOBAL_RPD=50`) dengan reservasi atomik tahan race condition.
+  - Mode Demo terpisah penuh dari kuota akun terverifikasi (`AI_DAILY_USER_QUOTA=20` per hari WIB).
+- **Atribusi AI**: Seluruh respons AI dilabeli transparan (*Analisis MarginGuard AI* vs *Analisis Otomatis Sederhana*), menyertakan asumsi dan keterbatasan, dan **tidak pernah** mengubah catatan transaksi atau perhitungan HPP deterministik.

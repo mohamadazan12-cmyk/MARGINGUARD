@@ -18,9 +18,12 @@ coverage/
 playwright-report/
 test-results/
 blob-report/
+e2e/screenshots/
 
-# Caches & editor artifacts
+# Caches, local deploy & editor artifacts
 .vite/
+.cache/
+.vercel/
 .DS_Store
 Thumbs.db
 *.log

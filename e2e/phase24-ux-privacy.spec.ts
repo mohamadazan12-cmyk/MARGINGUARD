@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), 'docs/phase-2.4-screenshots');
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results/phase-2.4-screenshots');
 
 function ensureScreenshotDir() {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });

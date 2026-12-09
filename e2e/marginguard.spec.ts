@@ -1,4 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+async function dismissVisibleToasts(page: Page) {
+  const closeBtns = page.locator('[data-testid="app-toast"] button[aria-label="Tutup notifikasi"]');
+  while ((await closeBtns.count()) > 0) {
+    await closeBtns.first().click();
+  }
+}
+
+async function scrollIntoViewClear(locator: Locator) {
+  await locator.evaluate((el) => {
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+  });
+}
 
 test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
   test.beforeEach(async ({ page }) => {
@@ -137,7 +150,7 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
 
   test('Full Putra -> Shock -> Confirm -> Simulator -> AI -> Rani -> Reload -> Reset Journey', async ({
     page,
-  }) => {
+  }, testInfo) => {
     const consoleErrors: string[] = [];
     page.on('pageerror', (err) => consoleErrors.push(err.message));
 
@@ -193,12 +206,19 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
 
     // 6. Verify historical sale snapshot stayed Rp6.500 AND record today's 60-portion sale at Rp6.700
     await page.goto('/app/keuangan');
-    await expect(page.getByTestId('sale-row-sale-putra-hist-1')).toContainText('Rp6.500');
+    const isMobileProject = testInfo.project.name === 'mobile-chromium';
+    const salesContainer = isMobileProject
+      ? page.getByTestId('sales-mobile-cards')
+      : page.locator('table');
+    await expect(salesContainer).toContainText('Rp6.500');
+    if (!isMobileProject) {
+      await expect(page.getByTestId('sale-row-sale-putra-hist-1')).toContainText('Rp6.500');
+    }
 
     await page.getByTestId('btn-record-sale').click();
     await page.fill('#sale-qty', '60');
     await page.getByTestId('submit-sale').click();
-    await expect(page.getByText('Rp6.700').first()).toBeVisible();
+    await expect(salesContainer.getByText('Rp6.700').first()).toBeVisible();
 
     // 7. Decision Simulator: lock baseline -> check Rp268k, Rp296.5k (+Rp28.5k), min volume 51, save scenario
     await page.goto('/app/simulasi');
@@ -256,15 +276,26 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Onboarding empty local profile stays empty & responsive layout has no horizontal overflow', async ({
+  test('Auth guard redirects unauthenticated /onboarding & /app to /masuk, and Demo Mode entry has zero horizontal overflow', async ({
     page,
   }) => {
+    // 1. Unauthenticated /onboarding MUST redirect cleanly to /masuk?next=%2Fonboarding
     await page.goto('/onboarding');
-    await page.fill('#biz-name', 'Warung Uji Lokal');
-    await page.getByTestId('submit-onboarding').click();
+    await expect(page).toHaveURL(/\/masuk\?next=%2Fonboarding/);
+    await expect(page.getByTestId('login-form')).toBeVisible();
+    await expect(page.getByTestId('submit-google-login-btn')).toBeVisible();
 
+    // 2. Unauthenticated direct /app (without choosing Mode Demo) MUST redirect to /masuk?next=%2Fapp
+    await page.goto('/app');
+    await expect(page).toHaveURL(/\/masuk\?next=%2Fapp/);
+    await expect(page.getByTestId('submit-google-login-btn')).toBeVisible();
+
+    // 3. Proper unauthenticated entry via Mode Demo lands on /app with demo banner & 0 horizontal overflow
+    await page.goto('/');
+    await page.getByTestId('cta-demo-putra').click();
     await expect(page).toHaveURL(/\/app$/);
-    await expect(page.getByText('Belum ada catatan penjualan pada periode ini')).toBeVisible();
+    await expect(page.getByTestId('demo-mode-banner')).toBeVisible();
+    await expect(page.getByTestId('kpi-revenue')).toBeVisible();
 
     // Check no unintentional horizontal overflow on current viewport (covers 1440px desktop and 390px mobile projects!)
     const hasOverflow = await page.evaluate(
@@ -365,7 +396,12 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     await page.selectOption('#new-ing-unit', 'l');
     await page.fill('#new-ing-price', '0');
     await page.getByTestId('submit-new-ingredient').click();
-    await expect(page.getByText(/Harga Rp0 hanya valid jika bahan ditandai gratis/)).toBeVisible();
+    await expect(
+      page.getByTestId('modal-backdrop').getByRole('alert')
+    ).toContainText(/Harga Rp0 hanya valid jika bahan ditandai gratis/);
+    await expect(
+      page.getByTestId('app-toast-stack')
+    ).toContainText(/Harga Rp0 hanya valid jika bahan ditandai gratis/);
     await page.keyboard.press('Escape');
 
     // 4. Quote update adds ZERO purchases (cash untouched)
@@ -520,11 +556,14 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     // 1. Open AI Business Analyst & verify suggested questions + invalid empty submit guard
     await page.goto('/app/asisten');
     await expect(page.getByTestId('ai-suggested-questions')).toBeVisible();
+    await scrollIntoViewClear(page.getByTestId('ai-submit-btn'));
     await page.getByTestId('ai-submit-btn').click();
     await expect(page.getByTestId('ai-input-error')).toContainText('Masukkan pertanyaan');
 
     // 2. Ask first question -> observe loading state -> MarginGuard AI live response #1 rendered (NO model name!)
+    await dismissVisibleToasts(page);
     await page.getByTestId('ai-question-input').fill('Kenapa keuntungan saya menurun?');
+    await scrollIntoViewClear(page.getByTestId('ai-submit-btn'));
     await page.getByTestId('ai-submit-btn').click();
     await expect(page.getByTestId('ai-loading-state')).toBeVisible();
     await expect(page.getByTestId('ai-chat-thread')).toContainText('Jawaban AI #1');
@@ -533,7 +572,9 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     expect(lastConversationHistoryLen).toBe(0);
 
     // 3. Send follow-up question -> verify conversationHistory was passed!
+    await dismissVisibleToasts(page);
     await page.getByTestId('ai-question-input').fill('Produk mana yang paling terdampak?');
+    await scrollIntoViewClear(page.getByTestId('ai-submit-btn'));
     await page.getByTestId('ai-submit-btn').click();
     await expect(page.getByTestId('ai-chat-thread')).toContainText('Jawaban AI #2');
     expect(lastConversationHistoryLen).toBe(2);
@@ -548,7 +589,9 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     await expect(page.getByTestId('ai-chat-thread')).toContainText('Jawaban AI #1');
 
     // 6. Mid-flight profile switch: send delayed request #3 on Putra, immediately switch to Rani -> no leak!
+    await dismissVisibleToasts(page);
     await page.getByTestId('ai-question-input').fill('Permintaan saat berpindah profil');
+    await scrollIntoViewClear(page.getByTestId('ai-submit-btn'));
     await page.getByTestId('ai-submit-btn').click();
     await switchProfileInApp('demo-rani');
     await page.waitForTimeout(550);
@@ -574,6 +617,8 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
       'Sudah dijelaskan AI'
     );
     await expect(page.getByTestId('ai-result-details')).toHaveCount(0);
+    await dismissVisibleToasts(page);
+    await scrollIntoViewClear(page.getByTestId('ai-toggle-detail-btn'));
     await page.getByTestId('ai-toggle-detail-btn').click();
     await expect(page.getByTestId('ai-result-details')).toBeVisible();
 
@@ -582,8 +627,12 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     await page.fill('#sim-base-vol', '60');
     await page.fill('#sim-base-opex', '50000');
     await page.getByTestId('btn-lock-baseline').click();
+    await dismissVisibleToasts(page);
+    await scrollIntoViewClear(page.getByTestId('btn-ai-compare-scenario'));
     await page.getByTestId('btn-ai-compare-scenario').click();
     await expect(page.getByTestId('ai-retry-btn')).toBeVisible();
+    await dismissVisibleToasts(page);
+    await scrollIntoViewClear(page.getByTestId('ai-retry-btn'));
     await page.getByTestId('ai-retry-btn').click();
     await expect(page.getByTestId('ai-result-card')).toContainText('Jawaban AI #6');
 
@@ -594,9 +643,9 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Scenario A — Full New Local User Journey, Cross-Page Consistency, Privacy Consent & AI Cancel (Sections 7 & 8)', async ({
+  test('Scenario A — Auth Guard, Cross-Page Consistency (Custom Ingredient -> Recipe -> Immutable Snapshot -> Purchase -> Risk Radar -> Simulator) & AI Cancel (Sections 7 & 8)', async ({
     page,
-  }) => {
+  }, testInfo) => {
     const consoleErrors: string[] = [];
     page.on('pageerror', (err) => consoleErrors.push(err.message));
 
@@ -620,12 +669,12 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
           model: 'deepseek-v4.1-flash-1017',
           latencyMs: 800,
           priority: 'low',
-          summary: 'Analisis profil lokal Warung Ayam Baru berhasil dengan metrik terbaru.',
+          summary: 'Analisis lintas halaman Nasi Ayam Spesial berhasil dengan metrik terbaru.',
           findings: metricIds.length
-            ? [{ title: 'Metrik Profil Lokal', severity: 'info', metricIds, reason: 'Terverifikasi dari mesin bisnis.' }]
+            ? [{ title: 'Metrik Profil Aktif', severity: 'info', metricIds, reason: 'Terverifikasi dari mesin bisnis.' }]
             : [],
           actions: [{ type: 'open_scenario', label: 'Buka Scenario Lab', reason: 'Simulasikan strategi.' }],
-          assumptions: ['Data lokal terkonfirmasi pengguna.'],
+          assumptions: ['Data terkonfirmasi pengguna.'],
           limitations: ['Data hanya mencakup transaksi yang tercatat.'],
           suggestedQuestions: [],
           generatedAt: '2026-12-05T09:00:00Z',
@@ -633,13 +682,16 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
       });
     });
 
-    // 1. Onboarding new local profile with region
+    const isMobileProject = testInfo.project.name === 'mobile-chromium';
+
+    // 1. Respect authentication guard on /onboarding, then enter via proper Mode Demo flow
     await page.goto('/onboarding');
-    await page.fill('#biz-name', 'Warung Ayam Baru');
-    await page.getByTestId('submit-onboarding').click();
+    await expect(page).toHaveURL(/\/masuk\?next=%2Fonboarding/);
+    await page.goto('/');
+    await page.getByTestId('cta-demo-putra').click();
     await expect(page).toHaveURL(/\/app$/);
 
-    // 2. Add ingredient (Daging Ayam Lokal, 1 kg = Rp40.000) & connect to catalog commodity (com_7)
+    // 2. Add custom ingredient (Daging Ayam Lokal, 1 kg = Rp40.000)
     await page.goto('/app/bahan');
     await page.getByTestId('btn-add-ingredient').click();
     await page.fill('#new-ing-name', 'Daging Ayam Lokal');
@@ -648,71 +700,92 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     await page.getByTestId('submit-new-ingredient').click();
     await expect(page.getByRole('heading', { name: 'Daging Ayam Lokal' })).toBeVisible();
 
-    // 3. Add product (Nasi Ayam Spesial, sell Rp15.000, 0.1 kg ayam -> HPP Rp4.000)
+    // 3. Add custom product (Nasi Ayam Spesial, sell Rp15.000, 0.1 kg Daging Ayam Lokal -> HPP Rp4.000)
     await page.goto('/app/produk');
     await page.getByTestId('btn-add-product').click();
     await page.fill('#prod-name', 'Nasi Ayam Spesial');
     await page.fill('#prod-sell', '15000');
     await page.fill('#prod-vol', '20');
+    await page.getByLabel('Bahan baris 1').selectOption({ label: 'Daging Ayam Lokal (kg)' });
     await page.getByLabel('Takaran baris 1').fill('0.1');
     await page.getByTestId('submit-product-recipe').click();
     await expect(page.getByRole('heading', { name: 'Nasi Ayam Spesial' })).toBeVisible();
-    await expect(page.locator('[data-testid^="product-hpp-"]').first()).toHaveText('Rp4.000');
+    const nasiCard = page
+      .locator('main .space-y-4')
+      .filter({ has: page.getByRole('heading', { name: 'Nasi Ayam Spesial', exact: true }) })
+      .last();
+    await expect(nasiCard.locator('[data-testid^="product-hpp-"]')).toHaveText('Rp4.000');
 
-    // 4. Record sale (10 porsi -> Omzet Rp150.000, HPP snapshot Rp4.000)
+    // 4. Record sale for Nasi Ayam Spesial (10 porsi -> +Rp150.000 revenue, HPP snapshot Rp4.000)
     await page.goto('/app/keuangan');
     await page.getByTestId('btn-record-sale').click();
+    await page.locator('#sale-prod').selectOption({ label: 'Nasi Ayam Spesial' });
     await page.fill('#sale-qty', '10');
     await page.getByTestId('submit-sale').click();
-    await expect(page.locator('[data-testid^="sale-row-"]').first()).toContainText('Rp4.000');
+    const salesContainer = isMobileProject
+      ? page.getByTestId('sales-mobile-cards')
+      : page.locator('table');
+    await expect(salesContainer).toContainText('Nasi Ayam Spesial');
+    await expect(salesContainer.getByText('Rp4.000').first()).toBeVisible();
 
-    // 5. Dashboard reflects Rp150.000 revenue
+    // 5. Dashboard reflects Rp720.000 seeded + Rp150.000 new sale = Rp870.000 revenue
     await page.goto('/app');
-    await expect(page.getByTestId('kpi-revenue')).toContainText('Rp150.000');
+    await expect(page.getByTestId('kpi-revenue')).toContainText('Rp870.000');
 
-    // 6. Cross-page consistency: record new actual purchase 1 kg = Rp50.000
+    // 6. Cross-page consistency: record new actual purchase for Daging Ayam Lokal (1 kg = Rp50.000)
     await page.goto('/app/bahan');
-    await page.locator('[data-testid^="btn-purchase-"]').first().click();
+    const ayamLokalCard = page
+      .locator('#ingredients-list-section > div')
+      .filter({ has: page.getByRole('heading', { name: 'Daging Ayam Lokal', exact: true }) });
+    await ayamLokalCard.locator('[data-testid^="btn-purchase-"]').click();
     await page.fill('#act-qty', '1');
     await page.fill('#act-total', '50000');
     await page.getByTestId('submit-price-action').click();
 
-    // 6a. Products page HPP updates to Rp5.000!
+    // 6a. Products page HPP for Nasi Ayam Spesial updates to Rp5.000 (while Mi Ayam Komplit stays Rp6.500)!
     await page.goto('/app/produk');
-    await expect(page.locator('[data-testid^="product-hpp-"]').first()).toHaveText('Rp5.000');
+    await expect(nasiCard.locator('[data-testid^="product-hpp-"]')).toHaveText('Rp5.000');
+    await expect(page.getByTestId('product-hpp-prod-putra-mi-ayam')).toHaveText('Rp6.500');
 
-    // 6b. Financials historical sale snapshot STILL stays Rp4.000 (immutable!)
+    // 6b. Financials historical sale snapshot for Nasi Ayam Spesial STILL stays Rp4.000 (immutable!)
     await page.goto('/app/keuangan');
-    await expect(page.locator('[data-testid^="sale-row-"]').first()).toContainText('Rp4.000');
+    await expect(salesContainer.getByText('Rp4.000').first()).toBeVisible();
 
-    // 6c. Risk Radar generated actual_cost_update alert automatically!
+    // 6c. Risk Radar generated actual_cost_update alert automatically for Daging Ayam Lokal!
     await page.goto('/app/risiko');
     await expect(page.getByText('Daging Ayam Lokal').first()).toBeVisible();
 
-    // 7. Scenario Lab: lock baseline cleanly
+    // 7. Scenario Lab: select Nasi Ayam Spesial & lock baseline cleanly (20 * (15k - 5k) - 25k = Rp175.000)
     await page.goto('/app/simulasi');
+    await page.locator('#sim-prod').selectOption({ label: 'Nasi Ayam Spesial' });
     await page.fill('#sim-base-vol', '20');
     await page.fill('#sim-base-opex', '25000');
     await page.getByTestId('btn-lock-baseline').click();
     await expect(page.getByTestId('baseline-operating-profit')).toHaveText('Rp175.000');
 
-    // 8. AI Business Analyst on LOCAL profile: requires privacy consent opt-in first!
+    // 8. AI Business Analyst: test explicit Cancel during slow AI call, then succeed on next query
     await page.goto('/app/asisten');
-    await expect(page.getByTestId('ai-submit-btn')).toBeDisabled();
-    await page.getByTestId('ai-privacy-consent-checkbox').check();
     await expect(page.getByTestId('ai-submit-btn')).toBeEnabled();
-
-    // 9. Test explicit Cancel during slow AI call, then succeed on next query
-    await page.getByTestId('ai-question-input').fill('Bagaimana kondisi Warung Ayam Baru?');
+    await dismissVisibleToasts(page);
+    await page.getByTestId('ai-question-input').fill('Bagaimana kondisi Nasi Ayam Spesial?');
+    await scrollIntoViewClear(page.getByTestId('ai-submit-btn'));
     await page.getByTestId('ai-submit-btn').click();
     await expect(page.getByTestId('ai-cancel-btn')).toBeVisible();
+    await scrollIntoViewClear(page.getByTestId('ai-cancel-btn'));
     await page.getByTestId('ai-cancel-btn').click();
-    await expect(page.getByText('Permintaan analisis AI dibatalkan oleh pengguna.')).toBeVisible();
+    await expect(page.locator('main')).toContainText(
+      'Permintaan analisis AI dibatalkan oleh pengguna.'
+    );
+    await expect(page.getByTestId('app-toast-stack')).toContainText(
+      'Permintaan Asisten AI dibatalkan.'
+    );
 
-    await page.getByTestId('ai-question-input').fill('Bagaimana kondisi Warung Ayam Baru?');
+    await dismissVisibleToasts(page);
+    await page.getByTestId('ai-question-input').fill('Bagaimana kondisi Nasi Ayam Spesial?');
+    await scrollIntoViewClear(page.getByTestId('ai-submit-btn'));
     await page.getByTestId('ai-submit-btn').click();
     await expect(page.getByTestId('ai-chat-thread')).toContainText(
-      'Analisis profil lokal Warung Ayam Baru berhasil dengan metrik terbaru.'
+      'Analisis lintas halaman Nasi Ayam Spesial berhasil dengan metrik terbaru.'
     );
 
     expect(consoleErrors).toEqual([]);
@@ -811,8 +884,13 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     await expect(page.locator('main')).not.toContainText('gemini-3.5-flash-lite');
 
     // Save scenario then delete with confirmation modal
+    await dismissVisibleToasts(page);
+    await scrollIntoViewClear(page.getByTestId('btn-save-scenario'));
     await page.getByTestId('btn-save-scenario').click();
-    await page.locator('[data-testid^="btn-delete-scenario-"]').first().click();
+    await dismissVisibleToasts(page);
+    const deleteScenarioBtn = page.locator('[data-testid^="btn-delete-scenario-"]').first();
+    await scrollIntoViewClear(deleteScenarioBtn);
+    await deleteScenarioBtn.click();
     await page.getByTestId('confirm-delete-scenario-btn').click();
     await expect(page.getByText('Riwayat Skenario Tersimpan (1)')).toHaveCount(0);
 
@@ -823,15 +901,24 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     await expect(page.getByTestId('ai-categorized-questions')).toContainText('Kesehatan Usaha');
     await expect(page.getByTestId('ai-categorized-questions')).toContainText('Strategi dan Keputusan');
 
-    // Enable optional conversation history persistence
+    // Enable optional conversation history persistence & verify closure toast
     await page.getByTestId('ai-history-persist-toggle').check();
+    await expect(page.getByTestId('app-toast-stack')).toContainText(
+      'Penyimpanan riwayat percakapan AI diaktifkan.'
+    );
+    await dismissVisibleToasts(page);
+    // Collapse categorized panel before typing so composer sits clearly in view on mobile & desktop
+    await page.getByTestId('ai-more-questions-btn').click();
 
     await page.getByTestId('ai-question-input').fill('Harga sawi berapa?');
+    await scrollIntoViewClear(page.getByTestId('ai-submit-btn'));
     await page.getByTestId('ai-submit-btn').click();
     await expect(page.getByTestId('ai-chat-thread')).toContainText('Rp10.000/kg');
     await expect(page.getByTestId('ai-chat-thread')).toContainText('tidak terdapat dalam API harga pangan');
 
+    await dismissVisibleToasts(page);
     await page.getByTestId('ai-question-input').fill('Siapa presiden Indonesia sekarang?');
+    await scrollIntoViewClear(page.getByTestId('ai-submit-btn'));
     await page.getByTestId('ai-submit-btn').click();
     await expect(page.getByTestId('ai-chat-thread')).toContainText(
       'Saya dapat membantu menganalisis harga bahan, biaya produksi, keuntungan, dan keputusan usaha Anda.'
@@ -856,29 +943,30 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Section 28 Competition Scenario 2 — Kedai Kopi Nusantara (Non-Putra UMKM, Batch Recipe, Unit Conversion & Zero Chicken Suggestions)', async ({
+  test('Section 28 Competition Scenario 2 — Kedai Minuman Non-Putra (Gula Mapping, Unit Conversion, Custom Es Kopi Susu Recipe & Zero Chicken Suggestions)', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
     page.on('pageerror', (err) => consoleErrors.push(err.message));
 
-    // 1. Onboard Kedai Kopi Nusantara
-    await page.goto('/onboarding');
-    await page.fill('#biz-name', 'Kedai Kopi Nusantara');
-    await page.getByTestId('submit-onboarding').click();
+    // 1. Enter non-Putra beverage UMKM profile via proper Demo Mode entry (Kedai Es Teh Bu Rani)
+    await page.goto('/');
+    await page.getByTestId('cta-demo-rani').click();
     await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId('demo-mode-banner')).toContainText('Kedai Es Teh Bu Rani');
 
-    // 2. Add ingredients: Gula Pasir (1 kg Rp18.000 -> mapped to com_21) & Susu UHT (1 l Rp20.000 -> manual)
+    // 2. Add ingredients: Gula Pasir Khusus (1 kg Rp18.000 -> mapped to com_21) & Susu UHT (1 l Rp20.000 -> manual)
     await page.goto('/app/bahan');
     await page.getByTestId('btn-add-ingredient').click();
     await page.fill('#new-ing-name', 'Gula Pasir');
     await expect(page.getByTestId('catalog-suggestions')).toContainText('Gula Pasir Lokal');
     await page.getByTestId('catalog-suggestions').getByRole('button').first().click();
+    await page.fill('#new-ing-name', 'Gula Pasir Khusus');
     await page.fill('#new-ing-qty', '1');
     await page.fill('#new-ing-price', '18000');
     await page.getByLabel(/Saya mengonfirmasi pemantauan otomatis/).check();
     await page.getByTestId('submit-new-ingredient').click();
-    await expect(page.getByRole('heading', { name: 'Gula Pasir' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Gula Pasir Khusus' })).toBeVisible();
 
     await page.getByTestId('btn-add-ingredient').click();
     await page.fill('#new-ing-name', 'Susu UHT Full Cream');
@@ -894,6 +982,7 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     await page.fill('#prod-name', 'Es Kopi Susu');
     await page.fill('#prod-sell', '12000');
     await page.fill('#prod-extra', '1100');
+    await page.getByLabel('Bahan baris 1').selectOption({ label: 'Gula Pasir Khusus (kg)' });
     await page.getByLabel('Takaran baris 1').fill('0,05');
     await page.getByRole('button', { name: /\+ Tambah Bahan/ }).click();
     await page.getByLabel('Bahan baris 2').selectOption({ label: 'Susu UHT Full Cream (liter)' });
@@ -901,26 +990,31 @@ test.describe('MarginGuard — Core P0 End-to-End Journeys', () => {
     await page.getByTestId('submit-product-recipe').click();
 
     await expect(page.getByRole('heading', { name: 'Es Kopi Susu' })).toBeVisible();
-    await expect(page.locator('[data-testid^="product-hpp-"]').first()).toHaveText('Rp4.000');
+    const kopiCard = page
+      .locator('main .space-y-4')
+      .filter({ has: page.getByRole('heading', { name: 'Es Kopi Susu', exact: true }) })
+      .last();
+    await expect(kopiCard.locator('[data-testid^="product-hpp-"]')).toHaveText('Rp4.000');
 
-    // 4. Record 20 cups sale -> Omzet Rp240.000
+    // 4. Record 20 cups sale -> Bu Rani Rp200.000 seeded + Rp240.000 = Rp440.000
     await page.goto('/app/keuangan');
     await page.getByTestId('btn-record-sale').click();
+    await page.locator('#sale-prod').selectOption({ label: 'Es Kopi Susu' });
     await page.fill('#sale-qty', '20');
     await page.getByTestId('submit-sale').click();
     await page.goto('/app');
-    await expect(page.getByTestId('kpi-revenue')).toContainText('Rp240.000');
+    await expect(page.getByTestId('kpi-revenue')).toContainText('Rp440.000');
 
-    // 5. AI Assistant categorized suggestions MUST NOT mention "ayam" for this coffee shop!
+    // 5. AI Assistant categorized suggestions MUST NOT mention "ayam" for this beverage shop!
     await page.goto('/app/asisten');
     await page.getByTestId('ai-more-questions-btn').click();
     await expect(page.getByTestId('ai-categorized-questions')).not.toContainText(/harga ayam/i);
 
-    // 6. Delete Product confirmation modal works cleanly
+    // 6. Delete Product confirmation modal removes Es Kopi Susu cleanly while preserving existing menu
     await page.goto('/app/produk');
-    await page.locator('[data-testid^="btn-delete-product-"]').first().click();
+    await page.getByRole('button', { name: 'Hapus Es Kopi Susu' }).click();
     await page.getByTestId('confirm-delete-product-btn').click();
-    await expect(page.getByText('Belum ada produk atau resep')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Es Kopi Susu' })).toHaveCount(0);
 
     expect(consoleErrors).toEqual([]);
   });
